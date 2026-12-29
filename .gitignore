@@ -1,0 +1,16 @@
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.sln
+*.slnx
+__pycache__/
+# made by "Tools/build.sh models"
+Models/ring_a.glb
+Models/ring_b.glb
+Models/ring_c.glb
+Models/spoke.glb
+Models/tower.glb
+Models/dock.glb
+Models/top.glb
