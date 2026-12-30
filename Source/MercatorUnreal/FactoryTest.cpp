@@ -43,18 +43,25 @@ bool FFactoryTest::RunTest(const FString&)
 		const FAssembly A = Factory.Station(Plan);
 		Good(A);
 		const FAssemblyFrame& Ring = A.Frames[1];
-		const double Radius = (Ring.Ceiling + 8) * MercatorGrid::Metres;
+		const double Radius = (Ring.Ceiling + FFactory::RingFloors * MercatorGrid::Cell) * MercatorGrid::Metres;
 		AddInfo(FString::Printf(TEXT("SHEET %s: %d people, %d blocks of %d kinds, %.0f m long, %d rings with %.0f m radius and %d spokes, %.0f%% filled, %.1f turns per minute, %.2f g"), *A.Name, Plan.People, A.Parts.Num(), Kinds(A),
 			A.Bounds().GetSize().X * MercatorGrid::Metres, A.Frames.Num() - 1, Radius, Ring.Spokes.Num(),
-			100.0 * A.Count(Catalogue, TEXT("passage")) / (Ring.Slots * (A.Frames.Num() - 1)), Ring.TurnsPerMinute, Ring.Gravity));
+			100.0 * A.Count(Catalogue, TEXT("passage")) / FFactory::RingFloors / (Ring.Slots * (A.Frames.Num() - 1)), Ring.TurnsPerMinute, Ring.Gravity));
 		TestTrue("a bed for everybody", A.Count(Catalogue, TEXT("quarters")) * 4 >= Plan.People);
 		TestTrue("every home has a window", A.Count(Catalogue, TEXT("window")) >= A.Count(Catalogue, TEXT("quarters")) + A.Count(Catalogue, TEXT("greenhouse")));
-		TestTrue("there is space to grow", A.Count(Catalogue, TEXT("passage")) <= 0.76 * Ring.Slots * (A.Frames.Num() - 1));
+		TestTrue("there is space to grow", A.Count(Catalogue, TEXT("passage")) <= FFactory::RingFloors * FFactory::RingFilled * Ring.Slots * (A.Frames.Num() - 1));
 		TestEqual("all berths", A.Berths.Num(), Plan.Berths);
-		int32 Stock = 0;
-		for (int32 N : Plan.Stock)
-			Stock += N;
-		TestEqual("every container of the stock is there", A.Count(Catalogue, TEXT("container")), Stock);
+		const FStores Stores = Factory.Stores(Plan);
+		FString List;
+		for (int32 G = 0; G < Catalogue.Goods.Num(); ++G)
+			if (Stores.Sale[G] + Stores.Own[G] > 0)
+				List += FString::Printf(TEXT("  %s %d + %d"), *Catalogue.Goods[G].Name, Stores.Sale[G], Stores.Own[G]);
+		AddInfo(FString::Printf(TEXT("STORES %s: %d containers (for sale + own):%s; %d + %d water tanks, %d places"), *A.Name, Stores.Containers(), *List, Stores.PeopleTanks, Stores.ShipTanks, A.Count(Catalogue, TEXT("container_clamp"))));
+		TestEqual("every container of the stores is there", A.Count(Catalogue, TEXT("container")), Stores.Containers());
+		TestEqual("all water tanks", A.Count(Catalogue, TEXT("water_tank")), Stores.PeopleTanks + Stores.ShipTanks);
+		TestTrue("food for 90 days at 2 kg a day", Stores.Own[0] * 45000.0 >= Plan.People * 2.0 * FFactory::Reserve);
+		TestTrue("a hauler can fill its tanks at every berth", FFactory::TanksPerBerth * FFactory::WaterInTank >= Ships.FindChecked(TEXT("Hauler")).Water);
+		TestTrue("space for deliveries", A.Count(Catalogue, TEXT("container_clamp")) >= Stores.Containers() + 1);
 		for (int32 F = 1; F < A.Frames.Num(); ++F)
 			TestTrue("not too fast, and the right weight", FMath::Abs(A.Frames[F].TurnsPerMinute) <= FFactory::FastestRing + 0.001 && FMath::IsNearlyEqual(A.Frames[F].Gravity, FFactory::RingWeight, 0.01));
 
@@ -113,7 +120,7 @@ bool FFactoryTest::RunTest(const FString&)
 		P.Food = I % 4 * 0.5;
 		P.Berths = 1 + I % 9;
 		P.bIce = I % 2 == 0;
-		P.Stock = {I * 5};
+		P.Makes = {Catalogue.Goods[I % Catalogue.Goods.Num()].Name};
 		P.Name = FString::Printf(TEXT("Station for %d"), P.People);
 		Good(Factory.Station(P));
 	}
@@ -130,6 +137,13 @@ bool FFactoryTest::RunTest(const FString&)
 	const int32 Bridge = Catalogue.Find(TEXT("bridge"));
 	Wrong.Parts.RemoveAll([&](const FPart& P) { return P.Type == Bridge; });
 	TestTrue("a ship without a bridge", Wrong.Check(Catalogue).ContainsByPredicate([](const FString& S) { return S.StartsWith(TEXT("Bridge")); }));
+
+	// the lines run through the beams: without the beam in the shield the engines get no water, but the ship still hangs together
+	Wrong = Right;
+	const int32 Shield = Catalogue.Find(TEXT("radiation_shield")), Beam = Catalogue.Find(TEXT("beam"));
+	const int32 Before = Wrong.Parts.FindByPredicate([&](const FPart& P) { return P.Type == Shield; })->At.X;
+	Wrong.Parts.RemoveAll([&](const FPart& P) { return P.Type == Beam && P.At.X <= Before && P.At.X + P.Size.X > Before; });
+	TestTrue("a cut line", Wrong.Check(Catalogue).ContainsByPredicate([](const FString& S) { return S.StartsWith(TEXT("Drive engine")) && S.Contains(TEXT("has no line for")) && S.Contains(TEXT("water")); }));
 
 	// the mouse finds the component under it, also in a ring that has turned
 	const int32 First = Right.Hit(FVector(100, 0, 0), FVector(-1, 0, 0), {});

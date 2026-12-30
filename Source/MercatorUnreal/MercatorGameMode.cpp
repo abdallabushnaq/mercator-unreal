@@ -6,6 +6,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -16,7 +17,6 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Styling/CoreStyle.h"
-#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UnrealClient.h"
 
@@ -26,6 +26,7 @@ AMercatorPawn::AMercatorPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PostPhysics;  // after the ships
+	PrimaryActorTick.bTickEvenWhenPaused = true;
 	Camera = CreateDefaultSubobject<UCameraComponent>("Camera");
 	RootComponent = Camera;
 	// a narrow view from far away has little perspective, almost like a drawing
@@ -38,6 +39,7 @@ void AMercatorPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	SetActorLocationAndRotation(View.Eye(), View.Rotation());
+	GetWorld()->bIsCameraMoveableWhenPaused = true;  // otherwise all edges are rough while time stands still
 	if (APlayerController* Player = GetWorld()->GetFirstPlayerController())
 	{
 		Player->bShowMouseCursor = true;
@@ -45,11 +47,32 @@ void AMercatorPawn::BeginPlay()
 		Mode.SetHideCursorDuringCapture(false);
 		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		Player->SetInputMode(Mode);
+#if WITH_EDITOR
+		// The editor has its own use for the Pause key: it takes the keyboard away from the game. Here the game gets the key first.
+		if (UGameViewportClient* Window = GetWorld()->GetGameViewport(); Window && Window->OnGameViewportInputKey().IsBound())
+		{
+			const FOnGameViewportInputKey Editor = Window->OnGameViewportInputKey();
+			Window->OnGameViewportInputKey().BindWeakLambda(Player, [Player, Editor](FKey Key, FModifierKeysState Modifiers, EInputEvent Event)
+			{
+				if (Key != EKeys::Pause)
+					return Editor.IsBound() && Editor.Execute(Key, Modifiers, Event);
+				if (Event == IE_Pressed)
+					Player->SetPause(!Player->IsPaused());
+				return true;
+			});
+		}
+#endif
 	}
 }
 
 void AMercatorPawn::PressKey(const FString& Key, bool bDown)
 {
+#if WITH_EDITOR
+	// the way of a real key: the editor may keep it
+	if (UGameViewportClient* Window = GetWorld()->GetGameViewport(); Window && Window->OnGameViewportInputKey().IsBound()
+		&& Window->OnGameViewportInputKey().Execute(FKey(*Key), FModifierKeysState(), bDown ? IE_Pressed : IE_Released))
+		return;
+#endif
 	if (APlayerController* Player = Cast<APlayerController>(GetController()))
 		Player->InputKey(FInputKeyEventArgs::CreateSimulated(FKey(*Key), bDown ? IE_Pressed : IE_Released, bDown ? 1.0f : 0.0f));
 }
@@ -121,13 +144,16 @@ void AMercatorPawn::Tick(float DeltaSeconds)
 
 AMercatorGameMode::AMercatorGameMode()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
 	DefaultPawnClass = AMercatorPawn::StaticClass();
+	PlayerControllerClass = AMercatorPlayer::StaticClass();
 	HUDClass = AMercatorHUD::StaticClass();
 }
 
 FString AMercatorHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Home start    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    Home start    H hide");
 }
 
 AMercatorHUD::AMercatorHUD()
@@ -154,6 +180,8 @@ void AMercatorHUD::DrawHUD()
 	}
 	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::H))
 		bShow = !bShow;
+	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::Pause))
+		PlayerOwner->SetPause(!PlayerOwner->IsPaused());
 	Shown.Reset();
 	if (!bShow || !Canvas || !PlayerOwner)
 		return;
@@ -177,7 +205,7 @@ void AMercatorHUD::DrawHUD()
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 10 * Scale, Y - 3 * Scale, Size.X + 12 * Scale, Size.Y + 6 * Scale);
 		Write(Text, Small, FVector2D(16 * Scale, Y), FLinearColor(0.75f, 1.0f, 0.75f));
 	};
-	Line(Speed, 14 * Scale);
+	Line(PlayerOwner->IsPaused() ? Speed + TEXT("   TIME STANDS STILL") : Speed, 14 * Scale);
 	Line(Help(), Canvas->ClipY - 32 * Scale);
 
 	FVector Eye;
@@ -277,6 +305,7 @@ TArray<FPlayerShot> AMercatorGameMode::PlayerShots() const
 		{TEXT("a3-dock"), FVector(0, 29200, FStrategyCamera::Plane), 30000, 60, 52, TEXT("")},
 		{TEXT("a4-follow"), FVector::ZeroVector, 26000, 60, 52, TEXT("Trader 5")},
 		{TEXT("a5-top"), FVector(0, 0, FStrategyCamera::Plane), 140000, 60, 88, TEXT("")},
+		{TEXT("a6-stopped"), FVector::ZeroVector, 26000, 120, 40, TEXT("Trader 5"), TEXT("Pause")},
 	};
 }
 
@@ -287,6 +316,22 @@ void AMercatorGameMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	for (TActorIterator<AMercatorShip> Ship(GetWorld()); Ship; ++Ship)
 		if (!Shot.Follow.IsEmpty() && Ship->TraderName == Shot.Follow)
 			Pawn.Followed = *Ship;
+	if (!Shot.Press.IsEmpty())
+	{
+		Pawn.PressKey(Shot.Press, true);
+		Pawn.PressKey(Shot.Press, false);
+	}
+}
+
+void AMercatorGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (Next && (Wait -= DeltaSeconds) <= 0)
+	{
+		auto Now = Next;
+		Next = nullptr;
+		(this->*Now)();
+	}
 }
 
 void AMercatorGameMode::BeginPlay()
@@ -300,7 +345,7 @@ void AMercatorGameMode::BeginPlay()
 	Cameras.Append(Found);
 	Shots = PlayerShots();
 	// shaders and textures need a moment at the start
-	GetWorldTimerManager().SetTimer(Timer, this, &AMercatorGameMode::NextShot, 6.0f);
+	After(6.0, &AMercatorGameMode::NextShot);
 }
 
 void AMercatorGameMode::NextShot()
@@ -333,7 +378,8 @@ void AMercatorGameMode::NextShot()
 	}
 	FirstFrame = GFrameCounter;
 	FirstTime = FPlatformTime::Seconds();
-	GetWorldTimerManager().SetTimer(Timer, this, &AMercatorGameMode::TakeShot, 4.0f);
+	FirstGameTime = GetWorld()->GetTimeSeconds();
+	After(4.0, &AMercatorGameMode::TakeShot);
 }
 
 FString AMercatorGameMode::ShotName() const
@@ -344,8 +390,8 @@ FString AMercatorGameMode::ShotName() const
 void AMercatorGameMode::TakeShot()
 {
 	const FString Name = ShotName();
-	UE_LOG(LogMercator, Display, TEXT("SHOT %s: %.0f frames per second"), *Name,
-		(GFrameCounter - FirstFrame) / (FPlatformTime::Seconds() - FirstTime));
+	UE_LOG(LogMercator, Display, TEXT("SHOT %s: %.0f frames per second, the game moved on by %.2f seconds"), *Name,
+		(GFrameCounter - FirstFrame) / (FPlatformTime::Seconds() - FirstTime), GetWorld()->GetTimeSeconds() - FirstGameTime);
 	FScreenshotRequest::RequestScreenshot(Folder / Name + TEXT(".png"), true, false);
-	GetWorldTimerManager().SetTimer(Timer, this, &AMercatorGameMode::NextShot, 1.0f);
+	After(1.0, &AMercatorGameMode::NextShot);
 }

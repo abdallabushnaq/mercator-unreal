@@ -1,0 +1,14 @@
+{
+	"comment": "Everything that is traded. people: so many people use one container (45 t) in 90 days, 0 if people do not use it themselves. from: what a factory needs to make it; nothing means that it comes from greenhouse, ice melter, mine or refinery. The order of the first four is the one of the first station.",
+	"goods": [
+		{"name": "Food", "color": [0.83, 0.79, 0.69], "people": 250, "from": []},
+		{"name": "Medicine", "color": [0.70, 0.27, 0.20], "people": 1000, "from": ["Plastics"]},
+		{"name": "Media", "color": [0.16, 0.52, 0.51], "people": 1500, "from": ["Electronics", "Plastics"]},
+		{"name": "Electronics", "color": [0.27, 0.38, 0.54], "people": 800, "from": ["Metal", "Plastics"]},
+		{"name": "Machines", "color": [0.85, 0.50, 0.12], "people": 200, "from": ["Metal"]},
+		{"name": "Metal", "color": [0.62, 0.64, 0.68], "people": 0, "from": []},
+		{"name": "Plastics", "color": [0.55, 0.35, 0.62], "people": 1000, "from": []},
+		{"name": "Water", "color": [0.50, 0.76, 0.92], "people": 0, "from": []},
+		{"name": "Ore", "color": [0.40, 0.29, 0.20], "people": 0, "from": []}
+	]
+}

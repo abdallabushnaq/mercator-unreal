@@ -12,6 +12,15 @@ namespace MercatorGrid
 	inline constexpr double Metres = 1.375;   // one unit
 }
 
+/** What runs through beams, passages and spokes. */
+namespace MercatorLines
+{
+	inline const TCHAR* const Names[] = {TEXT("power"), TEXT("water"), TEXT("air"), TEXT("fuel"), TEXT("gas"), TEXT("cooling")};
+	inline constexpr int32 Num = UE_ARRAY_COUNT(Names);
+	/** The names of all lines in a set. */
+	FString List(uint8 Lines);
+}
+
 /** One kind of component, from Data/components.json. */
 struct FComponentType
 {
@@ -22,11 +31,28 @@ struct FComponentType
 	FLinearColor Color = FLinearColor::Gray;
 	/** The least number that a ship or a station needs. */
 	int32 OnShip = 0, OnStation = 0;
+	/** Lines, one bit for each: what it uses, what it makes or stores, and what runs through it to its neighbours. */
+	uint8 Needs = 0, Gives = 0, Leads = 0;
+};
+
+/** Something that is traded, from Data/goods.json. */
+struct FGoodType
+{
+	FString Name;
+	FLinearColor Color = FLinearColor::Gray;
+	/** So many people use one container in FFactory::Reserve days, 0 if people do not use it themselves. */
+	int32 People = 0;
+	/** What a factory needs to make it. Empty: it comes from greenhouse, ice melter, mine or refinery. */
+	TArray<int32> From;
 };
 
 struct FCatalogue
 {
 	TArray<FComponentType> Types;
+	TArray<FGoodType> Goods;
+
+	/** The number of a good. */
+	int32 FindGood(const FString& Name) const;
 
 	/** The number of a component. A name that does not exist is a mistake in the program. */
 	int32 Find(const TCHAR* Id) const;
@@ -45,10 +71,14 @@ struct FPart
 	bool bInRing = false;
 	/** What is in a container, INDEX_NONE for everything else. */
 	int32 Good = INDEX_NONE;
+	/** What a factory makes, INDEX_NONE for everything else. */
+	int32 Makes = INDEX_NONE;
 	/** The kind of room behind a window, INDEX_NONE for everything else. */
 	int32 Behind = INDEX_NONE;
 	/** Tons of water in a balance tank. */
 	double Ballast = 0;
+	/** Small components that share the space of one container share their connection too. INDEX_NONE for a component alone. */
+	int32 Room = INDEX_NONE;
 };
 
 /** A group of parts that moves together. The first one stands still, every other one is a ring that turns around the X axis. */
@@ -98,9 +128,14 @@ struct FAssembly
 	/** The part that a ray meets first, INDEX_NONE if there is none. Angles: how far every frame has turned, in degrees. In units. */
 	int32 Hit(const FVector& From, const FVector& Direction, TConstArrayView<double> Angles, double* Distance = nullptr) const;
 
-	/** What is wrong with it: parts inside of each other, parts that touch nothing, missing components, no balance. Empty is good. */
+	/** The lines that arrive at every part. A line starts at the first component that gives it and runs only through components that lead it. */
+	TArray<uint8> Served(const FCatalogue& Catalogue) const;
+
+	/** What is wrong with it: parts inside of each other, parts that touch nothing or miss a line, missing components, no balance. Empty is good. */
 	TArray<FString> Check(const FCatalogue& Catalogue) const;
 
 private:
+	/** For every part the parts that share a side with it, also through the bearing and from a spoke into the ring. */
+	TArray<TArray<int32>> Touching(const FCatalogue& Catalogue) const;
 	double PartMass(const FCatalogue& Catalogue, const FPart& Part, bool bFull, int32 Tanks) const;
 };

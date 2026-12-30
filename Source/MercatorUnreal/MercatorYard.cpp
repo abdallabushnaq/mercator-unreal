@@ -18,15 +18,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogMercatorYard, Log, All);
 
 namespace
 {
-	/** The same colours as the containers of the first station: Food, Medicine, Media, Electronics. */
-	const FLinearColor GoodColors[] = {FLinearColor(.66f, .60f, .44f), FLinearColor(.46f, .055f, .03f), FLinearColor(.018f, .24f, .23f), FLinearColor(.055f, .12f, .26f)};
-	const TCHAR* const GoodNames[] = {TEXT("Food"), TEXT("Medicine"), TEXT("Media"), TEXT("Electronics")};
-
 	/** Colour, and in A how strongly it shines by itself. */
 	FLinearColor Look(const FCatalogue& Catalogue, const FAssembly& A, const FPart& P, int32 Number)
 	{
 		if (P.Good != INDEX_NONE)
-			return GoodColors[P.Good % UE_ARRAY_COUNT(GoodColors)].CopyWithNewOpacity(0);
+			return Catalogue.Goods[P.Good].Color.CopyWithNewOpacity(0);
+		if (P.Makes != INDEX_NONE)  // a factory has a little of the colour of its product
+			return FMath::Lerp(Catalogue.Types[P.Type].Color, Catalogue.Goods[P.Makes].Color, 0.6f).CopyWithNewOpacity(0);
 		const FComponentType& T = Catalogue.Types[P.Type];
 		if (P.Behind != INDEX_NONE)
 		{
@@ -47,6 +45,24 @@ namespace
 		return T.Color.CopyWithNewOpacity(0);
 	}
 
+	const FLinearColor LineColors[] = {FLinearColor(1.0f, 0.75f, 0.05f), FLinearColor(0.03f, 0.25f, 1.0f), FLinearColor(0.35f, 0.95f, 0.75f), FLinearColor(1.0f, 0.28f, 0.02f), FLinearColor(0.7f, 0.3f, 1.0f), FLinearColor(0.1f, 0.8f, 1.0f)};
+	static_assert(UE_ARRAY_COUNT(LineColors) == MercatorLines::Num);
+
+	/** One line: bright where it comes from, darker where it runs and where it is used. Red has to have it and does not. */
+	FLinearColor LineLook(const FComponentType& T, uint8 Served, int32 Line)
+	{
+		const uint8 Bit = 1 << Line;
+		if ((T.Needs | T.Gives) & ~Served & Bit)
+			return FLinearColor(1, 0, 0, 6);
+		if (T.Gives & Bit)
+			return LineColors[Line].CopyWithNewOpacity(3.0f);
+		if (T.Needs & Bit)
+			return LineColors[Line].CopyWithNewOpacity(0.45f);
+		if (T.Leads & Served & Bit)
+			return (LineColors[Line] * 0.3f).CopyWithNewOpacity(0.4f);
+		return FLinearColor(0.02f, 0.02f, 0.025f, 0);
+	}
+
 	UMaterialInterface* BlockMaterial() { return LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Block")); }
 }
 
@@ -60,6 +76,7 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 {
 	Assembly = What;
 	Bounds = Assembly.Bounds();
+	Served = Assembly.Served(Catalogue);
 	Angles.SetNumZeroed(Assembly.Frames.Num());
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube"));
 	for (int32 F = 0; F < Assembly.Frames.Num(); ++F)
@@ -99,7 +116,8 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 					L->SetAttenuationRadius(bPier ? 9000.0f : 5000.0f);
 					L->SetLightColor(FLinearColor(1.0f, 0.88f, 0.7f));
 					L->SetCastShadows(true);  // cheap with MegaLights, see Tools/build_yard.py
-					L->SetRelativeLocation((FVector(P.At) + FVector(0.5, 0.5, 3.0)) * Unit);
+					// the ones above the stores shine from the side, the others from above
+					L->SetRelativeLocation((FVector(P.At) + (P.At.Z < 0 ? FVector(0.5, P.At.Y > 0 ? 3.5 : -2.5, 0.0) : FVector(0.5, 0.5, 3.0))) * Unit);
 					L->RegisterComponent();
 					AddInstanceComponent(L);
 				}
@@ -111,10 +129,25 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 	}
 }
 
+void AMercatorBlocks::ShowLine(const FCatalogue& Catalogue, int32 Line)
+{
+	TArray<int32> Next;
+	Next.SetNumZeroed(Drawn.Num());
+	for (int32 I = 0; I < Assembly.Parts.Num(); ++I)
+	{
+		const FPart& P = Assembly.Parts[I];
+		const int32 Number = Next[P.Frame]++;  // the order of Build
+		const FLinearColor Color = Line == INDEX_NONE ? Look(Catalogue, Assembly, P, Number + 1) : LineLook(Catalogue.Types[P.Type], Served[I], Line);
+		Drawn[P.Frame]->SetCustomData(Number, MakeArrayView(&Color.R, 4), false);
+	}
+	for (UInstancedStaticMeshComponent* C : Drawn)
+		C->MarkRenderStateDirty();
+}
+
 void AMercatorBlocks::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	for (int32 F = 1; bTurning && F < Drawn.Num(); ++F)
+	for (int32 F = 1; F < Drawn.Num(); ++F)
 	{
 		Angles[F] = FMath::Fmod(Angles[F] + Assembly.Frames[F].TurnsPerMinute * 6.0 * DeltaSeconds, 360.0);
 		Drawn[F]->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angles[F])));
@@ -181,8 +214,8 @@ void AMercatorYard::BeginPlay()
 		const FAssembly A = Factory.Station(Plan);
 		const FVector At(-A.Bounds().GetCenter().X * Unit, I < UE_ARRAY_COUNT(Rows) ? Rows[I] : Rows[2] + (I - 2) * 90000.0, FStrategyCamera::Plane);
 		const FAssemblyFrame& Ring = A.Frames[1];
-		Put(A, At, 0, FString::Printf(TEXT("%d people   %d blocks   %s, one turn in %.0f seconds, %.0f %% of Earth's weight"), Plan.People, A.Parts.Num(),
-			A.Frames.Num() == 2 ? TEXT("1 ring") : *FString::Printf(TEXT("%d rings"), A.Frames.Num() - 1), 60.0 / FMath::Abs(Ring.TurnsPerMinute), Ring.Gravity * 100));
+		Put(A, At, 0, FString::Printf(TEXT("%d people   %d blocks   %s, one turn in %.0f seconds   makes %s"), Plan.People, A.Parts.Num(),
+			A.Frames.Num() == 2 ? TEXT("1 ring") : *FString::Printf(TEXT("%d rings"), A.Frames.Num() - 1), 60.0 / FMath::Abs(Ring.TurnsPerMinute), *FString::Join(Plan.Makes, TEXT(", "))));
 
 		// its asteroid is not a component, only a stone for now
 		const double Radius = 40 + 0.6 * FMath::Sqrt((double)Plan.People);
@@ -201,16 +234,19 @@ void AMercatorYard::BeginPlay()
 
 FString AMercatorYardHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    mouse shows the component    click lists all of them    Space stops the rings    Home start    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    mouse shows the component    click lists all of them    Pause stops time    L shows the lines    Home start    H hide");
 }
 
 void AMercatorYardHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	const TActorIterator<AMercatorYard> Yard(GetWorld());
-	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::SpaceBar))
+	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::L))
+	{
+		Line = Line + 1 < MercatorLines::Num ? Line + 1 : INDEX_NONE;
 		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
-			B->bTurning = !B->bTurning;
+			B->ShowLine(Yard->Catalogue, Line);
+	}
 	if (!bShow || !Canvas || !PlayerOwner || !Yard)
 		return;
 	const FCatalogue& Catalogue = Yard->Catalogue;
@@ -261,6 +297,14 @@ void AMercatorYardHUD::DrawHUD()
 		int32 Rows = 0;
 		for (int32 N : Counts)
 			Rows += N > 0;
+		TArray<int32> Goods;
+		Goods.SetNumZeroed(Catalogue.Goods.Num());
+		for (const FPart& P : Selected->Assembly.Parts)
+			if (P.Good != INDEX_NONE)
+				++Goods[P.Good];
+		for (int32 N : Goods)
+			Rows += N > 0;
+		const int32 Container = Catalogue.Find(TEXT("container"));
 		const double Row = FMath::Min(19.0 * Scale, (Screen.Y - 100 * Scale) / (Rows + 2)), Width = 250 * Scale;
 		Panel = FBox2D(FVector2D(Screen.X - Width - 10 * Scale, 14 * Scale), FVector2D(Screen.X - 10 * Scale, 14 * Scale + Row * (Rows + 1.7)));
 		DrawRect(Back, Panel.Min.X, Panel.Min.Y, Panel.GetSize().X, Panel.GetSize().Y);
@@ -276,7 +320,34 @@ void AMercatorYardHUD::DrawHUD()
 				Write(Number, Small, At + FVector2D(54 * Scale - Measure->Measure(Number, Small).X, 0), FLinearColor::White);
 				Write(Catalogue.Types[I].Name, Small, At + FVector2D(62 * Scale, 0), FLinearColor(0.8f, 0.85f, 0.9f));
 				At.Y += Row;
+				for (int32 G = 0; I == Container && G < Goods.Num(); ++G)  // what is in them
+					if (Goods[G] > 0)
+					{
+						DrawRect(Catalogue.Goods[G].Color, At.X + 62 * Scale, At.Y + 2 * Scale, 12 * Scale, Row - 5 * Scale);
+						Write(FString::Printf(TEXT("%d %s"), Goods[G], *Catalogue.Goods[G].Name), Small, At + FVector2D(80 * Scale, 0), FLinearColor::White);
+						At.Y += Row;
+					}
 			}
+	}
+
+	// which line is shown, and what it does in the selected one
+	FBox2D LineBox(ForceInit);
+	if (Line != INDEX_NONE && Selected)
+	{
+		int32 Give = 0, Use = 0, Without = 0;
+		for (int32 I = 0; I < Selected->Assembly.Parts.Num(); ++I)
+		{
+			const FComponentType& T = Catalogue.Types[Selected->Assembly.Parts[I].Type];
+			Give += T.Gives >> Line & 1;
+			Use += T.Needs >> Line & 1;
+			Without += (T.Needs | T.Gives) >> Line & ~Selected->Served[I] >> Line & 1;
+		}
+		const FString Text = FString::Printf(TEXT("%s in %s: %d blocks give it, %d use it, %d are not connected"), *FString(MercatorLines::Names[Line]).ToUpper(), *Selected->Assembly.Name, Give, Use, Without);
+		const FVector2D Size = FVector2D(Measure->Measure(Text, Name)) + Pad * 2, At(10 * Scale, 48 * Scale);
+		LineBox = FBox2D(At, At + Size);
+		DrawRect(Back, At.X, At.Y, Size.X, Size.Y);
+		DrawRect(Without ? FLinearColor::Red : LineColors[Line], At.X, At.Y, 3 * Scale, Size.Y);
+		Write(Text, Name, At + Pad, FLinearColor::White);
 	}
 
 	FVector2D Mouse;
@@ -285,6 +356,8 @@ void AMercatorYardHUD::DrawHUD()
 	TArray<FBox2D> Keep = {FBox2D(FVector2D::ZeroVector, FVector2D(260, 42) * Scale)};  // the frames per second
 	if (Selected)
 		Keep.Add(Panel);
+	if (LineBox.bIsValid)
+		Keep.Add(LineBox);
 	const TArray<FBox2D> Places = FLabels::Place(Wanted, Screen, 4 * Scale, Keep);
 	for (int32 I = 0; I < Places.Num(); ++I)
 	{
@@ -316,7 +389,13 @@ void AMercatorYardHUD::DrawHUD()
 			const FPart& P = B->Assembly.Parts[Part];
 			Text = Catalogue.Types[P.Type].Name;
 			if (P.Good != INDEX_NONE)
-				Text += FString(TEXT(": ")) + GoodNames[P.Good % UE_ARRAY_COUNT(GoodNames)];
+				Text += FString(TEXT(": ")) + Catalogue.Goods[P.Good].Name;
+			if (P.Makes != INDEX_NONE)
+				Text += TEXT(": makes ") + Catalogue.Goods[P.Makes].Name;
+			if (const uint8 Needs = Catalogue.Types[P.Type].Needs)
+				Text += TEXT("   needs ") + MercatorLines::List(Needs);
+			if (const uint8 Gives = Catalogue.Types[P.Type].Gives)
+				Text += TEXT("   gives ") + MercatorLines::List(Gives);
 		}
 		if (!Text.IsEmpty())
 		{
@@ -342,24 +421,22 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("y2-town"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town")},
 		{TEXT("y3-town-side"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town")},
 		{TEXT("y4-town-docks"), FVector(-14000, 0, Z), 38000, 70, 45, TEXT("Hauler")},
+		{TEXT("y4b-town-stores"), FVector(6000, 0, Z - 2500), 42000, 60, 22, TEXT("Town")},
 		{TEXT("y5-city"), FVector(0, 90000, Z), 190000, 90, 52, TEXT("City")},
 		{TEXT("y6-outpost"), FVector(0, -62000, Z), 80000, 60, 45, TEXT("Outpost")},
 		{TEXT("y7-ships"), FVector(4500, -106000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
 		{TEXT("y8-hauler"), FVector(0, -105000, Z), 20000, 50, 38, TEXT("Hauler")},
-		{TEXT("y8b-ring"), FVector::ZeroVector, 17000, 200, 26, TEXT("Town")},
+		{TEXT("y8b-ring"), FVector::ZeroVector, 17000, 200, 26, TEXT("Town"), TEXT("Pause")},
 		{TEXT("y9-dark-side"), FVector(0, 0, Z), 110000, 250, 35, TEXT("Town")},
+		// every one of these presses L once: first power, then water
+		{TEXT("y10-power"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town"), TEXT("L")},
+		{TEXT("y11-water"), FVector(0, -105000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
 	};
 }
 
 void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 {
 	Super::Show(Shot, Pawn);
-	// the ring stands still for its picture, and the log shows whether the key works: the next angle must be the same
-	if (Shot.Name == TEXT("y8b-ring"))
-	{
-		Pawn.PressKey(TEXT("SpaceBar"), true);
-		Pawn.PressKey(TEXT("SpaceBar"), false);
-	}
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (AMercatorYardHUD* HUD = Player ? Cast<AMercatorYardHUD>(Player->GetHUD()) : nullptr)
 		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
@@ -371,7 +448,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				// close to the side wall, where the ring crosses the height of the docks
 				const FAssemblyFrame& Ring = B->Assembly.Frames[1];
 				B->SetRingAngle(3);
-				Pawn.View.Set(B->GetActorLocation() + FVector(Ring.X, Ring.Ceiling + 4, 0) * AMercatorBlocks::Unit, Shot.Distance, Shot.Yaw, Shot.Pitch);
+				Pawn.View.Set(B->GetActorLocation() + FVector(Ring.X, Ring.Ceiling + 8, 0) * AMercatorBlocks::Unit, Shot.Distance, Shot.Yaw, Shot.Pitch);
 			}
 			if (B->Assembly.bStation)
 				UE_LOG(LogMercatorYard, Display, TEXT("RING %s at %.1f degrees after %.2f seconds"), *B->Assembly.Name, B->RingAngle(), GetWorld()->GetTimeSeconds());

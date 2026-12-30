@@ -23,10 +23,12 @@ public:
 	int32 Hit(const FVector& From, const FVector& Direction, double& Distance) const;
 
 	FAssembly Assembly;
+	/** The lines that arrive at every part. */
+	TArray<uint8> Served;
+	/** Shows only one line, or everything with INDEX_NONE. */
+	void ShowLine(const FCatalogue& Catalogue, int32 Line);
 	/** The second line of its text. A docked ship has none. */
 	FString Facts;
-	/** The player can stop the rings to look at them. */
-	bool bTurning = true;
 	void SetRingAngle(double Degrees);
 	double RingAngle() const { return Angles.Num() > 1 ? Angles[1] : 0.0; }
 	/** In units. */
@@ -66,6 +68,8 @@ public:
 
 	UPROPERTY()
 	TObjectPtr<AMercatorBlocks> Selected;
+	/** The line that is shown, INDEX_NONE for the normal colours. */
+	int32 Line = INDEX_NONE;
 
 protected:
 	virtual FString Help() const override;

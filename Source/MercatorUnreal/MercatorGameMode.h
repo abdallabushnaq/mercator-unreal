@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "StrategyCamera.h"
 #include "MercatorGameMode.generated.h"
 
@@ -13,6 +14,7 @@ class UCameraComponent;
 /**
  * Looks down at the station like in a strategy game. W A S D or arrows move, the wheel zooms to the mouse, the right button turns,
  * the middle button drags, Q and E turn, a click on a ship or its text follows it, Home goes back to the start.
+ * It also works while time stands still.
  */
 UCLASS()
 class MERCATORUNREAL_API AMercatorPawn : public APawn
@@ -50,7 +52,17 @@ private:
 	bool bHadMouse = false;
 };
 
-/** Shows the frames per second, and for every ship its name and what it carries. H hides and shows it. */
+/** Moves the picture also while time stands still. */
+UCLASS()
+class MERCATORUNREAL_API AMercatorPlayer : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	AMercatorPlayer() { bShouldPerformFullTickWhenPaused = true; }
+};
+
+/** Shows the frames per second, and for every ship its name and what it carries. H hides and shows it, Pause stops time. */
 UCLASS()
 class MERCATORUNREAL_API AMercatorHUD : public AHUD
 {
@@ -94,6 +106,8 @@ struct FPlayerShot
 	FVector Focus;
 	double Distance, Yaw, Pitch;
 	FString Follow;
+	/** A key that is pressed for this picture. */
+	FString Press;
 };
 
 /**
@@ -107,6 +121,7 @@ class MERCATORUNREAL_API AMercatorGameMode : public AGameModeBase
 
 public:
 	AMercatorGameMode();
+	virtual void Tick(float DeltaSeconds) override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -124,6 +139,9 @@ private:
 	FString Folder;
 	int32 Current = -1;
 	uint64 FirstFrame = 0;
-	double FirstTime = 0;
-	FTimerHandle Timer;
+	double FirstTime = 0, FirstGameTime = 0;
+	/** What comes next, and in how many seconds. The timers of the engine stop when the player stops time. */
+	void (AMercatorGameMode::*Next)() = nullptr;
+	double Wait = 0;
+	void After(double Seconds, void (AMercatorGameMode::*What)()) { Wait = Seconds; Next = What; }
 };

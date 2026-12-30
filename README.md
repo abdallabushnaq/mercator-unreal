@@ -24,13 +24,15 @@ When a ship lands, its hydraulic legs catch it: `LandingGear` has the numbers of
 
 ## The yard
 
-![A town with two rings](docs/yard-town.jpg)
+![A town](docs/yard-town.jpg)
 
 | ![Docks](docs/yard-docks.jpg) | ![City](docs/yard-city.jpg) | ![Outpost](docs/yard-outpost.jpg) |
 |---|---|---|
+| ![Stores below the spine](docs/yard-stores.jpg) | ![The power lines](docs/yard-power.jpg) | |
 
 The level `Content/Maps/Yard` shows the next step: ships and stations that a factory builds from common components, for now one coloured block for each.
-Point at a block to see what it is, click a ship or station to list all of its components. `Data/designs.json` says what each one must be able to do; change
+Point at a block to see what it is, click a ship or station to list all of its components, press L to see how power, water and air run through the beams.
+The Pause key stops time, here and at the first station; the camera still moves. `Data/designs.json` says what each one must be able to do; change
 a number and press Play again. [COMPONENTS.md](COMPONENTS.md) explains the components, [AXIOMS.md](AXIOMS.md) the rules of the world.
 
 ## Get it

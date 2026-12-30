@@ -86,6 +86,43 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 The idea to write rules instead of finished models comes from shape grammars, for example Crumley's thesis with a grammar for space stations (University
 of Cape Town), and Krecklau and Kobbelt, Procedural Modeling of Interconnected Structures (Eurographics 2011). Ours is simpler: plain code, no language of its own.
 
+## Lines
+
+*Decided:* a beam does not only carry, it is also the plumbing. Power, water, air, fuel, gas for the thrusters and cooling run through the beams, and in
+the living parts through passages and spokes.
+
+- **Every component that needs something touches a beam, a passage or a spoke.** Small machines in the space of one container share one connection.
+- **A few components pass a line on:** a radiator cooling to the next radiator, a solar panel, a cargo rail, a crane and a thruster block power.
+- **Thick parts have side beams.** The spine of larger stations and their spokes are bundles of three of the same beams that ships have.
+- **The beam goes through the radiation shield** to the engines. The reactors sit beside it, always two, so that they balance each other.
+- **Rings have a passage on each of their four floors**, all rooms lie at its sides and keep their window.
+- **The ring bearing is the difficult place:** sliding contacts for power, turning seals for water and air. If it fails, the ring lives from its own tanks.
+
+`Data/components.json` says what every component `needs`, `gives` and `leads`. The factory test follows every line and finds each component that is not
+connected. In the level `Yard` the key L shows one line after the other: bright where it comes from, red where it is missing.
+*Not yet:* a line that breaks in the running game, and how much flows through it.
+
+## Stores and products
+
+Every station makes something for sale (`makes` in `Data/designs.json`), and its stores follow from that and from the number of its people. One container holds 45 t.
+
+| Store | Rule | Where |
+|---|---|---|
+| Food | *decided:* 90 days, about one harvest, at 2 kg a day: 1 container for 250 people | racks |
+| Medicine, media, electronics, machines, plastics | 90 days of what is not made here, see `people` in `Data/goods.json`; together about 1 container for 110 people | racks |
+| Ore | 1 container for each refinery | racks |
+| Material for the products | 1 container for each factory, `from` in `Data/goods.json` | racks |
+| Goods for sale | a full hauler, 20 containers, for each berth | piers |
+| Water | 1 tank for 50 people, and 8 for each berth, enough to fill a hauler | spine and racks |
+
+- **The racks hang below the spine** (*decided*), between docks and rings, and are built like the cargo part of a ship: a beam with containers on four sides. The spine
+  does not turn, so nothing has weight there. In the rings the stores would have weight and disturb the balance.
+- **A quarter of the places in the racks is free** for deliveries. The spine is as long as the racks need: space costs nothing out here.
+- **Nothing is decoration.** Every container has a content, and later the racks show how the economy goes: a famine begins with empty food racks.
+- **Factories** carry the colour of their product. A station that sells only food or water has two small ones for its own spare parts.
+
+*Not yet:* how fast a factory works, and so whether 20 containers at a berth fit to how often a ship comes. The economy has to answer that.
+
 ## Light
 
 The neighbourhood is in the inner part of the belt, 2.2 times as far from the sun as Earth (*proposed*).
@@ -123,7 +160,7 @@ are much brighter, because they are beautiful. The windows of greenhouses really
 | Component | Function | Where | Damaged | Broken |
 |---|---|---|---|---|
 | **Reactor** | makes electricity | S T | lamps flicker | only batteries are left |
-| **Solar panel** | makes electricity, at 14 % of the light at Earth | T | less power | none from it |
+| **Solar panel** | makes electricity, at 21 % of the light at Earth | T | less power | none from it |
 | **Battery** | bridges a failure of the reactor | S T | lasts shorter | no reserve |
 | **Power distributor** | brings electricity to every component | S T | parts of the ship go dark for moments | its part stays dark |
 | **Radiator** | gives heat to space, glows when hot | S T | leaks, less drive power | drive off, reactor on minimum |
@@ -151,15 +188,15 @@ are much brighter, because they are beautiful. The windows of greenhouses really
 
 | Component | Function | Where | Damaged | Broken |
 |---|---|---|---|---|
-| **Beam** | carries everything, leads power and pipes | S T | less thrust and cargo | that part cannot be used |
+| **Beam** | carries everything, all lines run through it | S T | one line leaks: everything behind it lacks water, for example | nothing behind it works |
 | **Container clamp** | holds one container | S T | opens late | the container is stuck |
 | **Docking port** | holds ship and station together, people and pipes go through | S T | several attempts | use another berth |
 | **Computer** | navigates, controls the others | S T | restarts | steer by hand, no main drive |
 | **Antenna** | prices, news, emergency calls | S T | old prices | nobody hears the ship |
 | **Sensors** | see distance, speed, obstacles | S T | docking takes longer | docking only with help |
 | **Position lamps** | others see the ship | S T | blink | hard to see, waits for a free way |
-| **Window** | view and light | scratched | closed from inside |
-| **Flood light** | light for docks and spine | flickers | that place is dark |
+| **Window** | view and light | S T | scratched | closed from inside |
+| **Flood light** | light for docks and spine | T | flickers | that place is dark |
 | **Repair robot** | works outside without a person | S T | slow | somebody has to go out |
 
 ### Only on stations

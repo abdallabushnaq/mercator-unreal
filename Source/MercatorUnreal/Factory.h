@@ -23,9 +23,22 @@ struct FStationPlan
 	int32 Pier = 26;
 	/** Its asteroid has ice. */
 	bool bIce = false;
-	TArray<int32> Stock;
+	/** The names of the goods that it makes for sale. */
+	TArray<FString> Makes;
 	/** Names of the ships that lie at the berths. */
 	TArray<FString> Docked;
+};
+
+/** What a station keeps, in containers of every good, and its water. */
+struct FStores
+{
+	/** For sale on the piers, near the ships. */
+	TArray<int32> Sale;
+	/** For its own people, and what refineries and factories work with. In the racks below the spine. */
+	TArray<int32> Own;
+	/** Water tanks for the people and for the ships. */
+	int32 PeopleTanks = 0, ShipTanks = 0;
+	int32 Containers() const { int32 N = 0; for (int32 I : Sale) N += I; for (int32 I : Own) N += I; return N; }
 };
 
 struct FDesigns
@@ -46,6 +59,20 @@ struct FFactory
 
 	FAssembly Ship(const FShipPlan& Plan) const;
 	FAssembly Station(const FStationPlan& Plan) const;
+	/** The rule how much a station has to store. */
+	FStores Stores(const FStationPlan& Plan) const;
+	/** Refineries and factories of a station. */
+	static int32 Refineries(const FStationPlan& Plan);
+	int32 Factories(const FStationPlan& Plan) const;
+
+	/** Days that people can live from the stores: about one harvest, and much longer than help needs. */
+	static constexpr int32 Reserve = 90;
+	/** Containers for sale at every berth: a full hauler. */
+	static constexpr int32 SalePerBerth = 20;
+	/** Water tanks at every berth, enough to fill a hauler. */
+	static constexpr int32 TanksPerBerth = 8;
+	/** The part of the places in the racks that is taken. The others are free for deliveries. */
+	static constexpr double RackFilled = 0.75;
 
 	/** A drive engine can move this many tons, with water and cargo. */
 	static constexpr double TonsPerEngine = 300.0;
@@ -57,6 +84,8 @@ struct FFactory
 	static constexpr double RingWeight = 0.5;
 	/** Turns per minute. Only the small ring of an outpost is that fast. */
 	static constexpr double FastestRing = 1.8;
+	/** Floors in a ring. All rooms are at the side walls, so more floors do not take a window from anybody. */
+	static constexpr int32 RingFloors = 4;
 	/** A ring is never filled more than this, so that a station can grow. */
 	static constexpr double RingFilled = 0.75;
 	/** Cells between two rings, about 100 m: whoever looks out of a window sees the neighbour as a distant row of lights. */
