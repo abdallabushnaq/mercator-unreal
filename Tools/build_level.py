@@ -19,7 +19,7 @@ SURFACES = {
     "hull": ((.50, .49, .46), .1, .50, 0, .5, .8), "paint_yellow": ((.56, .27, .035), .05, .42, 0, .9, .9), "paint_white": ((.62, .60, .53), .05, .42, 0, .5, .9),
     "steel_dark": ((.075, .082, .095), .75, .42, 0, .6, .7), "steel": ((.27, .29, .31), .9, .36, 0, .4, .9), "chrome": ((.75, .77, .80), 1, .14, 0, 0, .3),
     "vent": ((.012, .012, .015), .2, .8, 0, 0, .5), "glass": ((.006, .012, .022), .2, .06, 0, 0, .1), "deck": ((.10, .105, .11), .1, .72, 0, .3, 1),
-    "solar": ((.010, .018, .070), .5, .16, 0, 0, .2), "engine": ((1, .36, .10), 0, .5, 1, 0, 0), "lamp": ((1, .78, .48), 0, .5, 6, 0, 0),
+    "solar": ((.010, .018, .070), .5, .16, 0, 0, .2), "copper": ((.75, .28, .09), .9, .35, 0, .3, .6), "lamp": ((1, .78, .48), 0, .5, 6, 0, 0),
     "flood": ((1, .93, .78), 0, .5, 14, 0, 0), "light_red": ((1, .03, .02), 0, .5, 40, 0, 0), "light_green": ((.04, 1, .16), 0, .5, 12, 0, 0),
     "cargo": ((.03, .27, .25), .05, .45, 0, .9, .9),
 }
@@ -47,12 +47,28 @@ def load_file(name, folder):
 
 
 def load_mesh(name):
-    found = [a for a in load_file(name + ".glb", "/Game/Models/" + name) if isinstance(a, unreal.StaticMesh)]
+    found = load_parts(name)
     if len(found) != 1:
-        raise RuntimeError("%s: expected one mesh, got %s" % (name, found))
-    size = found[0].get_bounding_box()
-    print("MESH %s from %s to %s" % (name, size.min.to_tuple(), size.max.to_tuple()))
-    return found[0]
+        raise RuntimeError("%s: expected one mesh, got %s" % (name, sorted(found)))
+    return list(found.values())[0]
+
+
+def load_parts(name):
+    """All meshes of a file, by their names."""
+    folder, source = "/Game/Models/" + name, os.path.join(ROOT, "Models", name + ".glb")
+    known = [str(p) for p in EAL.list_assets(folder)] if EAL.does_directory_exist(folder) else []
+    files = [os.path.join(ROOT, "Content", p.split(".")[0][len("/Game/"):] + ".uasset") for p in known]
+    if not known or (os.path.exists(source) and any(not os.path.exists(f) or os.path.getmtime(f) < os.path.getmtime(source) for f in files)):
+        if known:
+            EAL.delete_directory(folder)
+        load_file(name + ".glb", folder)
+        EAL.save_directory(folder, only_if_is_dirty=False)
+    found = [EAL.load_asset(p) for p in EAL.list_assets(folder)]
+    found = {m.get_name(): m for m in found if isinstance(m, unreal.StaticMesh)}
+    for n, m in found.items():
+        size = m.get_bounding_box()
+        print("MESH %s from %s to %s" % (n, [round(x) for x in size.min.to_tuple()], [round(x) for x in size.max.to_tuple()]))
+    return found
 
 
 def new_material(name, **properties):
@@ -89,11 +105,12 @@ def finish(m):
     return m
 
 
+# Texture2DSample and not t.Sample: with ray tracing the material is also compiled for rays, where Sample does not exist
 COMMON = """
 struct F {
   // a picture seen from three sides, w says how much each side counts
   static float3 T(Texture2D t, SamplerState s, float3 p, float3 w) {
-    return t.Sample(s, p.yz).rgb * w.x + t.Sample(s, p.xz).rgb * w.y + t.Sample(s, p.xy).rgb * w.z;
+    return Texture2DSample(t, s, p.yz).rgb * w.x + Texture2DSample(t, s, p.xz).rgb * w.y + Texture2DSample(t, s, p.xy).rgb * w.z;
   }
 };
 float3 w = pow(abs(LN), 6); w /= w.x + w.y + w.z;
@@ -114,9 +131,9 @@ Ao = lerp(1, ao, 0.8);
 Light = Colour * Glow;
 """
 BAKED = COMMON + """
-float3 m = Mask.Sample(MaskSampler, UV).rgb;
+float3 m = Texture2DSample(Mask, MaskSampler, UV).rgb;
 float ao = m.r, edge = m.g, tone = 1;
-float3 n = Normal.Sample(NormalSampler, UV).rgb * 2 - 1;
+float3 n = Texture2DSample(Normal, NormalSampler, UV).rgb * 2 - 1;
 Bump = normalize(float3(n.x, -n.y, n.z));
 """ + FINISH + "return c;"
 # Hull plates. Around the ring and the tower they follow the curve, on the docks they are straight. 24 m is one repetition.
@@ -324,7 +341,8 @@ STATION = {"ring_c": range(0, 360, 60), "ring_b": range(15, 360, 60), "ring_a": 
 
 
 def main():
-    meshes = {n: load_mesh(n) for n in (*STATION, "hauler", "container", "container_cold", "flame", "ball")}
+    parts = load_parts("hauler")
+    meshes = {n: load_mesh(n) for n in (*STATION, "container", "container_cold", "flame", "ball")}
     textures = {}
     plain = ["grunge", "panels", "panels_mask"] + [n + k for n in ("hauler", "container", "container_cold") for k in ("_mask", "_normal")]
     for n in ["sky", "planet"] + plain:
@@ -348,7 +366,7 @@ def main():
     on_station = surface_material("M_Plates", PLATES, plates, False)
     painted = {}
     for n, pictures in baked.items():
-        painted[n] = {s: instance("MI_%s_%s" % (n, s), on_ship, s, pictures) for s in slots(meshes[n])}
+        painted[n] = {s: instance("MI_%s_%s" % (n, s), on_ship, s, pictures) for s in sorted({s for m in (parts.values() if n == "hauler" else [meshes[n]]) for s in slots(m)})}
     window = window_material()
     has_plates = {"hull": .3, "deck": .35, "paint_yellow": .15, "steel_dark": .2, "paint_white": .1}
     looks = {"window": window}
@@ -430,22 +448,26 @@ def main():
 
     with open(os.path.join(ROOT, "Data", "made-up-world.json"), encoding="utf-8") as f:
         world = json.load(f)
-    with open(os.path.join(ROOT, "Data", "hauler-thrusters.json"), encoding="utf-8") as f:
-        small = json.load(f)
+    with open(os.path.join(ROOT, "Data", "hauler.json"), encoding="utf-8") as f:
+        design = json.load(f)
 
     def ship(name, stops, waits, data, dock=None):
         a = put(unreal.MercatorShip, name, stops[0])
-        a.hull.set_static_mesh(meshes["hauler"])
-        paint(a.hull, meshes["hauler"], painted["hauler"])
+        a.hull.set_static_mesh(parts["hull"])
+        paint(a.hull, parts["hull"], painted["hauler"])
         a.flames.set_static_mesh(meshes["flame"])
         a.flames.set_material(0, flame)
         burners = []
-        for at, jet, radius, main_engine in [(t["at"], t["jet"], t["radius"], False) for t in small] + [((-43.6, y, 14.48), (-1, 0, 0), 3.2, True) for y in (-4.33, 4.33)]:
+        for t in design["thrusters"]:
             burner = unreal.Thruster()
-            for key, value in (("at", metres(at)), ("jet", unreal.Vector(*jet)), ("radius", radius * 100), ("main", main_engine)):
+            for key, value in (("at", unreal.Vector(*t["at"])), ("jet", unreal.Vector(*t["jet"])), ("radius", t["radius"])):
                 burner.set_editor_property(key, value)
             burners.append(burner)
         a.set_editor_property("thrusters", burners)
+        for number, leg in enumerate(design["legs"]):
+            for kind in ("piston", "foot", "brace_front_upper", "brace_front_lower", "brace_back_upper", "brace_back_lower"):
+                mesh = parts["leg_%s_%s" % (leg["name"], kind)]
+                paint(a.set_leg_part(number, getattr(unreal.LegPart, kind.upper()), mesh, unreal.Vector(*leg[kind])), mesh, painted["hauler"])
         a.landing_light.set_relative_location(unreal.Vector(3300, 0, 300), False, False)
         a.landing_light.set_relative_rotation(unreal.Rotator(roll=0, pitch=-60, yaw=0), False, False)
         a.landing_light.set_attenuation_radius(8000)
@@ -498,8 +520,14 @@ def main():
         c.set_editor_property("tags", ["Shot", name])
         c.camera_component.set_field_of_view(fov)
         c.camera_component.set_editor_property("constrain_aspect_ratio", False)
+    for name, moment in (("91-landing-touch", "-0.01"), ("92-landing-deepest", "0.35"), ("93-landing-stands", "8")):
+        c = look(unreal.CameraActor, "Shot " + name, (19, -334, -83.5), (7.2, -321, -84.8))
+        c.set_editor_property("tags", ["Shot", "Trader 4@" + moment, name])
+        c.camera_component.set_field_of_view(60)
+        c.camera_component.set_editor_property("constrain_aspect_ratio", False)
     # cameras that fly along with a ship
-    for name, who, at, target in (("5-ship", "Trader 2", (62, -46, 26), (4, 0, 9)), ("6-ship-behind", "Trader 5", (-92, -52, 34), (-4, 0, 9))):
+    for name, who, at, target in (("5-ship", "Trader 2", (62, -46, 26), (4, 0, 9)), ("6-ship-behind", "Trader 5", (-92, -52, 34), (-4, 0, 9)),
+                                  ("8-leg-in-flight", "Trader 5", (42, -26, 7), (29, -7.5, 3.5))):
         c = put(unreal.CameraActor, "Shot " + name)
         c.set_editor_property("tags", ["Shot", name])
         c.camera_component.set_field_of_view(65)

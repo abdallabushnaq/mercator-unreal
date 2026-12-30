@@ -1,0 +1,642 @@
+{
+ "about": "Cargo hauler: the moving joints of Cargo_Hauler.glb. Every joint reads 0 in the file as imported.",
+ "units": "Unreal: cm and degrees, X to the nose, Y to the right, Z up",
+ "cm_per_design_mm": 36.6667,
+ "container": {
+  "design_mm": 15,
+  "unreal_cm": 550
+ },
+ "feet_bottom_in_ship_cm": {
+  "extended": -60.13,
+  "standing": 0,
+  "compressed": 60.13
+ },
+ "keep_feet_planted": "lower the ship by as much as the piston Z rises",
+ "brace_formula": {
+  "A": "acosd((324.13 - Z) / 353.47) - 23.51",
+  "Z": "relative Z of the leg piston, in cm",
+  "front_upper": "A",
+  "front_lower": "-2 * A",
+  "back_upper": "-A",
+  "back_lower": "2 * A",
+  "sign": "worked out from the geometry, not tried in Unreal"
+ },
+ "joints": [
+  {
+   "name": "leg_front_left_slide",
+   "type": "prismatic",
+   "parent": "leg_front_left_upper",
+   "child": "leg_front_left_piston",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "origin_in_ship_cm": [
+    2931.5,
+    -751.667,
+    454.667
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "drives": "relative location Z",
+   "min_cm": 0,
+   "max_cm": 120.27,
+   "min_mm": 0,
+   "max_mm": 3.28,
+   "zero": "fully extended, as in flight",
+   "standing_cm": 60.13,
+   "standing_mm": 1.64
+  },
+  {
+   "name": "leg_front_left_ankle",
+   "type": "fixed",
+   "parent": "leg_front_left_piston",
+   "child": "leg_front_left_foot",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    -353.467
+   ],
+   "origin_in_ship_cm": [
+    2931.5,
+    -751.667,
+    101.2
+   ],
+   "note": "pivot is the center of the ankle ball, so the foot may be tilted for looks"
+  },
+  {
+   "name": "leg_front_left_brace_front_hinge",
+   "type": "revolute",
+   "parent": "leg_front_left_upper",
+   "child": "leg_front_left_brace_front_upper",
+   "origin_in_parent_cm": [
+    205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    3136.833,
+    -751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_left_slide",
+   "multiplier": 1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 31.27,
+   "formula": "1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_front_left_brace_front_knee",
+   "type": "revolute",
+   "parent": "leg_front_left_brace_front_upper",
+   "child": "leg_front_left_brace_front_lower",
+   "origin_in_parent_cm": [
+    70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    3207.325,
+    -751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_left_slide",
+   "multiplier": -2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -62.54,
+   "formula": "-2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_front_left_brace_back_hinge",
+   "type": "revolute",
+   "parent": "leg_front_left_upper",
+   "child": "leg_front_left_brace_back_upper",
+   "origin_in_parent_cm": [
+    -205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    2726.167,
+    -751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_left_slide",
+   "multiplier": -1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -31.27,
+   "formula": "-1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_front_left_brace_back_knee",
+   "type": "revolute",
+   "parent": "leg_front_left_brace_back_upper",
+   "child": "leg_front_left_brace_back_lower",
+   "origin_in_parent_cm": [
+    -70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    2655.675,
+    -751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_left_slide",
+   "multiplier": 2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 62.54,
+   "formula": "2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_front_right_slide",
+   "type": "prismatic",
+   "parent": "leg_front_right_upper",
+   "child": "leg_front_right_piston",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "origin_in_ship_cm": [
+    2931.5,
+    751.667,
+    454.667
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "drives": "relative location Z",
+   "min_cm": 0,
+   "max_cm": 120.27,
+   "min_mm": 0,
+   "max_mm": 3.28,
+   "zero": "fully extended, as in flight",
+   "standing_cm": 60.13,
+   "standing_mm": 1.64
+  },
+  {
+   "name": "leg_front_right_ankle",
+   "type": "fixed",
+   "parent": "leg_front_right_piston",
+   "child": "leg_front_right_foot",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    -353.467
+   ],
+   "origin_in_ship_cm": [
+    2931.5,
+    751.667,
+    101.2
+   ],
+   "note": "pivot is the center of the ankle ball, so the foot may be tilted for looks"
+  },
+  {
+   "name": "leg_front_right_brace_front_hinge",
+   "type": "revolute",
+   "parent": "leg_front_right_upper",
+   "child": "leg_front_right_brace_front_upper",
+   "origin_in_parent_cm": [
+    205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    3136.833,
+    751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_right_slide",
+   "multiplier": 1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 31.27,
+   "formula": "1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_front_right_brace_front_knee",
+   "type": "revolute",
+   "parent": "leg_front_right_brace_front_upper",
+   "child": "leg_front_right_brace_front_lower",
+   "origin_in_parent_cm": [
+    70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    3207.325,
+    751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_right_slide",
+   "multiplier": -2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -62.54,
+   "formula": "-2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_front_right_brace_back_hinge",
+   "type": "revolute",
+   "parent": "leg_front_right_upper",
+   "child": "leg_front_right_brace_back_upper",
+   "origin_in_parent_cm": [
+    -205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    2726.167,
+    751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_right_slide",
+   "multiplier": -1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -31.27,
+   "formula": "-1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_front_right_brace_back_knee",
+   "type": "revolute",
+   "parent": "leg_front_right_brace_back_upper",
+   "child": "leg_front_right_brace_back_lower",
+   "origin_in_parent_cm": [
+    -70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    2655.675,
+    751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_front_right_slide",
+   "multiplier": 2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 62.54,
+   "formula": "2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_left_slide",
+   "type": "prismatic",
+   "parent": "leg_rear_left_upper",
+   "child": "leg_rear_left_piston",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "origin_in_ship_cm": [
+    -2931.5,
+    -751.667,
+    454.667
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "drives": "relative location Z",
+   "min_cm": 0,
+   "max_cm": 120.27,
+   "min_mm": 0,
+   "max_mm": 3.28,
+   "zero": "fully extended, as in flight",
+   "standing_cm": 60.13,
+   "standing_mm": 1.64
+  },
+  {
+   "name": "leg_rear_left_ankle",
+   "type": "fixed",
+   "parent": "leg_rear_left_piston",
+   "child": "leg_rear_left_foot",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    -353.467
+   ],
+   "origin_in_ship_cm": [
+    -2931.5,
+    -751.667,
+    101.2
+   ],
+   "note": "pivot is the center of the ankle ball, so the foot may be tilted for looks"
+  },
+  {
+   "name": "leg_rear_left_brace_front_hinge",
+   "type": "revolute",
+   "parent": "leg_rear_left_upper",
+   "child": "leg_rear_left_brace_front_upper",
+   "origin_in_parent_cm": [
+    205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    -2726.167,
+    -751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_left_slide",
+   "multiplier": 1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 31.27,
+   "formula": "1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_left_brace_front_knee",
+   "type": "revolute",
+   "parent": "leg_rear_left_brace_front_upper",
+   "child": "leg_rear_left_brace_front_lower",
+   "origin_in_parent_cm": [
+    70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    -2655.675,
+    -751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_left_slide",
+   "multiplier": -2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -62.54,
+   "formula": "-2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_left_brace_back_hinge",
+   "type": "revolute",
+   "parent": "leg_rear_left_upper",
+   "child": "leg_rear_left_brace_back_upper",
+   "origin_in_parent_cm": [
+    -205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    -3136.833,
+    -751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_left_slide",
+   "multiplier": -1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -31.27,
+   "formula": "-1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_left_brace_back_knee",
+   "type": "revolute",
+   "parent": "leg_rear_left_brace_back_upper",
+   "child": "leg_rear_left_brace_back_lower",
+   "origin_in_parent_cm": [
+    -70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    -3207.325,
+    -751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_left_slide",
+   "multiplier": 2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 62.54,
+   "formula": "2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_right_slide",
+   "type": "prismatic",
+   "parent": "leg_rear_right_upper",
+   "child": "leg_rear_right_piston",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "origin_in_ship_cm": [
+    -2931.5,
+    751.667,
+    454.667
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "drives": "relative location Z",
+   "min_cm": 0,
+   "max_cm": 120.27,
+   "min_mm": 0,
+   "max_mm": 3.28,
+   "zero": "fully extended, as in flight",
+   "standing_cm": 60.13,
+   "standing_mm": 1.64
+  },
+  {
+   "name": "leg_rear_right_ankle",
+   "type": "fixed",
+   "parent": "leg_rear_right_piston",
+   "child": "leg_rear_right_foot",
+   "origin_in_parent_cm": [
+    0.0,
+    0.0,
+    -353.467
+   ],
+   "origin_in_ship_cm": [
+    -2931.5,
+    751.667,
+    101.2
+   ],
+   "note": "pivot is the center of the ankle ball, so the foot may be tilted for looks"
+  },
+  {
+   "name": "leg_rear_right_brace_front_hinge",
+   "type": "revolute",
+   "parent": "leg_rear_right_upper",
+   "child": "leg_rear_right_brace_front_upper",
+   "origin_in_parent_cm": [
+    205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    -2726.167,
+    751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_right_slide",
+   "multiplier": 1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 31.27,
+   "formula": "1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_right_brace_front_knee",
+   "type": "revolute",
+   "parent": "leg_rear_right_brace_front_upper",
+   "child": "leg_rear_right_brace_front_lower",
+   "origin_in_parent_cm": [
+    70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    -2655.675,
+    751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_right_slide",
+   "multiplier": -2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -62.54,
+   "formula": "-2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_right_brace_back_hinge",
+   "type": "revolute",
+   "parent": "leg_rear_right_upper",
+   "child": "leg_rear_right_brace_back_upper",
+   "origin_in_parent_cm": [
+    -205.333,
+    0.0,
+    55.0
+   ],
+   "origin_in_ship_cm": [
+    -3136.833,
+    751.667,
+    509.667
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_right_slide",
+   "multiplier": -1,
+   "at_extended_deg": 0,
+   "at_compressed_deg": -31.27,
+   "formula": "-1 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  },
+  {
+   "name": "leg_rear_right_brace_back_knee",
+   "type": "revolute",
+   "parent": "leg_rear_right_brace_back_upper",
+   "child": "leg_rear_right_brace_back_lower",
+   "origin_in_parent_cm": [
+    -70.492,
+    0.0,
+    -162.067
+   ],
+   "origin_in_ship_cm": [
+    -3207.325,
+    751.667,
+    347.6
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "drives": "relative rotation Pitch",
+   "follows": "leg_rear_right_slide",
+   "multiplier": 2,
+   "at_extended_deg": 0,
+   "at_compressed_deg": 62.54,
+   "formula": "2 * (acosd((324.13 - Z) / 353.47) - 23.51)"
+  }
+ ]
+}

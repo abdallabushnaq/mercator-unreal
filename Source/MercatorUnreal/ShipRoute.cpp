@@ -1,19 +1,20 @@
 #include "ShipRoute.h"
 
+#include "LandingGear.h"
+
 namespace
 {
 	/** Part of the time in which the ship speeds up, and also in which it brakes. */
 	constexpr double Push = 0.3;
 
-	/** From 0 to 1 in the time from 0 to 1: speed up, drift, brake. */
-	void Glide(double T, double& Way, double& Acceleration)
+	/** From 0 to 1 in the time from 0 to 1: speed up, drift, brake. EndSpeed is what is left of the speed at the end, 1 is the average speed. */
+	void Glide(double T, double& Way, double& Acceleration, double EndSpeed = 0.0)
 	{
-		const double Fastest = 1.0 / (1.0 - Push);
-		const double A = Fastest / Push;
+		const double Fastest = (1.0 - EndSpeed * Push / 2) / (1.0 - Push);
 		if (T < Push)
 		{
-			Way = 0.5 * A * T * T;
-			Acceleration = A;
+			Acceleration = Fastest / Push;
+			Way = 0.5 * Acceleration * T * T;
 		}
 		else if (T <= 1.0 - Push)
 		{
@@ -22,8 +23,8 @@ namespace
 		}
 		else
 		{
-			Way = 1.0 - 0.5 * A * (1.0 - T) * (1.0 - T);
-			Acceleration = -A;
+			Acceleration = (EndSpeed - Fastest) / Push;
+			Way = 1.0 - EndSpeed * (1.0 - T) + 0.5 * Acceleration * (1.0 - T) * (1.0 - T);
 		}
 	}
 }
@@ -107,6 +108,11 @@ FShipRoute::FState FShipRoute::At(double Seconds) const
 		{
 			State.Stop = Leg;
 			State.WaitLeft = Wait(Leg) - Left;
+			if (bLands && Leg == 0)
+			{
+				State.bOnLegs = true;
+				State.Position.Z += FLandingGear::Height(FLandingGear::Piston(Left, Load));
+			}
 			const double Time = TurnTime(Leg);
 			if (State.WaitLeft < Time)
 			{
@@ -121,9 +127,22 @@ FShipRoute::FState FShipRoute::At(double Seconds) const
 		Left -= Wait(Leg);
 		if (Left < Flight)
 		{
-			Glide(Left / Flight, Way, Acceleration);
-			State.Position = FMath::Lerp(From, To, Way);
-			State.Acceleration = (To - From) * (Acceleration / (Flight * Flight));
+			// the feet touch the ground before the ship is at its place
+			const FVector Goal = bLands && Leg == Stops.Num() - 1 ? To + FVector(0, 0, FLandingGear::Standing) : To;
+			const double Length = FVector::Dist(From, Goal);
+			Glide(Left / Flight, Way, Acceleration, Goal == To || Length <= 0.0 ? 0.0 : FMath::Min(1.0, FLandingGear::TouchSpeed * Flight / Length));
+			State.Position = FMath::Lerp(From, Goal, Way);
+			State.Acceleration = (Goal - From) * (Acceleration / (Flight * Flight));
+			if (bLands && Leg == 0)
+			{
+				// a heavy ship starts a little lower, that is gone when the legs are free
+				const double Risen = (State.Position - From).Size();
+				if (Risen < FLandingGear::Standing)
+				{
+					State.bOnLegs = true;
+					State.Position.Z += (1.0 - FLandingGear::Weight(Load)) * FLandingGear::Standing * FMath::Square(1.0 - Risen / FLandingGear::Standing);
+				}
+			}
 			return State;
 		}
 		Left -= Flight;

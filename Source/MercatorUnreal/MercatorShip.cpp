@@ -4,7 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Materials/MaterialInstanceDynamic.h"
+#include "LandingGear.h"
 
 namespace
 {
@@ -102,12 +102,24 @@ AMercatorShip::AMercatorShip()
 	Hull = CreateDefaultSubobject<UStaticMeshComponent>("Hull");
 	Hull->SetupAttachment(RootComponent);
 	Hull->SetCollisionProfileName("NoCollision");
+	static const TCHAR* const PartNames[] = {TEXT("Piston"), TEXT("Foot"), TEXT("BraceFrontUpper"), TEXT("BraceFrontLower"), TEXT("BraceBackUpper"), TEXT("BraceBackLower")};
+	PistonJoints.Init(FVector::ZeroVector, 4);
+	for (int32 Leg = 0; Leg < 4; ++Leg)
+		for (int32 Part = 0; Part < int32(ELegPart::Num); ++Part)
+		{
+			UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Leg%d%s"), Leg, PartNames[Part]));
+			// the foot hangs on the piston, the lower half of a brace on the upper one
+			const bool bOnOther = ELegPart(Part) == ELegPart::Foot || ELegPart(Part) == ELegPart::BraceFrontLower || ELegPart(Part) == ELegPart::BraceBackLower;
+			C->SetupAttachment(bOnOther ? LegParts.Last().Get() : RootComponent.Get());
+			C->SetCollisionProfileName("NoCollision");
+			LegParts.Add(C);
+		}
 	Flames = CreateDefaultSubobject<UInstancedStaticMeshComponent>("Flames");
 	Flames->SetupAttachment(RootComponent);
 	Flames->SetCastShadow(false);
 	Flames->SetCollisionProfileName("NoCollision");
 	Flames->SetNumCustomDataFloats(1);
-	for (int32 I = 0; I < 5; ++I)
+	for (int32 I = 0; I < 4; ++I)
 	{
 		UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(*FString::Printf(TEXT("FlameLight%d"), I));
 		Light->SetupAttachment(RootComponent);
@@ -115,8 +127,8 @@ AMercatorShip::AMercatorShip()
 		Light->SetIntensity(0.0f);
 		Light->SetCastShadows(false);
 		Light->SetLightColor(FLinearColor(0.45f, 0.68f, 1.0f));
-		Light->SetAttenuationRadius(I == 4 ? 9000.0f : 3500.0f);
-		Light->SetRelativeLocation(I == 4 ? FVector(-5200, 0, 1450) : FVector(I & 1 ? 2930 : -2930, I & 2 ? 1900 : -1900, 1320));
+		Light->SetAttenuationRadius(3500.0f);
+		Light->SetRelativeLocation(FVector(I & 1 ? 2930 : -2930, I & 2 ? 1900 : -1900, 1320));
 		FlameLights.Add(Light);
 	}
 	LandingLight = CreateDefaultSubobject<USpotLightComponent>("LandingLight");
@@ -139,6 +151,8 @@ FShipRoute AMercatorShip::Route() const
 	R.Stops = Stops;
 	R.Waits = Waits;
 	R.Speed = Speed;
+	R.bLands = Dock != nullptr;
+	R.Load = Load;
 	return R;
 }
 
@@ -152,9 +166,7 @@ void AMercatorShip::BeginPlay()
 	Flames->ClearInstances();
 	for (const FThruster& T : Thrusters)
 		Flames->AddInstance(FFlame::Place(T, 0.0));
-	const int32 Slot = Hull->GetMaterialIndex("engine");
-	if (Slot != INDEX_NONE)
-		EngineGlow = Hull->CreateDynamicMaterialInstance(Slot);
+	Load = double(Hold.Places.Num()) / FCargoHold::Size;
 	if (Stops.Num() > 1)
 		SetActorRotation(FRotator(0, Route().At(Clock).Yaw, 0));
 }
@@ -212,44 +224,72 @@ void AMercatorShip::Trade(const FShipRoute::FState& State, double DeltaSeconds)
 	}
 }
 
+void AMercatorShip::FreezeAt(double Seconds)
+{
+	bFrozen = true;
+	Clock = Seconds;
+}
+
 FString AMercatorShip::Describe() const
 {
-	FString Text = FString::Printf(TEXT("%s   %d of %d"), *TraderName, Hold.Places.Num(), FCargoHold::Size);
-	const TCHAR* Between = TEXT("   ");
+	FString Text;
+	const TCHAR* Between = TEXT("");
 	for (int32 Good = 0; Good < MercatorGoods::Num; ++Good)
 		if (const int32 N = Hold.Count(Good))
 		{
 			Text += FString::Printf(TEXT("%s%s %d"), Between, MercatorGoods::Names[Good], N);
 			Between = TEXT(", ");
 		}
-	return Text;
+	return Text.IsEmpty() ? FString(TEXT("empty")) : Text;
 }
 
 void AMercatorShip::Burn(const FShipRoute::FState& State, float DeltaSeconds)
 {
-	// Full power is 6 m/s^2 for the big engines, 2.5 m/s^2 for the small ones and 2.5 degrees/s^2 for turning. The root makes small corrections visible.
-	auto Part = [](double Value, double Full) { return FMath::Sign(Value) * FMath::Sqrt(FMath::Min(1.0, FMath::Abs(Value) / Full)); };
-	const FVector A = GetActorQuat().UnrotateVector(State.Acceleration);
-	const TArray<float> Wanted = FThrusterControl::Mix(Thrusters, FVector(Part(A.X, A.X > 0 ? 600.0 : 250.0), Part(A.Y, 250.0), Part(A.Z, 250.0)), Part(State.YawAcceleration, 2.5));
-	float Lights[5] = {};
-	float Main = 0.0f;
+	// Full power is 2.5 m/s^2, and 2.5 degrees/s^2 for turning. The root makes small corrections visible.
+	auto Part = [](double Value) { return FMath::Sign(Value) * FMath::Sqrt(FMath::Min(1.0, FMath::Abs(Value))); };
+	const FVector A = GetActorQuat().UnrotateVector(State.Acceleration) / 250.0;
+	const TArray<float> Wanted = FThrusterControl::Mix(Thrusters, FVector(Part(A.X), Part(A.Y), Part(A.Z)), Part(State.YawAcceleration / 2.5));
+	float Lights[4] = {};
 	for (int32 I = 0; I < Thrusters.Num(); ++I)
 	{
 		const FThruster& T = Thrusters[I];
-		// valves need a moment, the big engines longer
-		Power[I] = FMath::FInterpConstantTo(Power[I], Wanted[I], DeltaSeconds, T.bMain ? 0.7f : 5.0f);
-		const float P = Power[I];
-		Flames->UpdateInstanceTransform(I, FFlame::Place(T, P), false, false, true);
-		Flames->SetCustomDataValue(I, 0, P, false);
-		if (T.bMain)
-			Main = FMath::Max(Main, P);
-		Lights[T.bMain ? 4 : (T.At.X > 0 ? 1 : 0) + (T.At.Y > 0 ? 2 : 0)] += P;
+		Power[I] = FMath::FInterpConstantTo(Power[I], Wanted[I], DeltaSeconds, 5.0f);  // valves need a moment
+		Flames->UpdateInstanceTransform(I, FFlame::Place(T, Power[I]), false, false, true);
+		Flames->SetCustomDataValue(I, 0, Power[I], false);
+		Lights[(T.At.X > 0 ? 1 : 0) + (T.At.Y > 0 ? 2 : 0)] += Power[I];
 	}
 	Flames->MarkRenderStateDirty();
-	for (int32 I = 0; I < 5; ++I)
-		FlameLights[I]->SetIntensity(Lights[I] * (I == 4 ? 2500.0f : 260.0f));
-	if (EngineGlow)
-		EngineGlow->SetScalarParameterValue("Glow", 0.35f + 16.0f * Main);
+	for (int32 I = 0; I < 4; ++I)
+		FlameLights[I]->SetIntensity(Lights[I] * 260.0f);
+}
+
+UStaticMeshComponent* AMercatorShip::SetLegPart(int32 Leg, ELegPart Part, UStaticMesh* Mesh, FVector Joint)
+{
+	const int32 I = Leg * int32(ELegPart::Num) + int32(Part);
+	if (!LegParts.IsValidIndex(I) || Part >= ELegPart::Num)
+		return nullptr;
+	UStaticMeshComponent* C = LegParts[I];
+	C->SetStaticMesh(Mesh);
+	// parts must be set in their order, a part needs the place of the one it hangs on
+	const USceneComponent* On = C->GetAttachParent();
+	C->SetRelativeLocation(On == RootComponent ? Joint : Joint - On->GetRelativeLocation());
+	if (Part == ELegPart::Piston)
+		PistonJoints[Leg] = Joint;
+	return C;
+}
+
+void AMercatorShip::SetLegs(double Piston)
+{
+	const double A = FLandingGear::Brace(Piston);
+	for (int32 Leg = 0; Leg < 4; ++Leg)
+	{
+		auto Get = [&](ELegPart Part) { return LegParts[Leg * int32(ELegPart::Num) + int32(Part)].Get(); };
+		Get(ELegPart::Piston)->SetRelativeLocation(PistonJoints[Leg] + FVector(0, 0, Piston));
+		Get(ELegPart::BraceFrontUpper)->SetRelativeRotation(FRotator(A, 0, 0));
+		Get(ELegPart::BraceFrontLower)->SetRelativeRotation(FRotator(-2 * A, 0, 0));
+		Get(ELegPart::BraceBackUpper)->SetRelativeRotation(FRotator(-A, 0, 0));
+		Get(ELegPart::BraceBackLower)->SetRelativeRotation(FRotator(2 * A, 0, 0));
+	}
 }
 
 void AMercatorShip::Tick(float DeltaSeconds)
@@ -257,11 +297,16 @@ void AMercatorShip::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (Stops.Num() < 2)
 		return;
-	Clock += DeltaSeconds;
+	if (!bFrozen)
+		Clock += DeltaSeconds;
+	Load = FMath::FInterpTo(Load, double(Hold.Places.Num()) / FCargoHold::Size, DeltaSeconds, 2.0);
 	const FShipRoute::FState State = Route().At(Clock);
-	Trade(State, DeltaSeconds);
+	if (!bFrozen)
+		Trade(State, DeltaSeconds);
 	SetActorLocationAndRotation(State.Position, FRotator(0, State.Yaw, 0));
 	Burn(State, DeltaSeconds);
+	// the feet stay where they are on the ground, whatever the ship does
+	SetLegs(Dock ? FLandingGear::PistonAt(State.Position.Z - Stops[0].Z) : 0.0);
 	const bool bNearDock = Dock && FVector::Dist(State.Position, Stops[0]) < 40000.0;
 	LandingLight->SetIntensity(bNearDock ? 6000.0f : 0.0f);
 }

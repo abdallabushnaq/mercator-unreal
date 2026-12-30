@@ -1,0 +1,30 @@
+{
+"thrusters": [
+{"name": "thruster_front_left_up", "at": [2931.5, -1246.7, 1774.7], "jet": [0.0, 0.0, 1.0], "radius": 131.9},
+{"name": "thruster_front_left_down", "at": [2931.5, -1246.7, 865.3], "jet": [0.0, 0.0, -1.0], "radius": 131.9},
+{"name": "thruster_front_left_out", "at": [2931.5, -1701.3, 1320.0], "jet": [0.0, -1.0, 0.0], "radius": 131.9},
+{"name": "thruster_front_left_forward", "at": [3422.8, -1246.7, 1320.0], "jet": [1.0, 0.0, 0.0], "radius": 131.9},
+{"name": "thruster_front_left_aft", "at": [2440.2, -1246.7, 1320.0], "jet": [-1.0, 0.0, 0.0], "radius": 131.9},
+{"name": "thruster_front_right_up", "at": [2931.5, 1246.7, 1774.7], "jet": [0.0, 0.0, 1.0], "radius": 131.9},
+{"name": "thruster_front_right_down", "at": [2931.5, 1246.7, 865.3], "jet": [0.0, 0.0, -1.0], "radius": 131.9},
+{"name": "thruster_front_right_out", "at": [2931.5, 1701.3, 1320.0], "jet": [0.0, 1.0, 0.0], "radius": 131.9},
+{"name": "thruster_front_right_forward", "at": [3422.8, 1246.7, 1320.0], "jet": [1.0, 0.0, 0.0], "radius": 131.9},
+{"name": "thruster_front_right_aft", "at": [2440.2, 1246.7, 1320.0], "jet": [-1.0, 0.0, 0.0], "radius": 131.9},
+{"name": "thruster_rear_left_up", "at": [-2931.5, -1246.7, 1774.7], "jet": [0.0, 0.0, 1.0], "radius": 131.9},
+{"name": "thruster_rear_left_down", "at": [-2931.5, -1246.7, 865.3], "jet": [0.0, 0.0, -1.0], "radius": 131.9},
+{"name": "thruster_rear_left_out", "at": [-2931.5, -1701.3, 1320.0], "jet": [0.0, -1.0, 0.0], "radius": 131.9},
+{"name": "thruster_rear_left_forward", "at": [-2440.2, -1246.7, 1320.0], "jet": [1.0, 0.0, 0.0], "radius": 131.9},
+{"name": "thruster_rear_left_aft", "at": [-3422.8, -1246.7, 1320.0], "jet": [-1.0, 0.0, 0.0], "radius": 131.9},
+{"name": "thruster_rear_right_up", "at": [-2931.5, 1246.7, 1774.7], "jet": [0.0, 0.0, 1.0], "radius": 131.9},
+{"name": "thruster_rear_right_down", "at": [-2931.5, 1246.7, 865.3], "jet": [0.0, 0.0, -1.0], "radius": 131.9},
+{"name": "thruster_rear_right_out", "at": [-2931.5, 1701.3, 1320.0], "jet": [0.0, 1.0, 0.0], "radius": 131.9},
+{"name": "thruster_rear_right_forward", "at": [-2440.2, 1246.7, 1320.0], "jet": [1.0, 0.0, 0.0], "radius": 131.9},
+{"name": "thruster_rear_right_aft", "at": [-3422.8, 1246.7, 1320.0], "jet": [-1.0, 0.0, 0.0], "radius": 131.9}
+],
+"legs": [
+{"name": "front_left", "piston": [2931.5, -751.67, 454.67], "foot": [2931.5, -751.67, 101.2], "brace_front_upper": [3136.83, -751.67, 509.67], "brace_front_lower": [3207.32, -751.67, 347.6], "brace_back_upper": [2726.17, -751.67, 509.67], "brace_back_lower": [2655.68, -751.67, 347.6]},
+{"name": "front_right", "piston": [2931.5, 751.67, 454.67], "foot": [2931.5, 751.67, 101.2], "brace_front_upper": [3136.83, 751.67, 509.67], "brace_front_lower": [3207.32, 751.67, 347.6], "brace_back_upper": [2726.17, 751.67, 509.67], "brace_back_lower": [2655.68, 751.67, 347.6]},
+{"name": "rear_left", "piston": [-2931.5, -751.67, 454.67], "foot": [-2931.5, -751.67, 101.2], "brace_front_upper": [-2726.17, -751.67, 509.67], "brace_front_lower": [-2655.68, -751.67, 347.6], "brace_back_upper": [-3136.83, -751.67, 509.67], "brace_back_lower": [-3207.32, -751.67, 347.6]},
+{"name": "rear_right", "piston": [-2931.5, 751.67, 454.67], "foot": [-2931.5, 751.67, 101.2], "brace_front_upper": [-2726.17, 751.67, 509.67], "brace_front_lower": [-2655.68, 751.67, 347.6], "brace_back_upper": [-3136.83, 751.67, 509.67], "brace_back_lower": [-3207.32, 751.67, 347.6]}
+]
+}

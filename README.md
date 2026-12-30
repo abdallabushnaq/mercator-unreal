@@ -9,16 +9,29 @@ One station, six cargo haulers, a planet, made-up data. The economy stays in Jav
 |---|---|
 | ![Hauler](docs/ship.jpg) | ![Dock](docs/dock.jpg) |
 
-## Fly around
+## Look around
 
-Open `MercatorUnreal.uproject` with Unreal 5.9, press Play and click into the picture. Mouse to look, W A S D to fly, E and Q for up and down,
-Esc to stop. You fly at up to 150 m/s and through walls. H hides and shows the text: frames per second, and the cargo of every ship near you.
+Open `MercatorUnreal.uproject` with Unreal 5.9 and press Play. You look down at the station like in a strategy game: W A S D or the arrow keys move
+(Shift: faster), the wheel zooms to the mouse, the right button or Q and E turn, the middle button drags. Click on a ship or its text to follow it,
+Home goes back to the start, Esc stops. H hides and shows the texts: frames per second, and the cargo of every ship.
 
 Every container you see is one container of cargo. A ship has 20 places. At a dock it unloads one container after the other onto the stacks and
 loads what it buys; the same model and colour is used on ships and docks: Food is sand (cooled), Medicine red, Media teal, Electronics blue.
 
-Ships fly like in space: they speed up with the big engines, drift, and brake with the small thrusters. Every flame has a reason: `ShipRoute`
-calculates the acceleration of every movement and turn, `Thrusters` decides which of the 20 thrusters and 2 engines have to burn for it.
+Ships fly like in space: they speed up, drift and brake, always with the same 20 thrusters. Every flame has a reason: `ShipRoute`
+calculates the acceleration of every movement and turn, `Thrusters` decides which of them have to burn for it.
+When a ship lands, its hydraulic legs catch it: `LandingGear` has the numbers of the design. A full ship stands lower than an empty one.
+
+## The yard
+
+![A town with two rings](docs/yard-town.jpg)
+
+| ![Docks](docs/yard-docks.jpg) | ![City](docs/yard-city.jpg) | ![Outpost](docs/yard-outpost.jpg) |
+|---|---|---|
+
+The level `Content/Maps/Yard` shows the next step: ships and stations that a factory builds from common components, for now one coloured block for each.
+Point at a block to see what it is, click a ship or station to list all of its components. `Data/designs.json` says what each one must be able to do; change
+a number and press Play again. [COMPONENTS.md](COMPONENTS.md) explains the components, [AXIOMS.md](AXIOMS.md) the rules of the world.
 
 ## Get it
 
@@ -31,17 +44,17 @@ Everything is made by scripts, so nothing has to be repeated by hand:
 
 | Script | Makes |
 |---|---|
-| `Tools/make_hauler.py` (Blender 4.5) | the hauler and the containers from the 3D design in `Design/hauler.json`, and where their paint is worn or dirty |
+| `Tools/make_hauler.py` (Blender 4.5) | the hauler and the containers from the 3D design in `Design/`, and where their paint is worn or dirty |
 | `Tools/make_station.py` (Blender 4.5) | the seven parts of the station; copies of them are turned around its axis |
-| `Tools/find_nozzles.py` (Python with numpy) | where the 20 small thrusters of the hauler are, from its 3D design |
+| `Tools/hauler_design.py` (Python with numpy) | where the thrusters and the joints of the legs are, from the same design |
 | `Tools/make_surfaces.py` (Blender 4.5) | pictures of hull plates, scratches and dirt |
 | `Tools/make_models.py` (Blender 4.5) | the flames and the ball for sky and planet |
 | `Tools/make_sky.py` (Blender 4.5) | the pictures of the stars and of the planet |
 | `Tools/build_level.py` (inside Unreal) | imports `Models/`, materials, light and the level from `Data/made-up-world.json` |
 
-`Tools/build.sh models|code|level|test|shots|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera to `Saved/Shots`
+`Tools/build.sh models|code|level|yard|test|shots|yardshots|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera to `Saved/Shots`
 together with the frames per second. Close the editor first.
-`python Tools/fly_test.py` checks in the open editor that Play starts at the right place and that flying works. **`level` replaces the level and the materials**, so changes made by hand in the editor are lost.
+`python Tools/camera_test.py` checks in the open editor that the keys move, zoom and reset the camera. **`level` replaces the level and the materials**, so changes made by hand in the editor are lost.
 
 A model made by hand can replace any of these: export it as `Models/tower.glb`, for example, with the names of the materials in `SURFACES` of `Tools/build_level.py`.
 1 unit is 1 m, X is forward, Z is up.

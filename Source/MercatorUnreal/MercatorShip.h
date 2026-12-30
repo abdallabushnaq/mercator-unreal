@@ -8,7 +8,6 @@
 #include "MercatorShip.generated.h"
 
 class UInstancedStaticMeshComponent;
-class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPointLightComponent;
 class USpotLightComponent;
@@ -61,6 +60,19 @@ private:
 	TArray<int32> Usual;
 };
 
+/** The moving parts of a leg. */
+UENUM(BlueprintType)
+enum class ELegPart : uint8
+{
+	Piston,
+	Foot,
+	BraceFrontUpper,
+	BraceFrontLower,
+	BraceBackUpper,
+	BraceBackLower,
+	Num UMETA(Hidden)
+};
+
 /** A trader's ship that flies a fixed round trip and exchanges containers at its dock. Later the economy decides. */
 UCLASS()
 class MERCATORUNREAL_API AMercatorShip : public AMercatorCargoActor
@@ -75,11 +87,23 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UStaticMeshComponent> Hull;
 
+	/** Four legs with the parts of ELegPart each: front left, front right, rear left, rear right. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TArray<TObjectPtr<UStaticMeshComponent>> LegParts;
+
+	/** Joint is where the joint of the part is in the ship, with extended legs. */
+	UFUNCTION(BlueprintCallable, Category = "Ship")
+	UStaticMeshComponent* SetLegPart(int32 Leg, ELegPart Part, UStaticMesh* Mesh, FVector Joint);
+
+	/** Pushes the pistons in, in cm. */
+	UFUNCTION(BlueprintCallable, Category = "Ship")
+	void SetLegs(double Piston);
+
 	/** One flame for every thruster. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UInstancedStaticMeshComponent> Flames;
 
-	/** The light of the flames: the four groups, then the big engines. */
+	/** The light of the flames of the four groups. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TArray<TObjectPtr<UPointLightComponent>> FlameLights;
 
@@ -129,8 +153,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cargo")
 	double SecondsPerContainer = 0.5;
 
-	/** Like "Trader 1   14 of 20   Food 8, Media 6". */
+	/** For pictures: stops the ship at this moment of its trip. 0 is when its feet touch the ground of the dock. */
+	void FreezeAt(double Seconds);
+
+	/** The cargo, like "Food 8, Media 6". */
 	FString Describe() const;
+
+	int32 Containers() const { return Hold.Places.Num(); }
 
 protected:
 	virtual void BeginPlay() override;
@@ -144,12 +173,17 @@ private:
 	FCargoHold Hold;
 	FCargoExchange Visit;
 	bool bVisiting = false;
+	bool bFrozen = false;
 	bool bTradedFarAway = false;
 	double UntilNextMove = 0.0;
 	double Clock = 0.0;
+	/** How full the ship is, follows the cargo slowly so that the legs do not jump. */
+	double Load = 0.5;
 	/** How strong every thruster burns now. */
 	TArray<float> Power;
 
+	/** Where the pistons are when they are extended. */
 	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> EngineGlow;
+	TArray<FVector> PistonJoints;
+
 };

@@ -16,6 +16,11 @@ struct FShipRoute
 	/** Time to turn around by 180 degrees. */
 	double TurnSeconds = 14.0;
 
+	/** The ship has legs and lands on the first stop: it touches the ground with some speed and the legs catch it. */
+	bool bLands = false;
+	/** How full the ship is, 0 to 1. */
+	double Load = 0.5;
+
 	struct FState
 	{
 		FVector Position = FVector::ZeroVector;
@@ -27,6 +32,8 @@ struct FShipRoute
 		double YawAcceleration = 0.0;
 		/** The stop where the ship waits, INDEX_NONE while it flies. */
 		int32 Stop = INDEX_NONE;
+		/** The legs carry the ship, its movement is not made by thrusters. */
+		bool bOnLegs = false;
 		/** Time until it leaves the stop. */
 		double WaitLeft = 0.0;
 	};

@@ -1,0 +1,185 @@
+# The components of ships and stations
+
+It follows from [AXIOMS.md](AXIOMS.md). **Decided:** one container size; a main drive made of several equal engines, with which the ship turns
+around to brake; living parts of a station turn to give weight; ships have everything that a crew needs for weeks.
+Everything else, and every number, is **proposed**.
+
+## One grid
+
+There is one container size, about three people high: a cube of 5.5 m. It is the measure for everything else. Two decks for people fit into its
+height. Components should fit into this grid. Then a spare part travels as normal cargo, fits every ship and station, and can be changed at every
+dock. Large things consist of several equal components: a bigger ship has more engines, not a bigger engine.
+
+## How a hauler flies
+
+1. **Leave.** An arm of the station lets the ship go. Only thrusters burn. After 1 km the ship is out of the traffic, after 10 km the drive may start.
+2. **Speed up** with the main drive to 10 km/s, for 15 hours.
+3. **Drift.** The drive is off, everything floats. The reactor splits water into hydrogen and oxygen for the thrusters.
+4. **Turn around** with the thrusters.
+5. **Brake** with the same drive, for 12 hours. The ship is lighter now.
+6. **Arrive.** The drive stops 10 km before the station, the thrusters do the rest.
+
+**Why not start the drive after 1 km?** The jet of a hauler carries 12 GW. At 1 km it would still hit with about 120 kW/m², 90 times the sunlight at Earth.
+Radiation also goes to the sides: next to the jet, a person without protection would get a deadly dose within minutes. At 10 km both are 100
+times weaker. The ship also never points the jet at a station, and people go inside while a drive starts.
+
+| A hauler with 20 containers | Full | Empty |
+|---|---|---|
+| Ship without propellant | 910 t | 910 t |
+| Cargo, 50 t in every container | 1000 t | 0 |
+| Water for the drive | 940 t | 450 t |
+| Acceleration | 0.017 to 0.026 g | 0.036 to 0.054 g |
+| 1 million km, a near neighbour | 1.7 days | 1.4 days |
+| 5 million km, half across the group | 6.4 days | 6.1 days |
+| 10 million km, from edge to edge | 12.1 days | 11.8 days |
+
+Assumed: 12 engines with 1 GW each in the jet, exhaust speed 50 km/s, 1 % of the power stays as heat, 0.1 % leaves as hard radiation, radiators at 1500 K.
+
+**Water is the propellant.** It comes from the ice of dark asteroids. The same tanks supply the drive, the air and the crew, and protect
+against radiation. Four people need about 1.2 t of it in 30 days, even without recycling: nothing, compared with the drive.
+
+## How ships dock at a station that turns
+
+A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So a station has a part that turns and a part that stands still.
+
+```
+            ship  | ship  |                 ||  ||
+             |    |  |    |                 ||  ||
+ (asteroid)==+=======+=======================  = =   spine, seen from above
+             |    |  |    |                 ||  ||
+            ship  | ship  |                 ||  ||
+     industry,     piers with       gap     rings that turn
+     energy        containers
+```
+
+- **The spine stands still.** It is a long beam in the axis of the ring. One end is fixed to the asteroid, whose own rotation was stopped.
+- **Docks sit left and right of the spine** (*decided*), so that everything is visible from above. A ship lies at right angles to the spine, the nose at the
+  station and the drive away from it. Beside every ship is a pier with a rail, a crane and containers. More berths make the spine longer.
+- **The rings stand at the far end** (*decided*), behind a gap of 0.8 times their radius. So the wheel never hides a dock in the normal view from above.
+- **Berthing.** The ship stops about 50 m before its berth, and an arm of the station pulls it in. No thruster burns close to the dock.
+- **Cargo stays weightless.** Containers are heavy to push but need no lifting. They travel on rails along the spine and are always locked.
+- **The ring turns around the spine** on a magnetic bearing. The rings give half of the weight of Earth (*decided*), so they turn slowly: with a
+  radius of 220 m one turn takes 42 seconds, with 140 m 34 seconds.
+- **People change in the hub.** A transfer cabin starts to turn with the ring, then a lift goes down a spoke. Weight grows on the way.
+- **A bigger station has more rings, not bigger ones** (*decided*: ships and stations are built from the same components, so a station must not be many times bigger
+  than a ship). There are two sizes: 142 m radius for an outpost, 219 m for all others. At most three quarters of a ring are filled, so a station can grow.
+- **Rings are always in balance.** The arcs lie on opposite sides. The heaviest rooms are placed first, always in the lightest arc. The rest is
+  water in the balance tanks, one in every arc, which is pumped around when people and goods move.
+- **Windows are in the side walls** (*decided*), because down is outwards. Every home and every greenhouse has one. Two rings are 100 m apart, so whoever looks
+  out sees the other ring as a distant row of lights.
+- **Neighbouring rings turn against each other.** Then the station does not start to turn itself when a ring speeds up or brakes.
+
+## The factory
+
+`Factory.h` builds ships and stations from the components. A design in `Data/designs.json` only says what something must be able to do: 20 containers and
+4 people, or 1200 people who grow all of their food. The factory works in steps:
+
+1. **Bill:** which components does that need? More cargo needs more engines, they need more water, that needs more tanks, and so on until it fits.
+   People need the same components on a ship and on a station, both use the same list.
+2. **Arrangement:** rules put slice after slice along the axis. Places come in opposite pairs, so a ship stays in balance.
+   *Decided:* containers sit around the beam, so that the drive pushes through the centre of mass.
+3. **Check:** nothing is inside of something else, everything touches something, nothing necessary is missing, drive and rings are in balance.
+4. **Drawing:** for now every component is one coloured block. Later each gets its model, without a change of the steps before.
+
+`Data/components.json` has size, mass and colour of every component. The level `Yard` shows the results.
+
+The idea to write rules instead of finished models comes from shape grammars, for example Crumley's thesis with a grammar for space stations (University
+of Cape Town), and Krecklau and Kobbelt, Procedural Modeling of Interconnected Structures (Eurographics 2011). Ours is simpler: plain code, no language of its own.
+
+## Light
+
+The neighbourhood is in the inner part of the belt, 2.2 times as far from the sun as Earth (*proposed*).
+
+| | Distance | Sunlight | Compared with Earth |
+|---|---|---|---|
+| Earth | 1 AU | 1361 W/m² | 100 % |
+| Inner belt, our place | 2.2 AU | 281 W/m² | 21 % |
+| Middle of the belt | 2.7 AU | 187 W/m² | 14 % |
+| Outer belt | 3.2 AU | 133 W/m² | 10 % |
+
+There is no other light: nothing scatters it, so a side without sun is black unless a lamp or a sunlit wall shines on it. That is why stations have flood lights.
+In the level `Yard` the sun has 21 % of its strength at Earth, with the same camera, and there is no light from the sky.
+
+One thing is not true to life: 21 % is still about fifty times brighter than a lit room, so beside a sunlit wall a real home window would look almost dark. Ours
+are much brighter, because they are beautiful. The windows of greenhouses really are that bright, plants need almost as much light as the sun gives here.
+
+## The components
+
+"Damaged" fails now and then, "broken" fails completely. S: ship, T: station.
+
+### Drive and movement
+
+| Component | Function | Where | Damaged | Broken |
+|---|---|---|---|---|
+| **Drive engine** | pushes the ship between stations | S, 1 to many | goes out during a burn | the others burn longer; with none left the ship needs rescue |
+| **Fuel tank** | stores deuterium for drive and reactor, a few kilograms | S T | loses fuel | its engines stay off |
+| **Water tank** | propellant, drink, air, radiation protection | S T | a trail of ice | its water is lost |
+| **Pump** | moves water, fuel and coolant | S T | flow stutters | what hangs on it stops, unless there is a second one |
+| **Thruster block** | five thrusters: turn and dock | S T | one flame stutters | the other blocks take over, slowly |
+| **Gas bottles** | hydrogen and oxygen for thrusters | S T | lose gas | less reserve for docking |
+
+### Energy and heat
+
+| Component | Function | Where | Damaged | Broken |
+|---|---|---|---|---|
+| **Reactor** | makes electricity | S T | lamps flicker | only batteries are left |
+| **Solar panel** | makes electricity, at 14 % of the light at Earth | T | less power | none from it |
+| **Battery** | bridges a failure of the reactor | S T | lasts shorter | no reserve |
+| **Power distributor** | brings electricity to every component | S T | parts of the ship go dark for moments | its part stays dark |
+| **Radiator** | gives heat to space, glows when hot | S T | leaks, less drive power | drive off, reactor on minimum |
+| **Radiation shield** | protects the crew from drive and reactor | S T | less drive power | drive stays off |
+
+### Crew
+
+| Component | Function | Where | Damaged | Broken |
+|---|---|---|---|---|
+| **Bridge** | the crew steers here | S T | wrong displays | steer from the quarters, slowly |
+| **Quarters** | sleep, wash, private space | S T | crew gets tired | crew sleeps elsewhere, makes mistakes |
+| **Galley and food store** | food for the trip and 30 days more | S T | food spoils | emergency rations |
+| **Water splitter** | makes oxygen to breathe and gas for the bottles | S T | bottles fill slowly | reserves only |
+| **Air cleaner** | removes carbon dioxide, moves the air | S T | headaches, tired crew | suits, or hours to repair it |
+| **Water recycler** | cleans used water | S T | water tastes bad | fresh water from the tank |
+| **Heating and cooling** | keeps the cabin at 20 °C | S T | too cold or too warm | crew moves to another part |
+| **Shelter** | behind water, against solar storms | S T | less protection | dangerous during a storm |
+| **Sickbay** | treats injuries | S T | fewer treatments | needs help from outside |
+| **Airlock with suits** | way out, for repairs | S T | slow | nobody can go out there |
+| **Workshop and spare parts** | repairs other components | S T | repairs take longer | only parts can be swapped |
+| **Fire protection** | finds and stops fire | S T | false alarms | fire spreads |
+| **Rescue capsule** | keeps the crew alive until help comes | S T | shorter time | none |
+
+### Structure, cargo, control
+
+| Component | Function | Where | Damaged | Broken |
+|---|---|---|---|---|
+| **Beam** | carries everything, leads power and pipes | S T | less thrust and cargo | that part cannot be used |
+| **Container clamp** | holds one container | S T | opens late | the container is stuck |
+| **Docking port** | holds ship and station together, people and pipes go through | S T | several attempts | use another berth |
+| **Computer** | navigates, controls the others | S T | restarts | steer by hand, no main drive |
+| **Antenna** | prices, news, emergency calls | S T | old prices | nobody hears the ship |
+| **Sensors** | see distance, speed, obstacles | S T | docking takes longer | docking only with help |
+| **Position lamps** | others see the ship | S T | blink | hard to see, waits for a free way |
+| **Window** | view and light | scratched | closed from inside |
+| **Flood light** | light for docks and spine | flickers | that place is dark |
+| **Repair robot** | works outside without a person | S T | slow | somebody has to go out |
+
+### Only on stations
+
+| Component | Function | Damaged | Broken |
+|---|---|---|---|
+| **Ring segment** | homes, schools, shops, with weight | leaks, is evacuated | closed off from the others |
+| **Balance tank** | water that keeps the ring in balance | ring shakes a little | ring has to turn slower |
+| **Ring bearing** | carries the turning ring without touching it | ring vibrates, turns slower | ring has to stop, everybody floats |
+| **Spoke with lift** | connects ring and hub | long queues | use another spoke |
+| **Transfer cabin** | from the still part to the turning one | long queues | use another cabin |
+| **Berthing arm** | pulls ships in and lets them go | slow | that berth is closed |
+| **Cargo rail and crane** | moves containers | loads slowly | that dock stands still |
+| **Greenhouse** | grows food | smaller harvest | famine if no ship comes |
+| **Mine, ice melter** | takes ice and ore from the asteroid | produces less | raw material must be bought |
+| **Refinery, factory** | makes the goods of the station | produces less | nothing to sell |
+
+## Open
+
+- The hydraulic legs of the hauler: without weight they catch nothing. To be decided after the stations.
+- Do components wear with use, with age, or both? How long does a repair take?
+- How many people are the crew of a hauler? The numbers above assume four.
+- How many berths does a station need? The economy will tell.

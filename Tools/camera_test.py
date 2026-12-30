@@ -1,6 +1,6 @@
-"""Presses Play in the open editor, holds "forward" for 3 seconds and checks that the player starts at the right place and flies.
+"""Presses Play in the open editor, presses keys and checks that the camera of the player moves, zooms and goes back.
 
-python Tools/fly_test.py      The editor must be open. It uses the connection that Claude uses too (port 8000).
+python Tools/camera_test.py      The editor must be open. It uses the connection that Claude uses too (port 8000).
 """
 import json
 import re
@@ -13,27 +13,34 @@ URL = "http://127.0.0.1:8000/mcp"
 HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18"}
 APP = "EditorToolset.EditorAppToolset"
 PYTHON = "editor_toolset.toolsets.python_scripting.PythonScriptingTools"
-SECONDS = 3
 
 START = """
 import time, unreal
 w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
 p = unreal.GameplayStatics.get_player_pawn(w, 0)
-s = unreal.GameplayStatics.get_all_actors_of_class(w, unreal.PlayerStart)[0]
-first, ahead = p.get_actor_location(), p.get_control_rotation().get_forward_vector()
-until = time.time() + %d
+# seconds, key, down
+todo = [(1, "W", True), (2, "W", False), (2.2, "MouseScrollUp", True), (2.3, "MouseScrollUp", False), (2.5, "MouseScrollUp", True), (2.6, "MouseScrollUp", False),
+        (4, "note", 0), (4.1, "Home", True), (4.2, "Home", False), (4.6, "note", 0)]
+begin, notes = time.time(), [p.where()]
 def tick(dt):
     try:
-        if time.time() < until:
-            p.add_movement_input(ahead, 1.0, False)
+        while todo and time.time() - begin > todo[0][0]:
+            _, key, down = todo.pop(0)
+            if key == "note":
+                notes.append(p.where())
+            else:
+                p.press_key(key, down)
+                return
+        if todo:
             return
-        moved = p.get_actor_location() - first
-        unreal.log_warning("FLYTEST off=%%.1f ahead=%%.1f all=%%.1f" %% ((first - s.get_actor_location()).length() / 100, moved.dot(ahead) / 100, moved.length() / 100))
+        a, b, c = notes
+        way = lambda q: ((q.x - a.x) ** 2 + (q.y - a.y) ** 2) ** .5 / 100
+        unreal.log_warning("CAMERATEST moved=%.1f zoom=%.3f back=%.1f" % (way(b), a.w / b.w, way(c) + abs(c.w - a.w) / 100))
     except Exception as e:
-        unreal.log_warning("FLYTEST failed: %%s" %% e)
+        unreal.log_warning("CAMERATEST failed: %s" % e)
     unreal.unregister_slate_post_tick_callback(handle)
 handle = unreal.register_slate_post_tick_callback(tick)
-""" % SECONDS
+"""
 
 
 def post(method, params=None, number=1):
@@ -63,7 +70,7 @@ def call(toolset, tool, **arguments):
 
 def main():
     log = "Saved/Logs/MercatorUnreal.log"
-    post("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fly-test", "version": "1"}})
+    post("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "camera-test", "version": "1"}})
     post("notifications/initialized", number=None)
     if "true" in call(APP, "IsPIERunning"):
         sys.exit("somebody is playing, try again later")
@@ -76,17 +83,17 @@ def main():
             while not found and time.time() < end:
                 time.sleep(.5)
                 text += f.read()
-                found = re.search(r"FLYTEST (.*)", text)
+                found = re.search(r"CAMERATEST (.*)", text)
         finally:
             call(APP, "StopPIE")
     print(found[0] if found else "no answer")
-    numbers = re.match(r"off=([-\d.]+) ahead=([-\d.]+) all=([-\d.]+)", found[1]) if found else None
+    numbers = re.match(r"moved=([-\d.]+) zoom=([-\d.]+) back=([-\d.]+)", found[1]) if found else None
     if not numbers:
         sys.exit("FAILED")
-    off, ahead, way = map(float, numbers.groups())
-    # 150 m/s for 3 s is 450 m; a slow editor in the background may do less
-    good = off < 2 and 150 < ahead < 600 and way - ahead < 5
-    print("OK" if good else "FAILED", "- starts %.1f m from the start point, flies %.0f m ahead in %d s" % (off, ahead, SECONDS))
+    moved, zoom, back = map(float, numbers.groups())
+    # one second of W from 1100 m away is 770 m; zooming towards the mouse may add some
+    good = 200 < moved < 1500 and abs(zoom - 1.44) < .02 and back < 1
+    print("OK" if good else "FAILED", "- W moves %.0f m, two clicks of the wheel zoom %.2f times, Home is %.1f m off" % (moved, zoom, back))
     sys.exit(not good)
 
 

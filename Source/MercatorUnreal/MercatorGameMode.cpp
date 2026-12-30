@@ -1,34 +1,139 @@
 #include "MercatorGameMode.h"
 
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "EngineUtils.h"
-#include "GameFramework/FloatingPawnMovement.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
 #include "MercatorShip.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Styling/CoreStyle.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMercator, Log, All);
 
-AMercatorPawn::AMercatorPawn(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
+AMercatorPawn::AMercatorPawn()
 {
-	if (UFloatingPawnMovement* Movement = Cast<UFloatingPawnMovement>(GetMovementComponent()))
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostPhysics;  // after the ships
+	Camera = CreateDefaultSubobject<UCameraComponent>("Camera");
+	RootComponent = Camera;
+	// a narrow view from far away has little perspective, almost like a drawing
+	Camera->SetFieldOfView(40.0f);
+	Camera->bConstrainAspectRatio = false;
+	bUseControllerRotationYaw = false;
+}
+
+void AMercatorPawn::BeginPlay()
+{
+	Super::BeginPlay();
+	SetActorLocationAndRotation(View.Eye(), View.Rotation());
+	if (APlayerController* Player = GetWorld()->GetFirstPlayerController())
 	{
-		Movement->MaxSpeed = 15000.0f;
-		Movement->Acceleration = 12000.0f;
-		Movement->Deceleration = 12000.0f;
+		Player->bShowMouseCursor = true;
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Player->SetInputMode(Mode);
 	}
+}
+
+void AMercatorPawn::PressKey(const FString& Key, bool bDown)
+{
+	if (APlayerController* Player = Cast<APlayerController>(GetController()))
+		Player->InputKey(FInputKeyEventArgs::CreateSimulated(FKey(*Key), bDown ? IE_Pressed : IE_Released, bDown ? 1.0f : 0.0f));
+}
+
+bool AMercatorPawn::Below(APlayerController& Player, const FVector2D& Mouse, FVector& Place) const
+{
+	FVector From, Direction;
+	if (!Player.DeprojectScreenPositionToWorld(Mouse.X, Mouse.Y, From, Direction))
+		return false;
+	Place = FStrategyCamera::OnPlane(From, Direction, View.Focus.Z);
+	return true;
+}
+
+void AMercatorPawn::Input(APlayerController& Player, float DeltaSeconds)
+{
+	auto Down = [&](const FKey& A, const FKey& B) { return Player.IsInputKeyDown(A) || Player.IsInputKeyDown(B) ? 1.0 : 0.0; };
+	const FVector2D Way(Down(EKeys::W, EKeys::Up) - Down(EKeys::S, EKeys::Down), Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left));
+	if (!Way.IsZero())
+	{
+		Followed = nullptr;
+		View.Pan(Way.GetSafeNormal() * (Down(EKeys::LeftShift, EKeys::RightShift) > 0 ? 2.5 : 1.0), DeltaSeconds);
+	}
+	View.Turn((Down(EKeys::E, EKeys::PageDown) - Down(EKeys::Q, EKeys::PageUp)) * 80.0 * DeltaSeconds, 0);
+	if (Player.WasInputKeyJustPressed(EKeys::Home))
+	{
+		Followed = nullptr;
+		View = FStrategyCamera();
+	}
+
+	FVector2D Mouse;
+	const bool bMouse = Player.GetMousePosition(Mouse.X, Mouse.Y);
+	const double Steps = (Player.WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1.0 : 0.0) - (Player.WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1.0 : 0.0);
+	if (Steps != 0.0)
+	{
+		FVector At = View.Focus;
+		if (bMouse)
+			Below(Player, Mouse, At);
+		View.Zoom(Steps, At);
+	}
+	if (bMouse && bHadMouse)
+	{
+		const FVector2D Moved = Mouse - LastMouse;
+		if (Player.IsInputKeyDown(EKeys::RightMouseButton))
+			View.Turn(Moved.X * 0.25, Moved.Y * 0.2);
+		FVector Old, New;
+		if (Player.IsInputKeyDown(EKeys::MiddleMouseButton) && !Moved.IsZero() && Below(Player, LastMouse, Old) && Below(Player, Mouse, New))
+		{
+			Followed = nullptr;
+			View.Shift(Old - New);
+		}
+	}
+	if (bMouse && Player.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+		if (const AMercatorHUD* HUD = Cast<AMercatorHUD>(Player.GetHUD()))
+			if (AMercatorShip* Ship = HUD->ShipAt(Mouse))
+				Followed = Ship;
+	LastMouse = Mouse;
+	bHadMouse = bMouse;
+}
+
+void AMercatorPawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (APlayerController* Player = Cast<APlayerController>(GetController()))
+		Input(*Player, DeltaSeconds);
+	const FVector Middle = Followed ? Followed->GetActorLocation() + FVector(0, 0, 1200) : FVector::ZeroVector;
+	View.Tick(DeltaSeconds, Followed ? &Middle : nullptr);
+	SetActorLocationAndRotation(View.Eye(), View.Rotation());
 }
 
 AMercatorGameMode::AMercatorGameMode()
 {
 	DefaultPawnClass = AMercatorPawn::StaticClass();
 	HUDClass = AMercatorHUD::StaticClass();
+}
+
+FString AMercatorHUD::Help() const
+{
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Home start    H hide");
+}
+
+AMercatorHUD::AMercatorHUD()
+{
+	static ConstructorHelpers::FObjectFinder<UFont> Found(TEXT("/Engine/EngineFonts/Roboto"));
+	Letters = Found.Object;
 }
 
 void AMercatorHUD::DrawHUD()
@@ -49,34 +154,139 @@ void AMercatorHUD::DrawHUD()
 	}
 	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::H))
 		bShow = !bShow;
-	if (!bShow || !Canvas)
+	Shown.Reset();
+	if (!bShow || !Canvas || !PlayerOwner)
 		return;
 
-	UFont* Font = GEngine->GetMediumFont();
-	const float Scale = FMath::Max(1.0f, Canvas->ClipY / 1080.0f);
-	auto Write = [&](const FString& Text, float X, float Y, const FLinearColor& Color)
+	// real letters of the wanted size, a stretched picture of small letters is hard to read
+	const float Scale = FMath::Max(0.8f, Canvas->ClipY / 1080.0f);
+	const FSlateFontInfo Small = FCoreStyle::GetDefaultFontStyle("Regular", FMath::RoundToInt(11 * Scale));
+	const FSlateFontInfo Name = FCoreStyle::GetDefaultFontStyle("Bold", FMath::RoundToInt(16 * Scale));
+	const FSlateFontInfo Goods = FCoreStyle::GetDefaultFontStyle("Bold", FMath::RoundToInt(12 * Scale));
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	auto Write = [&](const FString& Text, const FSlateFontInfo& Font, const FVector2D& At, const FLinearColor& Color)
 	{
-		float W, H;
-		GetTextSize(Text, W, H, Font, Scale);
-		DrawRect(FLinearColor(0, 0, 0, 0.45f), X - 6 * Scale, Y - 3 * Scale, W + 12 * Scale, H + 6 * Scale);
-		DrawText(Text, Color, X, Y, Font, Scale);
+		FCanvasTextItem Item(At, FText::FromString(Text), Letters, Color);
+		Item.SlateFontInfo = Font;  // without the UFont nothing is drawn
+		Item.EnableShadow(FLinearColor(0, 0, 0, 0.8f));
+		Canvas->DrawItem(Item);
 	};
-	Write(Speed, 16 * Scale, 14 * Scale, FLinearColor(0.75f, 1.0f, 0.75f));
+	auto Line = [&](const FString& Text, float Y)
+	{
+		const FVector2D Size(Measure->Measure(Text, Small));
+		DrawRect(FLinearColor(0, 0, 0, 0.45f), 10 * Scale, Y - 3 * Scale, Size.X + 12 * Scale, Size.Y + 6 * Scale);
+		Write(Text, Small, FVector2D(16 * Scale, Y), FLinearColor(0.75f, 1.0f, 0.75f));
+	};
+	Line(Speed, 14 * Scale);
+	Line(Help(), Canvas->ClipY - 32 * Scale);
 
 	FVector Eye;
 	FRotator Look;
 	PlayerOwner->GetPlayerViewPoint(Eye, Look);
+	const AMercatorPawn* Pawn = Cast<AMercatorPawn>(GetOwningPawn());
+	const FVector2D Screen(Canvas->ClipX, Canvas->ClipY);
+	const FVector2D Pad(9 * Scale, 5 * Scale);
+	struct FText2 { FString Title, Cargo; double TitleHeight; };
+	TArray<FText2> Texts;
+	TArray<FBox2D> Wanted, Tiny;
 	for (TActorIterator<AMercatorShip> Ship(GetWorld()); Ship; ++Ship)
 	{
-		const FVector Top = Ship->GetActorLocation() + FVector(0, 0, 3000);
-		if (FVector::Dist(Eye, Top) > 150000.0 || FVector::DotProduct(Top - Eye, Look.Vector()) < 0)
+		// the ship in the picture
+		FBox2D Body(ForceInit);
+		bool bBehind = false;
+		for (int32 I = 0; I < 8; ++I)
+		{
+			const FVector Corner = Ship->GetActorTransform().TransformPosition(FVector(I & 1 ? 4100 : -3900, I & 2 ? 1700 : -1700, I & 4 ? 2300 : 0));
+			bBehind |= FVector::DotProduct(Corner - Eye, Look.Vector()) < 100.0;
+			if (bBehind)
+				break;
+			const FVector P = Project(Corner, false);
+			Body += FVector2D(P.X, P.Y);
+		}
+		if (bBehind || Body.Max.X < 0 || Body.Max.Y < 0 || Body.Min.X > Screen.X || Body.Min.Y > Screen.Y)
 			continue;
-		const FVector P = Project(Top);
-		const FString Text = Ship->Describe();
-		float W, H;
-		GetTextSize(Text, W, H, Font, Scale);
-		Write(Text, P.X - W / 2, P.Y - H, FLinearColor(1.0f, 0.9f, 0.7f));
+		FText2 T;
+		T.Title = FString::Printf(TEXT("%s   %d of %d"), *Ship->TraderName, Ship->Containers(), FCargoHold::Size);
+		T.Cargo = Ship->Describe();
+		const FVector2D A(Measure->Measure(T.Title, Name)), B(Measure->Measure(T.Cargo, Goods));
+		T.TitleHeight = A.Y;
+		const FVector2D Size = FVector2D(FMath::Max(A.X, B.X), A.Y + (T.Cargo.IsEmpty() ? 0 : B.Y)) + Pad * 2;
+		const FVector2D At(Body.GetCenter().X - Size.X / 2, Body.Min.Y - 16 * Scale - Size.Y);
+		Texts.Add(T);
+		if (Body.GetSize().GetMax() < 40 * Scale)
+			Tiny.Add(Body);
+		Wanted.Add(FBox2D(At, At + Size));
+		Shown.Add({*Ship, FBox2D(ForceInit), Body});
 	}
+	const TArray<FBox2D> Places = FLabels::Place(Wanted, Screen, 4 * Scale, Tiny);
+	for (int32 I = 0; I < Places.Num(); ++I)
+	{
+		const FBox2D& Box = Places[I];
+		const FBox2D& Body = Shown[I].Body;
+		Shown[I].Text = Box;
+		const bool bFollowed = Pawn && Pawn->Followed == Shown[I].Ship.Get();
+		const FLinearColor Color = bFollowed ? FLinearColor(0.08f, 0.65f, 1.0f) : FLinearColor(1.0f, 0.45f, 0.06f);
+		// a line from the text to the ship
+		const double From = Box.Max.Y <= Body.GetCenter().Y ? Box.Max.Y : Box.Min.Y;
+		const double To = Box.Max.Y <= Body.Min.Y ? Body.Min.Y : Body.GetCenter().Y;
+		DrawLine(FMath::Clamp(Body.GetCenter().X, Box.Min.X, Box.Max.X), From, Body.GetCenter().X, To, Color, 1.5f * Scale);
+		// a ship that is too small to see gets a frame, and so does the one that the camera follows
+		if (bFollowed || Body.GetSize().GetMax() < 40 * Scale)
+		{
+			const FVector2D Half = FVector2D::Max(Body.GetExtent() + FVector2D(4 * Scale), FVector2D(9 * Scale));
+			const FVector2D M = Body.GetCenter();
+			for (int32 K = 0; K < 4; ++K)
+			{
+				const FVector2D Side(K & 1 ? 1 : -1, K & 2 ? 1 : -1);
+				const FVector2D Corner = M + Half * Side, Arm = FVector2D::Min(Half * 0.6, FVector2D(18 * Scale)) * Side;
+				DrawLine(Corner.X, Corner.Y, Corner.X - Arm.X, Corner.Y, Color, 2 * Scale);
+				DrawLine(Corner.X, Corner.Y, Corner.X, Corner.Y - Arm.Y, Color, 2 * Scale);
+			}
+		}
+		DrawRect(FLinearColor(0.01f, 0.015f, 0.025f, 0.78f), Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y);
+		DrawRect(Color, Box.Min.X, Box.Min.Y, 3 * Scale, Box.GetSize().Y);
+		Write(Texts[I].Title, Name, Box.Min + Pad, Color);
+		Write(Texts[I].Cargo, Goods, Box.Min + Pad + FVector2D(0, Texts[I].TitleHeight), FLinearColor::White);
+	}
+}
+
+AMercatorShip* AMercatorHUD::ShipAt(const FVector2D& Mouse) const
+{
+	for (const FShown& S : Shown)
+		if (S.Text.IsInside(Mouse))
+			return S.Ship.Get();
+	AMercatorShip* Best = nullptr;
+	double Nearest = TNumericLimits<double>::Max();
+	for (const FShown& S : Shown)
+	{
+		const double Way = FVector2D::Distance(S.Body.GetCenter(), Mouse);
+		if (S.Body.ExpandBy(10).IsInside(Mouse) && Way < Nearest)
+		{
+			Best = S.Ship.Get();
+			Nearest = Way;
+		}
+	}
+	return Best;
+}
+
+TArray<FPlayerShot> AMercatorGameMode::PlayerShots() const
+{
+	return {
+		{TEXT("a1-start"), FVector(0, 0, FStrategyCamera::Plane), 132000, 60, 52, TEXT("")},
+		{TEXT("a2-far"), FVector(0, 0, FStrategyCamera::Plane), 800000, 60, 60, TEXT("")},
+		{TEXT("a3-dock"), FVector(0, 29200, FStrategyCamera::Plane), 30000, 60, 52, TEXT("")},
+		{TEXT("a4-follow"), FVector::ZeroVector, 26000, 60, 52, TEXT("Trader 5")},
+		{TEXT("a5-top"), FVector(0, 0, FStrategyCamera::Plane), 140000, 60, 88, TEXT("")},
+	};
+}
+
+void AMercatorGameMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
+{
+	Pawn.View.Set(Shot.Focus, Shot.Distance, Shot.Yaw, Shot.Pitch);
+	Pawn.Followed = nullptr;
+	for (TActorIterator<AMercatorShip> Ship(GetWorld()); Ship; ++Ship)
+		if (!Shot.Follow.IsEmpty() && Ship->TraderName == Shot.Follow)
+			Pawn.Followed = *Ship;
 }
 
 void AMercatorGameMode::BeginPlay()
@@ -88,6 +298,7 @@ void AMercatorGameMode::BeginPlay()
 	UGameplayStatics::GetAllActorsOfClassWithTag(this, ACameraActor::StaticClass(), "Shot", Found);
 	Found.Sort([](const AActor& A, const AActor& B) { return A.Tags.Last().LexicalLess(B.Tags.Last()); });
 	Cameras.Append(Found);
+	Shots = PlayerShots();
 	// shaders and textures need a moment at the start
 	GetWorldTimerManager().SetTimer(Timer, this, &AMercatorGameMode::NextShot, 6.0f);
 }
@@ -95,21 +306,44 @@ void AMercatorGameMode::BeginPlay()
 void AMercatorGameMode::NextShot()
 {
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
-	if (++Current >= Cameras.Num() || !Player)
+	const int32 All = Cameras.Num() + Shots.Num();
+	if (++Current >= All || !Player)
 	{
-		UE_LOG(LogMercator, Display, TEXT("SHOTS finished: %d of %d"), Current, Cameras.Num());
+		UE_LOG(LogMercator, Display, TEXT("SHOTS finished: %d of %d"), Current, All);
 		FPlatformMisc::RequestExit(false);
 		return;
 	}
-	Player->SetViewTarget(Cameras[Current]);
+	if (Cameras.IsValidIndex(Current))
+	{
+		Player->SetViewTarget(Cameras[Current]);
+		// a tag like "Trader 4@0.35" shows this ship 0.35 seconds after it has touched the ground
+		for (const FName& Tag : Cameras[Current]->Tags)
+		{
+			FString Who, When;
+			if (Tag.ToString().Split(TEXT("@"), &Who, &When))
+				for (TActorIterator<AMercatorShip> Ship(GetWorld()); Ship; ++Ship)
+					if (Ship->TraderName == Who)
+						Ship->FreezeAt(FCString::Atod(*When));
+		}
+	}
+	else if (AMercatorPawn* Pawn = Cast<AMercatorPawn>(Player->GetPawn()))
+	{
+		Show(Shots[Current - Cameras.Num()], *Pawn);
+		Player->SetViewTarget(Pawn);
+	}
 	FirstFrame = GFrameCounter;
 	FirstTime = FPlatformTime::Seconds();
 	GetWorldTimerManager().SetTimer(Timer, this, &AMercatorGameMode::TakeShot, 4.0f);
 }
 
+FString AMercatorGameMode::ShotName() const
+{
+	return Cameras.IsValidIndex(Current) ? Cameras[Current]->Tags.Last().ToString() : Shots[Current - Cameras.Num()].Name;
+}
+
 void AMercatorGameMode::TakeShot()
 {
-	const FString Name = Cameras[Current]->Tags.Last().ToString();
+	const FString Name = ShotName();
 	UE_LOG(LogMercator, Display, TEXT("SHOT %s: %.0f frames per second"), *Name,
 		(GFrameCounter - FirstFrame) / (FPlatformTime::Seconds() - FirstTime));
 	FScreenshotRequest::RequestScreenshot(Folder / Name + TEXT(".png"), true, false);

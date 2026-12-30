@@ -1,3 +1,4 @@
+#include "LandingGear.h"
 #include "Misc/AutomationTest.h"
 #include "ShipRoute.h"
 
@@ -60,6 +61,38 @@ bool FShipRouteTest::RunTest(const FString&)
 	TestTrue("the engines explain every movement", WrongMove < 0.01);
 	TestTrue("the engines explain every turn", WrongTurn < 0.01);
 	TestTrue("the engines change only a few times", Kinks < 60);
+
+	// the same with legs, in cm: 34 m above the dock, 4.9 m/s
+	for (const double Load : {0.0, 0.5, 1.0})
+	{
+		Route.Stops = {FVector(0, 0, 0), FVector(0, 0, 3400), FVector(100000, 0, 20000), FVector(0, 0, 3400)};
+		Route.Speed = 7000;
+		Route.bLands = true;
+		Route.Load = Load;
+		const FString With = FString::Printf(TEXT(" (load %.1f)"), Load);
+		const double Trip = Route.RoundTripSeconds();
+		const double Small = 0.001;
+		double Lowest = 1000, Jump = 0, SpeedJump = 0;
+		FVector Speed = (Route.At(-0.999).Position - Route.At(-1).Position) / Small;
+		// from one second before the landing until long after the start
+		for (double T = -0.999; T < 25; T += Small)
+		{
+			const FShipRoute::FState A = Route.At(T), B = Route.At(T + Small);
+			const FVector Now = (B.Position - A.Position) / Small;
+			Jump = FMath::Max(Jump, FVector::Dist(A.Position, B.Position));
+			SpeedJump = FMath::Max(SpeedJump, FVector::Dist(Now, Speed));
+			Speed = Now;
+			Lowest = FMath::Min(Lowest, B.Position.Z);
+		}
+		TestTrue("lands without a jump" + With, Jump < 1.0);
+		// from 387 cm/s to 0 in 0.15 s is the hardest moment, that is 3 to 5 cm/s in a millisecond
+		TestTrue("lands without a sudden stop" + With, SpeedJump < 12.0);
+		TestTrue("the legs are never pushed in more than they can" + With, Lowest >= FLandingGear::Height(FLandingGear::Longest));
+		TestEqual("the feet touch the ground when the wait begins" + With, Route.At(Trip - 1e-6).Position.Z, FLandingGear::Standing, 0.01);
+		TestTrue("the thrusters brake before the landing" + With, Route.At(Trip - 0.5).Acceleration.Z > 0);
+		TestTrue("the legs do the rest" + With, Route.At(0.2).bOnLegs && Route.At(0.2).Acceleration.IsZero());
+		TestEqual("a heavy ship stands lower" + With, FMath::Sign(FMath::RoundToDouble(Route.At(8).Position.Z)), 1.0 - 2 * Load);
+	}
 	return true;
 }
 

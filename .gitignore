@@ -3,6 +3,10 @@ DerivedDataCache/
 Intermediate/
 Saved/
 .vs/
+.idea/
+*.DotSettings.user
+# the connection to the editor that Rider installs
+Plugins/Developer/RiderLink/
 *.sln
 *.slnx
 __pycache__/
