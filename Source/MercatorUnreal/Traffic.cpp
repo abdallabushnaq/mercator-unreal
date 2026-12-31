@@ -58,7 +58,7 @@ int32 FTraffic::AddPort(const FStationPlan& Plan, const FAssembly& Station, cons
 	Port.Safe = At.X - DriveAway;
 	double Ring = 0, Nose = 0;
 	for (int32 F = 1; F < Station.Frames.Num(); ++F)
-		Ring = FMath::Max(Ring, (Station.Frames[F].Ceiling + FFactory::RingFloors * MercatorGrid::Cell + 2) * Metres);
+		Ring = FMath::Max(Ring, (Station.Frames[F].Ceiling + FFactory::RingFloors * MercatorGrid::Cell + FFactory::RingStores) * Metres);
 	for (const FAssembly::FBerth& B : Station.Berths)
 	{
 		FPortBerth& Berth = Port.Berths.AddDefaulted_GetRef();

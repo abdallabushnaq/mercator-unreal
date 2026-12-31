@@ -32,6 +32,8 @@ struct FShipBody
 	/** Holds are the parts that are places for containers, Goods what is in them, INDEX_NONE for nothing. Water in tons. */
 	static FShipBody Make(const FCatalogue& Catalogue, const FAssembly& Ship, TConstArrayView<int32> Holds, TConstArrayView<int32> Goods, double Water);
 
+	/** The five bells of a thruster block, in metres: four around its foot and one on top, see Tools/make_shapes.py. */
+	static TArray<FJet> Bells(const FAssembly& Of, const FPart& P, const FAssembly::FStand& Stand);
 	double MainForce() const;
 	/** The largest push of the thrusters along an axis of the ship without tilting it, in kN: the weaker one of both ways. */
 	FVector Push() const { return MostPush; }

@@ -274,7 +274,7 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, 
 			const bool bTurn = !P.IsCargo();
 			// in a room people stand upright, everything else stands on what holds it
 			const bool bBridge = Catalogue.Types[P.Type].Look == TEXT("bridge");
-			FTransform At = bBridge ? Assembly.Upright(P, Stands[I]) : bTurn ? Assembly.Place(P, Stands[I]) : FTransform::Identity;
+			FTransform At = bBridge ? Assembly.Upright(P, Stands[I]) : bTurn ? Assembly.Place(P, Stands[I]) : FTransform(Assembly.Place(P).GetRotation());
 			At.SetLocation(T.GetLocation());
 			if (Mesh)
 				Lying.FindOrAdd({P.Frame, Mesh}).Add(At);
@@ -568,9 +568,79 @@ void AMercatorBlocks::Burn(const FShipBody& Body, TConstArrayView<double> Power,
 	}
 }
 
+void AMercatorBlocks::Keep(double Seconds, const FVector& Push)
+{
+	TArray<double> Turned;
+	for (int32 F = 1; F < Angles.Num(); ++F)
+		Turned.Add(FMath::DegreesToRadians(Angles[F]));
+	Keeper.Step(Seconds, Push, Turned);
+	for (int32 R = 0, Next = 0; R < Keeper.Rings.Num(); ++R)
+	{
+		const FRingKeeper& K = Keeper.Rings[R];
+		for (const FRingTank& T : K.Balance.Tanks)
+			Assembly.Parts[T.Part].Ballast = T.Water;
+		if (!RingFlames.IsValidIndex(R))
+		{
+			UInstancedStaticMeshComponent* C = Copies(this, Pivots[R + 1], Shape(TEXT("flame")));
+			C->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Flame")));
+			C->SetCastShadow(false);
+			C->SetNumCustomDataFloats(1);
+			C->RegisterComponent();
+			AddInstanceComponent(C);
+			TArray<FTransform> Places;
+			Places.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector(0.001)), K.Jets.Num());
+			C->AddInstances(Places, false);
+			RingFlames.Add(C);
+			for (int32 I = 0; I < K.Jets.Num() / 5; ++I)
+			{
+				UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+				L->SetupAttachment(Pivots[R + 1]);
+				L->SetMobility(EComponentMobility::Movable);
+				L->SetIntensityUnits(ELightUnits::Candelas);
+				L->SetAttenuationRadius(5000.0f);
+				L->SetSourceRadius(60.0f);
+				L->SetLightColor(FLinearColor(0.42f, 0.66f, 1.0f));
+				L->SetCastShadows(false);
+				L->SetVisibility(false);
+				L->RegisterComponent();
+				AddInstanceComponent(L);
+				RingLights.Add(L);
+			}
+		}
+		TArray<FTransform> Places;
+		for (int32 I = 0; I < K.Jets.Num(); I += 5)
+		{
+			double Sum = 0;
+			FVector At = FVector::ZeroVector;
+			for (int32 J = I; J < I + 5; ++J)
+			{
+				Places.Add(FFlame::Place({K.Jets[J].At * 100, K.Jets[J].Out, K.Jets[J].Radius * 100}, K.Power[J]));
+				const float Value = K.Power[J];
+				RingFlames[R]->SetCustomData(J, MakeArrayView(&Value, 1), false);
+				Sum += K.Power[J];
+				At += (K.Jets[J].At + K.Jets[J].Out * 2.5) * 100 * K.Power[J];
+			}
+			UPointLightComponent* L = RingLights[Next++];
+			L->SetVisibility(Sum > 0.01);
+			if (Sum > 0.01)
+			{
+				L->SetRelativeLocation(At / Sum);
+				L->SetIntensity(1200.0 * Sum);
+			}
+		}
+		RingFlames[R]->BatchUpdateInstancesTransforms(0, Places, false, true, true);
+	}
+}
+
+void AMercatorYard::BreakTank(AMercatorBlocks* Station)
+{
+	if (Station && Station->Keeper.Rings.Num() > 0)
+		Station->Keeper.Rings[0].Break();
+}
+
 void AMercatorBlocks::ShowLine(const FCatalogue& Catalogue, int32 Line)
 {
-	const uint8 Waiting = Catalogue.Waiting();
+	const uint8 Waiting = Catalogue.Waiting(Assembly.bStation);
 	TArray<int32> Next;
 	Next.SetNumZeroed(Assembly.Frames.Num());
 	for (int32 I = 0; I < Assembly.Parts.Num(); ++I)
@@ -604,7 +674,7 @@ void AMercatorBlocks::Tick(float DeltaSeconds)
 	}
 	for (int32 F = 1; F < Pivots.Num(); ++F)
 	{
-		Angles[F] = FMath::Fmod(Angles[F] + Assembly.Frames[F].TurnsPerMinute * 6.0 * DeltaSeconds, 360.0);
+		Angles[F] = FMath::Fmod(Angles[F] + Assembly.Frames[F].TurnsPerMinute * (Keeper.Rings.IsValidIndex(F - 1) ? Keeper.Rings[F - 1].Speed : 1.0) * 6.0 * DeltaSeconds, 360.0);
 		Pivots[F]->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angles[F])));
 	}
 }
@@ -678,6 +748,8 @@ void AMercatorYard::BeginPlay()
 		AMercatorBlocks* Built = Put(A, At, 0, FString::Printf(TEXT("%d people   %d blocks   %s, one turn in %.0f seconds   makes %s"), Plan.People, A.Parts.Num(),
 			A.Frames.Num() == 2 ? TEXT("1 ring") : *FString::Printf(TEXT("%d rings"), A.Frames.Num() - 1), 60.0 / FMath::Abs(Ring.TurnsPerMinute), *FString::Join(Plan.Makes, TEXT(", "))), true);
 		Stations.Add(Built);
+		Built->Keeper = FStationKeeper::Make(Catalogue, A, Plan.People);
+		Plain.Add(Built->Facts);
 
 		Built->Dust = Plan.Dust;
 		Built->Thick = Plan.Thick;
@@ -801,6 +873,17 @@ void AMercatorYard::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Traffic.Advance(DeltaSeconds);
+	for (int32 I = 0; I < Stations.Num(); ++I)
+	{
+		// an arm that pushes a ship away pushes the station the other way
+		FVector Push = FVector::ZeroVector;
+		for (const FVoyage& V : Traffic.Ships)
+			if (V.Port == I && (V.Stage == EStage::Pushing || V.Stage == EStage::Pulling))
+				Push -= V.Flight.Outside;
+		Stations[I]->Keep(DeltaSeconds, Push);
+		const FString News = Stations[I]->Keeper.Tell();
+		Stations[I]->Facts = News.IsEmpty() ? Plain[I] : News;
+	}
 	Draw();
 }
 
@@ -944,7 +1027,7 @@ FString AMercatorYardHUD::Help() const
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
 		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships"), AMercatorMap::Square(Seen->View) / 1000);
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    F dust    Home start    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    F dust    Home start    H hide");
 }
 
 void AMercatorYardHUD::DrawHUD()
@@ -963,6 +1046,8 @@ void AMercatorYardHUD::DrawHUD()
 	AMercatorPawn* const Pawn = Cast<AMercatorPawn>(GetOwningPawn());
 	if (const AMercatorBlocks* Ship = Pawn ? Cast<AMercatorBlocks>(Pawn->Followed) : nullptr; Ship && Yard && Yard->IsAway(Ship))
 		Pawn->Followed = nullptr;  // too far away to see
+	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::B))
+		Yard->BreakTank(Selected);
 	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::L))
 	{
 		Line = Line + 1 < MercatorLines::Num ? Line + 1 : INDEX_NONE;
@@ -1127,6 +1212,8 @@ void AMercatorYardHUD::DrawHUD()
 			Text = FString::Printf(TEXT("%d  %s"), Catalogue.Types[P.Type].Number, *Catalogue.Types[P.Type].Name);
 			if (P.Good != INDEX_NONE)
 				Text += FString(TEXT(": ")) + Catalogue.Goods[P.Good].Name;
+			if (P.Ballast > 0)
+				Text += FString::Printf(TEXT(": %.0f t of water"), P.Ballast);
 			if (P.Makes != INDEX_NONE)
 				Text += TEXT(": makes ") + Catalogue.Goods[P.Makes].Name;
 			if (const uint8 Needs = Catalogue.Types[P.Type].Needs)
@@ -1158,6 +1245,11 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 {
 	const double Z = FStrategyCamera::Plane;
 	return {
+		// the outer rim of a ring: thrusters and stores
+		{TEXT("g1-rim"), FVector::ZeroVector, 9000, 60, 20, TEXT("Town")},
+		{TEXT("g2-stores"), FVector::ZeroVector, 16000, 40, 10, TEXT("Town")},
+		{TEXT("g3-city"), FVector::ZeroVector, 30000, 40, 20, TEXT("City")},
+		{TEXT("g4-outpost"), FVector::ZeroVector, 14000, 50, 15, TEXT("Outpost")},
 		// the asteroid below, and the stones
 		{TEXT("r1-above"), FVector(0, 0, Z), 160000, 60, 50, TEXT("Town")},
 		{TEXT("r2-flat"), FVector(0, 0, Z), 150000, 40, 18, TEXT("Town")},
@@ -1210,6 +1302,9 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("y11-water"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
 		// the last one, because time stays fast
 		{TEXT("z1-fast"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town"), TEXT("T")},
+		// a tank breaks and the thrusters brake the ring; at the end, because the ring stays disturbed for a while
+		{TEXT("g5-braking"), FVector::ZeroVector, 9000, 60, 20, TEXT("Town")},
+		{TEXT("g6-whole"), FVector::ZeroVector, 62000, 60, 25, TEXT("Town")},
 	};
 }
 
@@ -1242,6 +1337,22 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				const FAssemblyFrame& Ring = B->Assembly.Frames[1];
 				B->SetRingAngle(3);
 				Pawn.View.Set(B->GetActorLocation() + FVector(Ring.X, Ring.Ceiling + 8, 0) * AMercatorBlocks::Unit, Shot.Distance, Shot.Yaw, Shot.Pitch);
+			}
+			if (B->Assembly.Name == Shot.Follow && Shot.Name.StartsWith(TEXT("g")))
+			{
+				if (APlayerController* Holder = Cast<APlayerController>(Pawn.GetController()))
+					Holder->SetPause(Shot.Name != TEXT("g6-whole"));
+				// the end of a spoke on the side of the camera
+				const FAssemblyFrame& Ring = B->Assembly.Frames[1];
+				const bool bBrakes = Shot.Name == TEXT("g5-braking") || Shot.Name == TEXT("g6-whole");
+				if (bBrakes)
+				{
+					B->Keeper.Rings[0].Break();
+					for (int32 I = 0; I < 900 && B->Keeper.Rings[0].State != ERing::Braking; ++I)
+						B->Keep(0.1, FVector::ZeroVector);
+				}
+				B->SetRingAngle(bBrakes ? -1 : Shot.Name == TEXT("g2-stores") ? -20 : 4);
+				Pawn.View.Set(B->GetActorLocation() + (Shot.Name == TEXT("g6-whole") ? FVector(Ring.X, 0, 0) : FVector(Ring.X, -(Ring.Ceiling + 12), 0)) * AMercatorBlocks::Unit, Shot.Distance, Shot.Yaw, Shot.Pitch);
 			}
 			if (B->Assembly.Name == Shot.Follow && (Shot.Name == TEXT("y8i-farm") || Shot.Name == TEXT("y8j-ring-floor")))
 			{

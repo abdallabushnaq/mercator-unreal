@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "Async/Future.h"
 #include "MercatorGameMode.h"
+#include "RingKeeper.h"
 #include "Traffic.h"
 #include "MercatorYard.generated.h"
 
@@ -49,6 +50,9 @@ public:
 	void ShowCargo(const FCatalogue& Catalogue);
 	/** Jets burn, and radiators glow while the reactors run. Fade makes flames smaller, very far away. */
 	void Burn(const FShipBody& Body, TConstArrayView<double> Power, double Reactor, double Fade);
+	/** A station keeps its rings in balance and itself at its place, and its thrusters burn. Push: from the arms, in kN. */
+	void Keep(double Seconds, const FVector& Push);
+	FStationKeeper Keeper;
 	/** The part under a ray of the world, INDEX_NONE if it hits nothing. */
 	int32 Hit(const FVector& From, const FVector& Direction, double& Distance) const;
 
@@ -89,6 +93,11 @@ private:
 	/** Which of Drawn has a part, and its number there. */
 	TArray<FIntPoint> Where;
 	TArray<double> Angles;
+	/** Flames of the thrusters on every ring, and one light for every thruster. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RingFlames;
+	UPROPERTY()
+	TArray<TObjectPtr<class UPointLightComponent>> RingLights;
 	/** Position lamps: what shines, and its light. */
 	UPROPERTY()
 	TArray<TObjectPtr<class UMaterialInstanceDynamic>> Beacons;
@@ -133,6 +142,8 @@ public:
 	AMercatorBlocks* OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const;
 	/** Which ways are drawn: 2 all, 1 only the one of the chosen ship, 0 none. */
 	int32 Paths = 2;
+	/** To try it out: a water tank of this station breaks. */
+	void BreakTank(AMercatorBlocks* Station);
 	AMercatorBlocks* Skip(const FString& Ship, EStage Stage, double More);
 
 protected:
@@ -164,6 +175,8 @@ private:
 	TArray<TObjectPtr<AMercatorBlocks>> Flying;
 	UPROPERTY()
 	TArray<TObjectPtr<AMercatorBlocks>> Stations;
+	/** The second line of the text of a station while nothing happens. */
+	TArray<FString> Plain;
 	/** Containers between a ship and a pier, and the robots that carry them. */
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> Carriers;

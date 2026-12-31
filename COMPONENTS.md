@@ -69,7 +69,7 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
   than a ship). There are two sizes: 164 m radius for an outpost, 208 m for all others.
   They are made of up to 172 and 220 straight blocks with a thin connector between them, see [DESIGN.md](DESIGN.md). At most nine tenths of a ring are filled, so a station can grow.
 - **Rings are always in balance.** The arcs lie on opposite sides. The heaviest rooms are placed first, always in the lightest arc. The rest is
-  water in the balance tanks, one in every arc, which is pumped around when people and goods move.
+  done with water, see [Balance and place](#balance-and-place).
 - **Windows are in the side walls** (*decided*), because down is outwards. Every home has two bands of them, over its whole width; greenhouses are of glass and have lamps. Two rings are 100 m apart, so whoever looks
   out sees the other ring as a distant row of lights.
 - **Neighbouring rings turn against each other.** Then the station does not start to turn itself when a ring speeds up or brakes.
@@ -131,11 +131,30 @@ the living parts through passages and spokes.
 - **The beam goes through the radiation shield** to the engines. The reactors sit beside it, always two, so that they balance each other.
 - **Rings have two streets on each floor.** Around a spoke are two floors of homes: they lie outside of the streets and keep their window. The farms at both ends have one floor,
   with greenhouses on both sides of each street.
-- **The ring bearing is the difficult place:** sliding contacts for power, turning seals for water and air. If it fails, the ring lives from its own tanks.
+- **Only power gets over the ring bearing** (*decided*), through sliding contacts. No seal that turns for years holds water, gas, cooling or air. So every ring
+  has its own water, air, gas and radiators, and the still part has its own too. The factory test follows each line in each of them alone.
+- **The outer rim is the plumbing of a ring:** all lines run through the ring floor, and all tanks hang on it.
 
 `Data/components.json` says what every component `needs`, `gives` and `leads`. The factory test follows every line and finds each component that is not
 connected. In the level `Yard` the key L shows one line after the other: bright where it comes from, red where it is missing.
 *Not yet:* a line that breaks in the running game, and how much flows through it.
+
+## Balance and place
+
+*Decided:* a ring that is not in balance shakes the station, so it has sensors, pumps and thrusters. The rules are in `RingKeeper.h`.
+
+1. **Sensors** measure how far the centre of mass is beside the axis, and on which side.
+2. **Tanks:** people use water always from the tank where it helps the balance most. The tanks are 85 % full, so there is space to pump.
+3. **Pumps** start at 2 cm and move 0.2 t a second from the heavy side to the light one.
+4. **Thrusters** at the end of every spoke brake the ring when it is more than 0.5 m off. When the pumps have repaired the balance, the thrusters start it again.
+   A full stop takes about 35 minutes in a big ring and 8 in an outpost, with half of the gas.
+
+The same thrusters hold the station at its place. Each arm that pushes a ship away pushes the station the other way, and the asteroid pulls a little unevenly. From 5 mm
+a second on, the thrusters stop the drift; as they turn with the ring, each bell burns only while it points the right way.
+A thruster stands on a **mast** (57), so that its jets pass below the tanks. The test checks that no jet hits a part of its ring.
+
+Key B in the level `Yard` breaks a water tank of the chosen station: it loses 2 t a second, and one can watch all of this. The text of the station tells what happens.
+*Not yet:* the station does not visibly move while it drifts, people and goods that move do not disturb the balance yet, and nobody brings new gas.
 
 ## Stores and products
 
@@ -143,15 +162,20 @@ Every station makes something for sale (`makes` in `Data/designs.json`), and its
 
 | Store | Rule | Where |
 |---|---|---|
-| Food | *decided:* 90 days, about one harvest, at 2 kg a day: 1 container for 250 people | racks |
-| Medicine, media, electronics, machines, plastics | 90 days of what is not made here, see `people` in `Data/goods.json`; together about 1 container for 110 people | racks |
+| Food | *decided:* 90 days, about one harvest, at 2 kg a day: 1 container for 250 people | rim |
+| Medicine, media, electronics, machines, plastics | 90 days of what is not made here, see `people` in `Data/goods.json`; together about 1 container for 110 people | rim |
 | Ore | 1 container for each refinery | racks |
 | Material for the products | 1 container for each factory, `from` in `Data/goods.json` | racks |
 | Goods for sale | a full hauler, 20 containers, for each berth | piers |
-| Water | 1 tank for 50 people, and 8 for each berth, enough to fill a hauler | spine and racks |
+| Water | 1 tank for 50 people, and 8 for each berth, enough to fill a hauler | people: rim; ships: racks |
+| Air | oxygen for 90 days: 1 air tank for 200 people, and 2 for docks and bridge | rim; spine |
+| Gas for the thrusters | enough to stop a ring once and to start it again, about 2 % of its weight | rim, around the end of each spoke |
 
-- **The racks hang below the spine** (*decided*), between docks and rings, and are built like the cargo part of a ship: a beam with containers on four sides. The spine
-  does not turn, so nothing has weight there. In the rings the stores would have weight and disturb the balance.
+- **What people need hangs on the outer rim of the rings** (*decided*), because it cannot get over the bearing. It is the same on both sides of every spoke and in
+  every arc, and it is used up evenly, so the ring stays in balance.
+- **What industry and ships need hangs in racks below the spine**: ore, material for the factories, water for the ships. Refineries, factories and docks do not turn either.
+  The racks are built like the cargo part of a ship: a beam with containers on four sides.
+- *Open:* how a container or fresh water gets from the docks to the rim. The user leans towards something like the container tugs; to be designed later.
 - **A quarter of the places in the racks is free** for deliveries. The spine is as long as the racks need: space costs nothing out here.
 - **Nothing is decoration.** Every container has a content, and later the racks show how the economy goes: a famine begins with empty food racks.
 - **Factories** carry the colour of their product. A station that sells only food or water has two small ones for its own spare parts.
@@ -188,6 +212,8 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | **Water tank** | propellant, drink, air, radiation protection | S T | a trail of ice | its water is lost |
 | **Pump** | moves water, fuel and coolant | S T | flow stutters | what hangs on it stops, unless there is a second one |
 | **Thruster block** | five thrusters: turn and dock. Two at the nose, two at the engines, always left and right, as far from the middle as possible | S T | one flame stutters | the other blocks take over, slowly |
+| **Air tank** (58) | oxygen and nitrogen for the rings, and for docks and bridge | T | loses air | the ring lives from what is in the rooms |
+| **Thruster mast** (57) | holds a thruster below the rim of a ring, away from the tanks | T | one flame stutters | this spoke cannot help to brake |
 | **Gas bottles** | hydrogen and oxygen for thrusters | S T | lose gas | less reserve for docking |
 
 ### Energy and heat
@@ -243,7 +269,7 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | **Ring segment** | homes, schools, shops, with weight | leaks, is evacuated | closed off from the others |
 | **Ring connector** | joins two straight parts: pressure doors and lines | doors close slowly | the part behind it is cut off |
 | **Free room** | space for more people | - | - |
-| **Balance tank** | water that keeps the ring in balance | ring shakes a little | ring has to turn slower |
+| **Balance tank** | half empty water tank on the rim, for the first pumping | ring shakes a little | ring has to turn slower |
 | **Ring bearing** | carries the turning ring without touching it | ring vibrates, turns slower | ring has to stop, everybody floats |
 | **Spoke with lift** | connects ring and hub | long queues | use another spoke |
 | **Transfer cabin** | from the still part to the turning one | long queues | use another cabin |

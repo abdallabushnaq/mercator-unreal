@@ -17,6 +17,8 @@ namespace MercatorLines
 {
 	inline const TCHAR* const Names[] = {TEXT("power"), TEXT("water"), TEXT("air"), TEXT("fuel"), TEXT("gas"), TEXT("cooling")};
 	inline constexpr int32 Num = UE_ARRAY_COUNT(Names);
+	/** What gets over the bearing of a ring: only power, through sliding contacts. No turning seal holds water, gas, cooling or even air for years. People cross in a closed cabin. */
+	inline constexpr uint8 Crossing = 1 << 0;
 	/** The names of all lines in a set. */
 	FString List(uint8 Lines);
 }
@@ -67,8 +69,8 @@ struct FCatalogue
 	FString Build = TEXT("ABC");
 	bool Builds(int32 Type) const { return Build.Contains(Types[Type].Category); }
 	TArray<FGoodType> Goods;
-	/** Lines that nothing gives yet, because all components that do so wait. Nobody can miss them. */
-	uint8 Waiting() const;
+	/** Lines that nothing on a ship or on a station gives yet, because all components that do so wait. Nobody can miss them. */
+	uint8 Waiting(bool bStation) const;
 
 	/** The number of a good. */
 	int32 FindGood(const FString& Name) const;
@@ -102,7 +104,7 @@ struct FPart
 	FVector Aim = FVector::ZeroVector;
 	/** The shape is turned around, so that what leans to +X leans to -X. */
 	bool bTurned = false;
-	/** Tons of water in a balance tank. */
+	/** Tons of water in a tank on the rim of a ring. */
 	double Ballast = 0;
 	/** Small components that share the space of one container share their connection too. INDEX_NONE for a component alone. */
 	int32 Room = INDEX_NONE;
@@ -194,7 +196,7 @@ struct FAssembly
 	/** The part that a ray meets first, INDEX_NONE if there is none. Angles: how far every frame has turned, in degrees. In units. */
 	int32 Hit(const FVector& From, const FVector& Direction, TConstArrayView<double> Angles, double* Distance = nullptr) const;
 
-	/** The lines that arrive at every part. A line starts at the first component that gives it and runs only through components that lead it. */
+	/** The lines that arrive at every part. A line starts at the first component that gives it, in the part that stands still and in every ring, and runs only through components that lead it. */
 	TArray<uint8> Served(const FCatalogue& Catalogue) const;
 
 	/** What is wrong with it: parts inside of each other, parts that touch nothing or miss a line, missing components, no balance. Empty is good. */

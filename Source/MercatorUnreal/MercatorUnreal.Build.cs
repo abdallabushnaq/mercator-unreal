@@ -5,6 +5,7 @@ public class MercatorUnreal : ModuleRules
 	public MercatorUnreal(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		bUseUnity = false;  // every file for itself: small helpers have the same names in several of them
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "Json", "Slate", "SlateCore", "MeshDescription", "StaticMeshDescription" });
 	}
 }
