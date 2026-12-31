@@ -39,6 +39,38 @@ Assumed: 12 engines with 1 GW each in the jet, exhaust speed 50 km/s, 1 % of the
 **Water is the propellant.** It comes from the ice of dark asteroids. The same tanks supply the drive, the air and the crew, and protect
 against radiation. Four people need about 1.2 t of it in 30 days, even without recycling: nothing, compared with the drive.
 
+## How the main drive works
+
+*Proposed:* the main drive is a **fusion drive with water as propellant**. The energy comes from deuterium, the push comes from the water.
+
+1. **Energy.** Deuterium atoms fuse in the engine.
+2. **Propellant.** The fusion heats water to a plasma of very roughly 100,000 °C. No wall survives that, so magnetic fields hold and guide it.
+3. **Push.** The ship throws the plasma backwards and is pushed forwards.
+
+| | One engine | A hauler with 12 |
+|---|---|---|
+| Power of the jet | 1 GW | 12 GW |
+| Push: 2 x power / exhaust speed | 40 kN | 480 kN |
+| Water: push / exhaust speed | 0.8 kg/s | 9.6 kg/s |
+| Waste heat, 1 % of the power | 10 MW | 120 MW |
+| Radiator area at 1500 K, both sides glow | 17 m² | 210 m², it has 12 radiators with 30 m² each |
+
+A full hauler starts with 0.17 m/s² and reaches 0.25 m/s² when its water is used up. All its water burns for 27 hours and changes its speed by 20 km/s:
+10 to speed up, 10 to brake. The energy for that is in 3.4 kg of deuterium, if all of it fuses.
+
+**Why the push is weak.** With the same power, a faster exhaust saves water but pushes less. At 50 km/s a ship speeds up slowly, but it can burn for many hours.
+
+**Thrusters are different.** They burn hydrogen and oxygen, which leave at 3 km/s. One thruster pushes with 100 kN, more than a main engine, but
+uses 33 kg/s. That is good for docking and much too thirsty for traveling.
+
+**Where we are optimistic.** The formulas are real, the engine is not: nobody can build one this small and strong today.
+- **Radiation.** We assume that 0.1 % of the power leaves as hard radiation. In real deuterium fusion more than a third of the energy goes into fast neutrons.
+  The water around the reaction would have to catch almost all of them.
+- **Waste heat.** 1 % is very little. With 10 % the radiators would have to be ten times larger.
+
+The game flies with the same push and exhaust speeds: `ThrustPerEngine` in `Factory.h`, `MainExhaust` and `ThrusterForce` in `Flight.h`.
+*Open:* it counts the water of the main drive, but not yet the gas of the thrusters.
+
 ## How ships dock at a station that turns
 
 A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So a station has a part that turns and a part that stands still.
