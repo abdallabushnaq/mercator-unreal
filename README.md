@@ -63,7 +63,7 @@ Everything is made by scripts, so nothing has to be repeated by hand:
 | `Tools/get_rocks.py`, `Tools/make_rocks.py` (Python with numpy, scipy, Pillow) | the asteroid and the stones; `Tools/build.sh rocks` downloads the originals (395 MB) to `Raw/`. The results are in the repository |
 | `Tools/build_level.py` (inside Unreal) | imports `Models/`, materials, light and the level from `Data/made-up-world.json` |
 
-`Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera
+`Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|speed|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera
 to `Screenshots/LEVEL/TOPIC` and the frames per second to the log. `best` takes the ones that `Tools/best_pictures.py` lists in 4K, for `Screenshots/Best` and this page. Close the editor first.
 `python Tools/camera_test.py` checks in the open editor that the keys move, zoom and reset the camera. **`level` replaces the level and the materials**, so changes made by hand in the editor are lost.
 

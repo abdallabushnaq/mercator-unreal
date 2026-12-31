@@ -330,6 +330,13 @@ else
         colour = lerp(float3(0.0004, 0.002, 0.009), float3(0.25, 0.5, 0.7), a / (a + 0.7));
         a = a + 0.7;
     }
+    else if (T.z > 28.5)  // from a station down to its asteroid
+        a = 0.3 * LINE(across, 0.1, px) * step(0.45, frac(along / pa / 10));
+    else if (T.z > 27.5)  // an asteroid: a thin dashed line around it, the rock itself hides the back of it
+    {
+        a = 0.36 * LINE(r - T.x, 0.1, pr) * step(0.4, frac(atan2(p.y, p.x) / 6.2831853 * 60));  // T.x is its radius, the square is some pixels wider
+        colour = float3(0.42, 0.47, 0.5);
+    }
     else if (T.z > 24.5)  // a station: a soft light in a dashed ring, and from far away a white disc with a cyan edge
     {
         float ring = S.x / 2 - 3 * pr, angle = atan2(p.y, p.x) / 6.2831853, disc = ring * 0.42, far = saturate((130 - S.x / pr) / 60);
