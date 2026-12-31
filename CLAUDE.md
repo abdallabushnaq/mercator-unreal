@@ -3,14 +3,15 @@
 The space trading game mercator, in Unreal 5.9 with C++. The economy is a separate Java project, `mercator-economy`, and is not connected yet.
 The older libGDX version is `mercator`. README.md explains how to look around, how ships fly and which script does what.
 
-`AXIOMS.md` has the rules of the world, `COMPONENTS.md` the parts of ships and stations. Read them before you design something.
+`AXIOMS.md` has the rules of the world, `COMPONENTS.md` the parts of ships and stations, `DESIGN.md` how everything looks. Read them before you design something.
+Every decision about look and feel goes into the table of `DESIGN.md` at once, with its reason and whether it is on trial or decided.
 
 ## Work
 
-- `Tools/build.sh code|level|yard|test|shots|yardshots|all` in Git Bash. `yard` is the level with ships and stations from the factory, its pictures are in `Saved/YardShots`. Close the editor before `code`; `level` rebuilds the level and the materials, so
+- `Tools/build.sh components|shapes|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|all` in Git Bash. `studio` is the level with a sheet of all components; the game builds the blocks at Play, the editor alone shows only names. `closeups` takes a picture of every single one, `python Tools/component_pictures.py` cuts them for the document. `shapes` makes their base shapes (`Tools/make_shapes.py`), `components` the finished ones. `yard` is the level with ships and stations from the factory, its pictures are in `Saved/YardShots`; `yardshots y3 y8c` takes only some of them. Close the editor before `code`; `level` rebuilds the level and the materials, so
   changes made by hand in the editor are lost. `python Tools/camera_test.py` needs the open editor.
 - After a change: compile, run `test`, run `shots`, and look at the pictures in `Saved/Shots` critically.
-- Rules of the game are plain C++ without the engine where possible (`ShipRoute.h`, `LandingGear.h`, `Thrusters.h`, `StrategyCamera.h`, `Cargo.h`, `Assembly.h`, `Factory.h`), with a test beside them.
+- Rules of the game are plain C++ without the engine where possible (`ShipRoute.h`, `LandingGear.h`, `Thrusters.h`, `StrategyCamera.h`, `Cargo.h`, `Assembly.h` with `Pieces.cpp`, `Factory.h`), with a test beside them.
 - A question that comes up twice gets a tool with a test, not a throwaway script.
 - The hauler's shape comes from its design page, `Design/` holds the exported files. `Tools/hauler_design.py` and `Tools/make_hauler.py` turn them into models.
 

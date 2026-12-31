@@ -30,6 +30,7 @@ FCatalogue FCatalogue::FromJson(const FString& Text)
 	TSharedPtr<FJsonObject> Data;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Data) || !Data)
 		return Result;
+	Result.Build = Data->GetStringField(TEXT("build"));
 	for (const TSharedPtr<FJsonValue>& Value : Data->GetArrayField(TEXT("components")))
 	{
 		const TSharedPtr<FJsonObject> O = Value->AsObject();
@@ -38,6 +39,8 @@ FCatalogue FCatalogue::FromJson(const FString& Text)
 		FComponentType& T = Result.Types.AddDefaulted_GetRef();
 		T.Id = O->GetStringField(TEXT("id"));
 		T.Name = O->GetStringField(TEXT("name"));
+		T.Number = (int32)O->GetNumberField(TEXT("number"));
+		T.Category = O->GetStringField(TEXT("category"));
 		T.Group = O->GetStringField(TEXT("group"));
 		T.Size = FIntVector((int32)S[0]->AsNumber(), (int32)S[1]->AsNumber(), (int32)S[2]->AsNumber());
 		T.Mass = O->GetNumberField(TEXT("mass"));
@@ -65,8 +68,24 @@ FCatalogue FCatalogue::FromJson(const FString& Text)
 		T.Needs = Lines(TEXT("needs"));
 		T.Gives = Lines(TEXT("gives"));
 		T.Leads = Lines(TEXT("leads"));
+		FString Rests;
+		O->TryGetStringField(TEXT("rests"), Rests);
+		T.bEdge = Rests == TEXT("edge");
+		O->TryGetStringField(TEXT("look"), T.Look);
+		O->TryGetBoolField(TEXT("walk"), T.bWalk);
+		O->TryGetBoolField(TEXT("joins"), T.bJoins);
+		T.bLong = Rests == TEXT("long");
 	}
 	return Result;
+}
+
+uint8 FCatalogue::Waiting() const
+{
+	uint8 Given = 0;
+	for (int32 I = 0; I < Types.Num(); ++I)
+		if (Builds(I))
+			Given |= Types[I].Gives;
+	return ((1 << MercatorLines::Num) - 1) & ~Given;
 }
 
 int32 FCatalogue::FindGood(const FString& Name) const
@@ -91,6 +110,7 @@ FCatalogue FCatalogue::Load()
 		const TArray<TSharedPtr<FJsonValue>>& C = Value->AsObject()->GetArrayField(TEXT("color"));
 		FGoodType& G = Result.Goods.AddDefaulted_GetRef();
 		G.Name = Value->AsObject()->GetStringField(TEXT("name"));
+		Value->AsObject()->TryGetBoolField(TEXT("tank"), G.bTank);
 		G.People = (int32)Value->AsObject()->GetNumberField(TEXT("people"));
 		G.Color = FLinearColor(FMath::Pow(C[0]->AsNumber(), 2.2), FMath::Pow(C[1]->AsNumber(), 2.2), FMath::Pow(C[2]->AsNumber(), 2.2));
 	}
@@ -136,16 +156,204 @@ TArray<int32> FAssembly::Counts(const FCatalogue& Catalogue) const
 	return N;
 }
 
+FVector2D FAssemblyFrame::Edge(double Height) const
+{
+	// the end of a part, turned by half of the angle into the view of the connector
+	double Sin, Cos;
+	FMath::SinCos(&Sin, &Cos, Turn() / 2);
+	const double Out = Ceiling + Height, Along = Cells * Cell / 2.0;
+	return FVector2D(Out * Sin - Along * Cos, Out * Cos + Along * Sin);
+}
+
 FTransform FAssembly::Place(const FPart& P) const
 {
 	if (!P.bInRing)
 		return FTransform(FQuat::Identity, FVector(P.At) + FVector(P.Size) / 2, FVector(P.Size));
 	const FAssemblyFrame& F = Frames[P.Frame];
 	const int32 Slot = P.At.Y / Cell;
-	const FQuat Turn(FVector::ForwardVector, UE_DOUBLE_TWO_PI * Slot / F.Slots);
+	const int32 Straight = Slot / (F.Cells + 1), InPart = Slot % (F.Cells + 1) - 1;
+	if (InPart < 0)
+	{
+		// a connector is a wedge, this is the box with the same size in the middle
+		const FVector2D Top = F.Edge(P.At.Z), Bottom = F.Edge(P.At.Z + P.Size.Z);
+		const FQuat Turn(FVector::ForwardVector, F.Turn() * (Straight - 0.5));
+		return FTransform(Turn, Turn.RotateVector(FVector(P.At.X + P.Size.X / 2.0, (Top.Y + Bottom.Y) / 2, 0)), FVector(P.Size.X, Bottom.Y - Top.Y, Top.X + Bottom.X));
+	}
+	const FQuat Turn(FVector::ForwardVector, F.Turn() * Straight);
 	// before it is turned, outwards is Y and around is Z
-	const FVector Middle(P.At.X + P.Size.X / 2.0, F.Ceiling + P.At.Z + P.Size.Z / 2.0, P.At.Y - Slot * Cell + P.Size.Y / 2.0 - Cell / 2.0);
+	const FVector Middle(P.At.X + P.Size.X / 2.0, F.Ceiling + P.At.Z + P.Size.Z / 2.0, P.At.Y - Slot * Cell + P.Size.Y / 2.0 + (InPart - F.Cells / 2.0) * Cell);
 	return FTransform(Turn, Turn.RotateVector(Middle), FVector(P.Size.X, P.Size.Z, P.Size.Y));
+}
+
+TArray<int32> FAssembly::Runs(const FCatalogue& Catalogue) const
+{
+	const int32 Beam = Catalogue.Find(TEXT("beam"));
+	TArray<TSet<FIntVector>> Beams;
+	Beams.SetNum(Frames.Num());
+	for (const FPart& P : Parts)
+		if (P.Type == Beam)
+			Beams[P.Frame].Add(P.At);
+	TArray<int32> Result;
+	Result.Init(INDEX_NONE, Parts.Num());
+	for (int32 I = 0; I < Parts.Num(); ++I)
+	{
+		const FPart& P = Parts[I];
+		if (P.Type != Beam)
+			continue;
+		int32 Longest = 0;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			int32 Long = 1;
+			for (const int32 Way : {-Cell, Cell})
+				for (FIntVector At = P.At; At[Axis] += Way, Beams[P.Frame].Contains(At);)
+					++Long;
+			if (Long > Longest)
+			{
+				Longest = Long;
+				Result[I] = Axis;
+			}
+		}
+		// A single beam, like the arm to a docking port, may touch the spine between two of its beams. It points to the beam that it touches.
+		if (Longest == 1)
+			for (const FIntVector& Other : Beams[P.Frame])
+			{
+				const FIntVector Off = Other - P.At;
+				for (int32 Axis = 0; Axis < 3; ++Axis)
+					if (FMath::Abs(Off[Axis]) == Cell && FMath::Abs(Off[(Axis + 1) % 3]) < Cell && FMath::Abs(Off[(Axis + 2) % 3]) < Cell)
+						Result[I] = Axis;
+			}
+	}
+	return Result;
+}
+
+TArray<FAssembly::FStand> FAssembly::Stands(const FCatalogue& Catalogue) const
+{
+	const int32 Beam = Catalogue.Find(TEXT("beam"));
+	const TArray<int32> BeamRuns = Runs(Catalogue);
+	TArray<TMap<FIntVector, int32>> Grid;
+	Grid.SetNum(Frames.Num());
+	for (int32 I = 0; I < Parts.Num(); ++I)
+		for (int32 X = 0; X < Parts[I].Size.X; ++X)
+			for (int32 Y = 0; Y < Parts[I].Size.Y; ++Y)
+				for (int32 Z = 0; Z < Parts[I].Size.Z; ++Z)
+					Grid[Parts[I].Frame].Add(Parts[I].At + FIntVector(X, Y, Z), I);
+
+	TArray<FStand> Result;
+	Result.SetNum(Parts.Num());
+	TMap<int32, int32> Held;  // for every room the part that is held best
+	for (int32 I = 0; I < Parts.Num(); ++I)
+	{
+		const FPart& P = Parts[I];
+		const FComponentType& T = Catalogue.Types[P.Type];
+		FStand& S = Result[I];
+		int32 Low = 0, High = 0;  // the thinnest and the longest side
+		for (int32 A = 1; A < 3; ++A)
+		{
+			Low = P.Size[A] < P.Size[Low] ? A : Low;
+			High = P.Size[A] > P.Size[High] ? A : High;
+		}
+		const bool bThin = P.Size[(Low + 1) % 3] > P.Size[Low] && P.Size[(Low + 2) % 3] > P.Size[Low];
+		const bool bTall = !T.bLong && P.Size[High] > P.Size[(High + 1) % 3] && P.Size[High] > P.Size[(High + 2) % 3];
+		int32 HeldBy = INDEX_NONE, Beside = 0;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			// the ways in which it may stand; if nothing is there, something at its side holds it as well
+			const bool bUp = T.bLong ? Axis != High : bThin ? (Axis == Low) != T.bEdge : bTall ? Axis == High : true;
+			for (const int32 Way : {1, -1})
+			{
+				// everything that touches the side against Way
+				const int32 A = (Axis + 1) % 3, B = (Axis + 2) % 3;
+				for (int32 U = 0; U < P.Size[A]; ++U)
+					for (int32 V = 0; V < P.Size[B]; ++V)
+					{
+						FIntVector At = P.At;
+						At[Axis] += Way > 0 ? -1 : P.Size[Axis];
+						At[A] += U;
+						At[B] += V;
+						const int32* Found = Grid[P.Frame].Find(At);
+						if (!Found || Parts[*Found].Good != INDEX_NONE)  // goods hold nothing
+							continue;
+						const FComponentType& O = Catalogue.Types[Parts[*Found].Type];
+						const int32 Holder = Parts[*Found].Type == Beam ? 4 : FMath::CountBits(O.Leads) == MercatorLines::Num ? 3 : O.Leads ? 2 : 1;
+						if (!bUp)
+							Beside = FMath::Max(Beside, Holder);
+						else if (Holder > S.Holder)
+						{
+							S.Holder = Holder;
+							S.Out = Axis;
+							S.Way = Way;
+							HeldBy = *Found;
+						}
+					}
+			}
+		}
+		if (S.Holder == 0)
+		{
+			S.Out = bTall ? High : bThin && !T.bEdge ? Low : S.Out;
+			S.Holder = Beside;
+		}
+		// along the longer side, otherwise along the beam
+		const int32 A = (S.Out + 1) % 3, B = (S.Out + 2) % 3;
+		if (P.Size[A] != P.Size[B])
+			S.Run = P.Size[A] > P.Size[B] ? A : B;
+		else if (HeldBy != INDEX_NONE && BeamRuns[HeldBy] != INDEX_NONE && BeamRuns[HeldBy] != S.Out)
+			S.Run = BeamRuns[HeldBy];
+		else
+			S.Run = FMath::Min(A, B);
+		if (P.Room != INDEX_NONE && !bThin && S.Holder > 1 && !Held.Contains(P.Room))
+			Held.Add(P.Room, I);
+	}
+	// small machines that stand on others of the same room look the same way
+	for (int32 I = 0; I < Parts.Num(); ++I)
+		if (const int32* Mate = Result[I].Holder <= 1 && Parts[I].Size == FIntVector(2) ? Held.Find(Parts[I].Room) : nullptr)
+		{
+			const int32 Holder = Result[I].Holder;
+			Result[I] = Result[*Mate];
+			Result[I].Holder = Holder;
+		}
+	return Result;
+}
+
+FTransform FAssembly::Place(const FPart& P, const FStand& Stand) const
+{
+	const FTransform Box = Place(P);
+	return FTransform(Box.GetRotation() * FRotationMatrix::MakeFromZX(Axis(P, Stand.Out) * Stand.Way, Axis(P, Stand.Run) * (P.bTurned ? -1 : 1)).ToQuat(), Box.GetLocation());
+}
+
+FVector FAssembly::Axis(const FPart& P, int32 A)
+{
+	// in a ring around and outwards change their places, see Place
+	return A == 0 ? FVector::ForwardVector : (A == 1) != P.bInRing ? FVector::RightVector : FVector::UpVector;
+}
+
+FVector FAssembly::Up(const FPart& P) const
+{
+	return P.bInRing ? -Axis(P, 2) : bStation ? FVector::UpVector : FVector::ForwardVector;
+}
+
+FTransform FAssembly::Upright(const FPart& P, const FStand& Stand) const
+{
+	const FTransform Box = Place(P);
+	const FVector Z = Up(P), Out = Axis(P, Stand.Out) * Stand.Way;
+	return FTransform(Box.GetRotation() * FRotationMatrix::MakeFromZX(Z, FMath::Abs(Out | Z) > 0.5 ? Axis(P, Stand.Run) : Out).ToQuat(), Box.GetLocation());
+}
+
+bool FAssembly::IsFree(int32 Part, int32 Axis, int32 Way) const
+{
+	const FPart& P = Parts[Part];
+	// a slice of one unit on this side
+	FIntVector Low = P.At, High = P.At + P.Size;
+	(Way > 0 ? Low : High)[Axis] = Way > 0 ? High[Axis] : Low[Axis];
+	(Way > 0 ? High : Low)[Axis] += Way;
+	for (const FPart& O : Parts)
+		if (O.Frame == P.Frame && O.bInRing == P.bInRing && O.At.X < High.X && O.At.X + O.Size.X > Low.X && O.At.Y < High.Y && O.At.Y + O.Size.Y > Low.Y && O.At.Z < High.Z && O.At.Z + O.Size.Z > Low.Z)
+			return false;
+	return true;
+}
+
+FQuat FAssembly::Along(int32 Axis)
+{
+	return Axis == 1 ? FQuat(FVector::UpVector, UE_DOUBLE_HALF_PI) : Axis == 2 ? FQuat(FVector::RightVector, -UE_DOUBLE_HALF_PI) : FQuat::Identity;
 }
 
 FBox FAssembly::Bounds() const
@@ -255,7 +463,7 @@ TArray<TArray<int32>> FAssembly::Touching(const FCatalogue& Catalogue) const
 	{
 		const FPart& P = Parts[I];
 		const TMap<FIntVector, int32>& Grid = Grids[P.Frame * 2 + P.bInRing];
-		const int32 Around = Frames[P.Frame].Slots * Cell;
+		const int32 Around = Frames[P.Frame].Slots() * Cell;
 		// the sides with the larger numbers are enough, the neighbour has the other side
 		for (int32 K = 0; K < 3; ++K)
 			for (int32 A = 0; A < P.Size[(K + 1) % 3]; ++A)
@@ -285,7 +493,7 @@ TArray<TArray<int32>> FAssembly::Touching(const FCatalogue& Catalogue) const
 		}
 		else if (P.bInRing && P.At.Z == 0 && P.At.X <= 0 && P.At.X + P.Size.X > 0 && F.Spokes.Contains(P.At.Y / Cell))
 		{
-			const double Angle = UE_DOUBLE_TWO_PI * (P.At.Y / Cell) / F.Slots, End = F.Ceiling - 0.5;
+			const double Angle = F.Turn() * (P.At.Y / Cell / (F.Cells + 1)), End = F.Ceiling - 0.5;
 			if (const int32* Spoke = Grids[P.Frame * 2].Find(FIntVector(0, FMath::FloorToInt(FMath::Cos(Angle) * End), FMath::FloorToInt(FMath::Sin(Angle) * End))))
 				Join(I, *Spoke);
 		}
@@ -316,7 +524,7 @@ TArray<uint8> FAssembly::Served(const FCatalogue& Catalogue) const
 			if (!(Result[I] & Bit))
 			{
 				Result[I] |= Bit;
-				if (Catalogue.Types[Parts[I].Type].Leads & Bit)
+				if ((Catalogue.Types[Parts[I].Type].Leads & Bit) || Catalogue.Types[Parts[I].Type].bJoins)
 					Next.Add(I);
 			}
 		};
@@ -328,9 +536,14 @@ TArray<uint8> FAssembly::Served(const FCatalogue& Catalogue) const
 					Reach(Other);
 		}
 		while (!Next.IsEmpty())
-			for (const int32 Other : Touch[Next.Pop()])
-				for (const int32 Mate : Together(Other))
-					Reach(Mate);
+		{
+			const int32 From = Next.Pop();
+			const bool bLeads = (Catalogue.Types[Parts[From].Type].Leads & Bit) != 0;
+			for (const int32 Other : Touch[From])
+				if (bLeads || Catalogue.Types[Parts[Other].Type].bJoins)  // small ones pass it on only to each other
+					for (const int32 Mate : Together(Other))
+						Reach(Mate);
+		}
 	}
 	return Result;
 }
@@ -344,7 +557,7 @@ TArray<FString> FAssembly::Check(const FCatalogue& Catalogue) const
 	{
 		const FComponentType& T = Catalogue.Types[I];
 		const int32 Least = bStation ? T.OnStation : T.OnShip, Has = Count(Catalogue, *T.Id);
-		if (Has < Least)
+		if (Has < Least && Catalogue.Builds(I))
 			Problems.Add(FString::Printf(TEXT("%s: %d, but it needs %d"), *T.Name, Has, Least));
 	}
 
@@ -353,7 +566,7 @@ TArray<FString> FAssembly::Check(const FCatalogue& Catalogue) const
 	{
 		const FAssemblyFrame& F = Frames[G / 2];
 		const bool bInRing = G % 2 == 1;
-		const int32 Around = F.Slots * Cell;
+		const int32 Around = F.Slots() * Cell;
 		TMap<FIntVector, int32> Taken;
 		TArray<int32> Mine;
 		for (int32 I = 0; I < Parts.Num(); ++I)
@@ -426,7 +639,7 @@ TArray<FString> FAssembly::Check(const FCatalogue& Catalogue) const
 	for (int32 I = 0; I < Parts.Num(); ++I)
 	{
 		const FComponentType& T = Catalogue.Types[Parts[I].Type];
-		if (const uint8 Missing = (T.Needs | T.Gives) & ~Lines[I])
+		if (const uint8 Missing = (T.Needs | T.Gives) & ~Lines[I] & ~Catalogue.Waiting())
 			Problems.Add(Say(Parts[I]) + TEXT(" has no line for ") + MercatorLines::List(Missing));
 	}
 

@@ -2,13 +2,208 @@
 
 Runs inside Unreal, see Tools/build.sh. The sky comes from Tools/build_level.py, so run "level" once before.
 """
+import os
+import sys
+
 import unreal
 
+sys.path.insert(0, os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools"))
+import build_level as level
+
 LEVEL = "/Game/Maps/Yard"
+BRIGHTER = .5  # the sun is weak here, and an eye gets used to that; more than this and the lamps of the station do not count
+FINISHED = ["beam_detail_water", "beam_detail_gas", "beam_detail_power"]
+
+
+def shapes():
+    """The shapes and pieces of Tools/make_shapes.py."""
+    return sorted(f[:-4] for f in os.listdir(os.path.join(level.ROOT, "Models")) if f.startswith(("base_", "piece_")))
+
+
 DISTANCE = 2.2  # from the sun in AU: the inner part of the asteroid belt
 SUN = 7.5  # the sun at Earth, with the same camera as in the level Station
 MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
+
+
+PLATES = {"shell": .12, "rust": .06, "slate": .15}  # how deep the joints of the picture are
+
+
+# What one sees behind the glass of a room. The room is not built, it is calculated for every pixel: where does the view meet a wall, or something that stands
+# in the room? Every copy gets its own furniture, colours and light. Kind: 1 home, 3 passage, 4 nobody lives there yet.
+# what glass mirrors: a dark sky, brighter to the side of the sun, with a soft edge like a horizon. R: where the mirrored ray goes
+MIRROR = """
+float3 r = normalize(reflect(-W, N));
+float sky = smoothstep(-0.35, 0.9, dot(r, normalize(float3(0.3, -0.75, 0.6)))), band = smoothstep(0.05, 0.12, r.z) * smoothstep(0.75, 0.3, r.z);
+float3 mirror = lerp(float3(0.006, 0.010, 0.016), float3(0.085, 0.13, 0.18), sky * sky) + float3(0.02, 0.028, 0.036) * band;
+float side = pow(1 - saturate(abs(dot(N, W))), 3);
+"""
+ROOMS = MIRROR + """
+struct R {
+  static float h(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+  static float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + float2(1, 1)), f.x), f.y); }
+  static float box(float2 p, float2 a, float2 b) { return all(p > a) && all(p < b) ? 1 : 0; }
+};
+float2 f = frac(UV);
+float h1 = R::h(float2(Copy * 91.7 + floor(UV.y) * 13.7, 3.1))  /* another room on every floor */, h2 = frac(h1 * 57.31 + 0.137), h3 = frac(h2 * 91.7 + 0.71);
+float3 size = float3(5.5, 2.75, 4.6), d = -V / size;
+d.z = max(V.z, 0.02) / size.z;
+float3 t = float3((d.x > 0 ? 1 - f.x : -f.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x), (d.y > 0 ? 1 - f.y : -f.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y), 1 / d.z);
+float reach = min(t.x, min(t.y, t.z));
+float3 hit = saturate(float3(f, 0) + d * reach);  // y is 0 at the ceiling, z is 0 at the glass
+float far = saturate(fwidth(UV.x) * 4 - 0.3);     // far away only the light counts
+float3 c = 0.4, lamp = 1, mean = 0.4;
+lamp = Kind == 3 ? float3(1, 0.90, 0.78) : h3 < 0.75 ? float3(1, 0.72, 0.44) : float3(0.88, 0.93, 1);
+float3 paint = lerp(float3(0.62, 0.58, 0.52), h1 < 0.5 ? float3(0.30, 0.42, 0.46) : float3(0.55, 0.36, 0.26), Kind == 3 ? 0 : h2);
+if (reach == t.y) c = d.y < 0 ? 0.55 + 5 * (Kind == 3 ? R::box(hit.xz, float2(0, 0.42), float2(1, 0.58)) : R::box(hit.xz, float2(0.1, 0.2), float2(0.9, 0.26)))
+                              : Kind == 3 ? float3(0.20, 0.21, 0.23) : lerp(float3(0.36, 0.25, 0.16), float3(0.30, 0.31, 0.33), h3 > 0.5) * lerp(0.8, 1.15, R::h(floor(hit.zx * float2(14, 3))));  // wood
+else if (reach == t.z) {
+  c = paint;
+  if (Kind == 3) { if (abs(hit.y - 0.62) < 0.02) c = float3(0.8, 0.45, 0.05); if (abs(hit.x - 0.5) < 0.13 && hit.y > 0.25) c = 0.12; }
+  else {
+    float2 p = float2(h3 < 0.5 ? hit.x : 1 - hit.x, hit.y);
+    if (R::box(p, float2(0.74, 0.42), float2(0.90, 1))) c = float3(0.10, 0.08, 0.07);                       // a door
+    if (R::box(p, float2(0.10, 0.28), float2(0.56, 0.52))) c = h2 < 0.5 ? float3(0.25, 0.75, 1.1) * R::n(p * 9 + h1 * 9) : paint.bgr * 0.8;  // a screen or a picture
+  }
+} else c = paint * 0.85;
+c *= lerp(1.15, 0.45, hit.y);
+if (Kind != 3) {
+  // what stands in the middle of the room: a sofa, a table, a plant, a lamp, sometimes somebody
+  for (int k = 1; k >= 0; --k) {
+    float at = (0.25 + k * 0.35) / d.z;
+    if (at > reach) continue;
+    float2 p = f + d.xy * at;
+    if (h1 < 0.5) p.x = 1 - p.x;
+    if (k == 1) {
+      float3 cloth = h2 < 0.35 ? float3(0.42, 0.10, 0.05) : h2 < 0.7 ? float3(0.10, 0.20, 0.27) : float3(0.45, 0.41, 0.34);
+      if (R::box(p, float2(0.12, 0.80), float2(0.60, 0.97)) || R::box(p, float2(0.15, 0.68), float2(0.57, 0.81))) c = cloth * lerp(1.3, 0.6, p.y);
+      if (R::box(p, float2(0.82, 0.55), float2(0.835, 0.98))) c = 0.1;
+      if (length((p - float2(0.828, 0.52)) * float2(1.2, 1)) < 0.055) c = float3(2.6, 2.2, 1.7);
+    } else {
+      if (R::box(p, float2(0.30, 0.84), float2(0.56, 0.865)) || R::box(p, float2(0.42, 0.86), float2(0.44, 0.98))) c = float3(0.22, 0.13, 0.07);
+      float2 q = (p - float2(0.90, 0.72)) * float2(1.2, 1);
+      if (h3 > 0.4 && length(q) < 0.07 + 0.05 * R::n(p * 40)) c = float3(0.05, 0.20, 0.04) * (0.6 + R::n(p * 60));
+      if (h3 > 0.4 && R::box(p, float2(0.87, 0.82), float2(0.93, 0.97))) c = 0.5;
+      float2 b = p - float2(0.68, 0);
+      if (h2 > 0.55 && (R::box(b, float2(-0.035, 0.66), float2(0.035, 0.98)) || length((b - float2(0, 0.625)) * float2(1.2, 1)) < 0.026)) c = float3(0.06, 0.05, 0.06);
+    }
+  }
+}
+if (Kind == 1) lamp *= h1 < 0.72 || Copy == 0 ? lerp(0.55, 1, h2) : 0.02;   // not everybody is at home
+if (Kind == 4) lamp = 0.006;
+mean = 0.42;
+return lerp(c, mean, far) * lamp * Bright * (0.5 - 0.4 * side) + mirror * (0.45 + 1.4 * side);
+"""
+# screens of the bridge: lines of text, curves and a few warnings
+SCREEN = """
+float2 p = float2(P.x * 0.7 + P.y, P.z), i = floor(p / float2(1.6, 4)), f = frac(p / float2(1.6, 4)), b = floor(p / float2(38, 34));
+float h = frac(sin(dot(b, float2(12.9898, 78.233))) * 43758.5453), g = frac(sin(dot(i, float2(39.34, 11.135))) * 43758.5453);
+float text = g > 0.45 && f.y > 0.35 && f.y < 0.75 && frac(i.y * 0.37 + b.x * 0.3) > 0.25 ? 1 : 0;
+float curve = smoothstep(1.4, 0.4, abs(frac(p.y / 34) * 34 - 17 - 7 * sin(p.x * 0.23 + h * 9) - 4 * sin(p.x * 0.61)));
+float3 paint = h > 0.8 ? float3(1, 0.42, 0.06) : h > 0.4 ? float3(0.12, 0.62, 0.95) : float3(0.18, 0.85, 0.55);
+return (float3(0.008, 0.035, 0.06) + paint * (h > 0.55 ? curve : text)) * 0.75;
+"""
+# cells of a solar panel: dark blue, thin silver lines between them
+CELLS = """
+float2 p = P.xz / 34, f = abs(frac(p) - 0.5), w = fwidth(p) * 0.5;
+float edge = max(smoothstep(0.475 - w.x, 0.475 + w.x, f.x), smoothstep(0.475 - w.y, 0.475 + w.y, f.y));
+float thin = smoothstep(0.35, 0.5, abs(frac(p.y * 5) - 0.5)) * 0.10 * saturate(1 - w.y * 6);
+return lerp(float3(0.008, 0.018, 0.085) * lerp(0.75, 1.3, frac(sin(dot(floor(p), float2(12.9, 78.2))) * 43758.5)), float3(0.42, 0.45, 0.50), max(edge * 0.8, thin));
+"""
+
+
+def beacon():
+    """The lamp that blinks: the game switches On, see AMercatorBlocks::Tick."""
+    m = fresh("M_Beacon")
+    level.end(level.custom(m, "return Colour.rgb * (0.04 + 60 * On);", {"Colour": (level.node(m, "VectorParameter", parameter_name="Colour"), ""), "On": (level.node(m, "ScalarParameter", parameter_name="On", default_value=1), "")}), "EMISSIVE_COLOR")
+    constant(m, .02, "BASE_COLOR")
+    level.finish(m)
+
+
+def existing(name):
+    found = EAL.load_asset(name)
+    if not found:
+        raise RuntimeError("%s is missing, run Tools/build.sh level" % name)
+    return found
+
+
+def fresh(name, **properties):
+    return level.new_material(name, used_with_nanite=True, used_with_instanced_static_meshes=True, **properties)
+
+
+def constant(m, value, prop):
+    level.end(level.node(m, "Constant", r=value), prop)
+
+
+def clear_glass(name, see, shine, **more):
+    """Glass that one can look through. see: how much it covers, shine: how much it mirrors. Seen from the side it does both more, that shows how it is bent."""
+    m = level.new_material(name, used_with_instanced_static_meshes=True, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT,
+                           translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, **more)
+    level.end(level.node(m, "Constant3Vector", constant=unreal.LinearColor(.02, .03, .035)), "BASE_COLOR")
+    look = {"N": (level.node(m, "PixelNormalWS"), ""), "W": (level.node(m, "CameraVectorWS"), "")}
+    level.end(level.custom(m, MIRROR + "return %s;" % see, look, "FLOAT1"), "OPACITY")
+    level.end(level.custom(m, MIRROR + "return mirror * (%s);" % shine, look), "EMISSIVE_COLOR")
+    constant(m, .04, "ROUGHNESS"), constant(m, .8, "SPECULAR")
+    return level.finish(m)
+
+
+def room_looks():
+    """The glass of the rooms, one look for every kind; clear glass for the bridge; the cells of a solar panel."""
+    m = fresh("M_Room")
+    view = level.node(m, "Transform", transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
+    level.wire(level.node(m, "CameraVectorWS"), view)
+    level.end(level.custom(m, ROOMS, {"UV": (level.node(m, "TextureCoordinate"), ""), "V": (view, ""), "N": (level.node(m, "PixelNormalWS"), ""), "W": (level.node(m, "CameraVectorWS"), ""), "Copy": (level.node(m, "PerInstanceRandom"), ""),
+                                      "Kind": (level.node(m, "ScalarParameter", parameter_name="Kind", default_value=1), ""),
+                                      "Bright": (level.node(m, "ScalarParameter", parameter_name="Bright", default_value=1), "")}), "EMISSIVE_COLOR")
+    constant(m, .01, "BASE_COLOR"), constant(m, .06, "ROUGHNESS")
+    level.finish(m)
+    looks = {}
+    for name, kind, bright in (("home", 1, .8), ("dark", 4, 1), ("way", 3, .8)):
+        path = "/Game/Materials/MI_pane_" + name
+        if EAL.does_asset_exist(path):
+            EAL.delete_asset(path)
+        i = level.TOOLS.create_asset("MI_pane_" + name, "/Game/Materials", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(i, m)
+        MEL.set_material_instance_scalar_parameter_value(i, "Kind", kind)
+        MEL.set_material_instance_scalar_parameter_value(i, "Bright", bright)
+        EAL.save_loaded_asset(i)
+        looks["pane_" + name] = i
+
+    # the bridge has thick glass, a greenhouse has thin panes that let one see the plants
+    for name, where, see, shine in (("clear", "M_Clear", "saturate(lerp(0.34, 0.9, side) + 0.22 * band + 0.2 * sky * sky)", "0.75 + 1.4 * side"),
+                                    ("farm_glass", "M_FarmGlass", "saturate(lerp(0.06, 0.6, side) + 0.08 * band)", "0.12 + 0.6 * side")):
+        looks[name] = clear_glass(where, see, shine, **({"shading_model": unreal.MaterialShadingModel.MSM_UNLIT} if name == "farm_glass" else {}))  # there are a thousand greenhouses
+
+    m = fresh("M_Screen")
+    level.end(level.custom(m, SCREEN, {"P": (level.node(m, "LocalPosition"), "")}), "EMISSIVE_COLOR")
+    constant(m, .01, "BASE_COLOR"), constant(m, .2, "ROUGHNESS")
+    looks["screen"] = level.finish(m)
+
+    m = fresh("M_Cells")
+    level.end(level.custom(m, CELLS, {"P": (level.node(m, "LocalPosition"), "")}), "BASE_COLOR")
+    constant(m, .18, "ROUGHNESS"), constant(m, .35, "METALLIC")
+    looks["cells"] = level.finish(m)
+    return looks
+
+
+def components(names):
+    """Imports finished components and gives them their paint. The game finds them by their name, see AMercatorBlocks."""
+    textures = {k: existing("/Game/Textures/" + n) for k, n in (("Grunge", "grunge"), ("Mask", "panels_mask"), ("Normal", "panels"))}
+    material = level.surface_material("M_Component", level.COMPONENT, textures, False)
+    looks = {"window": existing("/Game/Materials/M_Window"), **room_looks()}
+    meshes = {n: level.load_mesh(n) for n in names}
+    for mesh in meshes.values():
+        for index, name in enumerate(level.slots(mesh)):
+            if name not in looks:
+                looks[name] = level.instance("MI_component_" + name, material, name, plates=PLATES.get(name, 0.0))
+            mesh.set_material(index, looks[name])
+            if name in ("clear", "farm_glass", "suit"):  # Nanite cannot draw what one sees through, and it made holes into the round roof of the bridge
+                nanite = mesh.get_editor_property("nanite_settings")
+                nanite.set_editor_property("enabled", False)
+                mesh.set_editor_property("nanite_settings", nanite)
+        EAL.save_loaded_asset(mesh)
+    return meshes, looks
 
 
 def block_material():
@@ -35,21 +230,25 @@ def block_material():
     EAL.save_loaded_asset(m)
 
 
-def main():
-    block_material()
+def empty_level(path):
+    """Opens the level without anything in it. Returns a function that puts something there."""
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    if EAL.does_asset_exist(LEVEL):
-        levels.load_level(LEVEL)
+    if EAL.does_asset_exist(path):
+        levels.load_level(path)
         actors.destroy_actors([a for a in actors.get_all_level_actors() if a.get_class().get_name() not in ("WorldSettings", "Brush")])
-    elif not levels.new_level(LEVEL):
-        raise RuntimeError("cannot make " + LEVEL)
+    elif not levels.new_level(path):
+        raise RuntimeError("cannot make " + path)
 
-    def put(kind, label, turn=None):
-        a = actors.spawn_actor_from_class(kind, unreal.Vector(), turn or unreal.Rotator())
+    def put(kind, label, turn=None, at=(0, 0, 0)):
+        a = actors.spawn_actor_from_class(kind, unreal.Vector(*(v * 100 for v in at)), turn or unreal.Rotator())
         a.set_actor_label(label)
         return a
+    return put
 
+
+def space(put, brighter=0.0):
+    """Sky, sun and camera as in the asteroid belt. brighter: how far the camera is opened, 1 is twice the light, as the eye does where the sun is weak."""
     sky = put(unreal.StaticMeshActor, "Sky")
     c = sky.static_mesh_component
     ball = [a for a in (EAL.load_asset(p) for p in EAL.list_assets("/Game/Models/ball")) if isinstance(a, unreal.StaticMesh)][0]
@@ -70,7 +269,7 @@ def main():
     camera.set_editor_property("unbound", True)
     s = camera.get_editor_property("settings")
     for k, v in {"auto_exposure_method": unreal.AutoExposureMethod.AEM_MANUAL, "auto_exposure_apply_physical_camera_exposure": False,
-                 "auto_exposure_bias": 0.0, "bloom_intensity": .3, "vignette_intensity": .2, "motion_blur_amount": 0.0}.items():
+                 "auto_exposure_bias": brighter, "bloom_intensity": .3, "vignette_intensity": .2, "motion_blur_amount": 0.0}.items():
         s.set_editor_property("override_" + k, True)
         s.set_editor_property(k, v)
     # MegaLights: many lamps with shadows for the price of a few
@@ -78,13 +277,27 @@ def main():
     s.set_editor_property("bMegaLights", True)
     camera.set_editor_property("settings", s)
 
+
+def save(mode):
+    settings = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_world_settings()
+    settings.set_editor_property("default_game_mode", mode)
+    if not unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level():
+        raise RuntimeError("cannot save the level")
+
+
+def main():
+    block_material()
+    beacon()
+    components(FINISHED + shapes())
+    level.load_mesh("container")
+    put = empty_level(LEVEL)
+    space(put, BRIGHTER)
     put(unreal.PlayerStart, "Start")
     put(unreal.MercatorYard, "Yard")
-    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-    world.get_world_settings().set_editor_property("default_game_mode", unreal.MercatorYardMode)
-    if not levels.save_current_level():
-        raise RuntimeError("cannot save the level")
+    put(unreal.MercatorDust, "Dust")
+    save(unreal.MercatorYardMode)
     print("YARD built")
 
 
-main()
+if __name__ != "build_yard":  # other scripts use the functions
+    main()

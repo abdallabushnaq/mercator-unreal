@@ -909,4 +909,5 @@ def preview(obj, folder, part):
     bpy.ops.render.render(write_still=True)
 
 
-main()
+if __name__ != "make_station":  # other scripts use the functions
+    main()

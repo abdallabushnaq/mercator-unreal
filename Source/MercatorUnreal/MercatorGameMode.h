@@ -108,6 +108,8 @@ struct FPlayerShot
 	FString Follow;
 	/** A key that is pressed for this picture. */
 	FString Press;
+	/** So long the picture settles, and the frames are counted. */
+	double Seconds = 4.0;
 };
 
 /**

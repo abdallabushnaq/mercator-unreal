@@ -16,6 +16,9 @@ struct FStationPlan
 {
 	FString Name;
 	int32 People = 1000;
+	/** Colour of the dust from its asteroid, and how thick it is. */
+	FLinearColor Dust = FLinearColor(1.0f, 0.95f, 0.88f);
+	double Thick = 1;
 	/** The part of its own food that it grows. */
 	double Food = 1.0;
 	int32 Berths = 4;
@@ -82,12 +85,14 @@ struct FFactory
 	static constexpr double ThrustPerEngine = 40.0;  // kN: 1 GW at 50 km/s
 	/** Weight in the living rings, 1 is Earth. */
 	static constexpr double RingWeight = 0.5;
-	/** Turns per minute. Only the small ring of an outpost is that fast. */
-	static constexpr double FastestRing = 1.8;
-	/** Floors in a ring. All rooms are at the side walls, so more floors do not take a window from anybody. */
-	static constexpr int32 RingFloors = 4;
+	/** Turns per minute. */
+	static constexpr double FastestRing = 1.7;
+	/** Cells in a straight part of a ring. Odd, so that a spoke stands on the middle of a part. */
+	static constexpr int32 RingCells = 1;
+	/** Floors in a ring, each has two storeys. A ring is five blocks wide: home, street, garden, street, home. */
+	static constexpr int32 RingFloors = 2;
 	/** A ring is never filled more than this, so that a station can grow. */
-	static constexpr double RingFilled = 0.75;
+	static constexpr double RingFilled = 0.9;
 	/** Cells between two rings, about 100 m: whoever looks out of a window sees the neighbour as a distant row of lights. */
 	static constexpr int32 BetweenRings = 18;
 	/** Distance of two ships at the docks, and half the width of the widest ship. In units. */

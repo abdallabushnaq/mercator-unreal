@@ -34,7 +34,7 @@ bool FStrategyCameraTest::RunTest(const FString&)
 	TestEqual("5 clicks of the wheel", C.Distance, 132000.0 / FMath::Pow(1.2, 5.0), 1.0);
 	C.Zoom(100, At);
 	Run(C);
-	TestEqual("nearest", C.Distance, FStrategyCamera::Nearest, 1.0);
+	TestEqual("nearest", C.Distance, C.Nearest, 1.0);
 	C.Zoom(-100, At);
 	Run(C);
 	TestEqual("farthest", C.Distance, FStrategyCamera::Farthest, 10.0);

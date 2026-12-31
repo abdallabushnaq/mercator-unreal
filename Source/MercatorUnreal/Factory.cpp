@@ -28,17 +28,17 @@ namespace
 
 	int32 PerPeople(int32 People, double Each, int32 Least = 1) { return FMath::Max(Least, FMath::CeilToInt(People / Each)); }
 
-	/** What people need, on a ship and on a station. */
-	FBill Living(int32 People)
+	/** What people need, on a ship and on a station. Passengers and people of a station share a block, four in each. A crew that lives on board for weeks has a deck of 30 m² for everybody. */
+	FBill Living(int32 People, int32 Crew = 0, bool bShip = false)
 	{
 		FBill B;
 		B.Add(TEXT("sickbay"), PerPeople(People, 100));
 		B.Add(TEXT("workshop"), PerPeople(People, 100));
-		B.Add(TEXT("galley"), PerPeople(People, 20));
+		B.Add(TEXT("galley"), PerPeople(People, bShip ? 20 : 40));
 		B.Add(TEXT("shelter"), PerPeople(People, 40));
 		B.Add(TEXT("airlock"), PerPeople(People, 100));
 		B.Add(TEXT("rescue_capsule"), PerPeople(People, 20));
-		B.Add(TEXT("quarters"), PerPeople(People, 4));
+		B.Add(TEXT("quarters"), PerPeople(People - Crew, 4, 0) + PerPeople(Crew, 2, 0));
 		return B;
 	}
 
@@ -62,6 +62,8 @@ namespace
 		int32 Open[5] = {-1, -1, -1, -1, -1};
 		for (const FBill::FItem& Item : Bill.Items)
 		{
+			if (!Catalogue.Builds(Catalogue.Find(Item.Id)))
+				continue;
 			const FIntVector Size = Catalogue.Types[Catalogue.Find(Item.Id)].Size;
 			const int32 Height = Size.Z, Fit = Size == FIntVector(4) ? 1 : Size == FIntVector(4, 4, 2) ? 2 : Size == FIntVector(2) ? 8 : 0;
 			checkf(Fit > 0, TEXT("%s does not fit into a room"), Item.Id);
@@ -121,17 +123,16 @@ namespace
 		return Places;
 	}
 
-	/** Who lives or works here wants to look outside. The others are machines and stores. */
-	bool HasWindow(const FRoom& Room)
+	/** The rods that hold a shield, before and behind it. Edge is where the side of the beams is, X the place of the shield. */
+	void ShieldRods(FAssembly& A, const FCatalogue& Catalogue, int32 X, int32 Edge)
 	{
-		for (const TCHAR* Id : {TEXT("bridge"), TEXT("quarters"), TEXT("common_room"), TEXT("galley"), TEXT("sickbay"), TEXT("greenhouse")})
-			if (Room.Inside.ContainsByPredicate([&](const TCHAR* I) { return FCString::Strcmp(I, Id) == 0; }))
-				return true;
-		return false;
+		for (const int32 At : {X + 2 - Cell, X + 3})  // they touch the shield, which is a quarter as thick as a block
+			for (const FIntVector& Place : {FIntVector(At, Edge, -2), FIntVector(At, -Edge - Cell, -2), FIntVector(At, -2, 2), FIntVector(At, -2, -6)})
+				A.Add(Catalogue, TEXT("shield_rods"), Place).bTurned = At > X;
 	}
 
 	/** Slices of rooms around the axis. Centre is the component in the middle, with Side more of them left and right. Sign: +1 builds to +X. Returns the new end. */
-	int32 Slices(FAssembly& A, const FCatalogue& Catalogue, const TArray<FRoom>& Rooms, const TCHAR* Centre, int32 X, int32 Sign, int32 Side, bool bWindows = false)
+	int32 Slices(FAssembly& A, const FCatalogue& Catalogue, const TArray<FRoom>& Rooms, const TCHAR* Centre, int32 X, int32 Sign, int32 Side)
 	{
 		const TArray<FIntVector> Places = Around(Side);
 		for (int32 First = 0; First < Rooms.Num(); First += Places.Num())
@@ -143,13 +144,6 @@ namespace
 			{
 				const FIntVector P = Places[I - First];
 				PutRoom(A, Catalogue, Rooms[I], P + FIntVector(At, 0, 0), P.Y < -2, P.Z < -2);
-				if (!bWindows || !HasWindow(Rooms[I]))
-					continue;
-				// to the side if possible, otherwise up or down; a room with one flat component is only half as high
-				const int32 High = Rooms[I].Height * (Rooms[I].Height == 2 ? FMath::Min(2, Rooms[I].Inside.Num()) : 1);
-				const bool bSide = P.Z == -2;
-				const FIntVector W = bSide ? FIntVector(At + 1, P.Y > 0 ? P.Y + Cell : P.Y - 1, P.Z + 1) : FIntVector(At + 1, P.Y + 1, P.Z > 0 ? P.Z + High : P.Z + Cell - High - 1);
-				A.Add(Catalogue, TEXT("window"), W, bSide ? FIntVector(2, 1, 2) : FIntVector(2, 2, 1)).Behind = Catalogue.Find(Rooms[I].Inside[0]);
 			}
 			X += Sign * Cell;
 		}
@@ -170,6 +164,16 @@ namespace
 		}
 	};
 	const FEnginePattern EnginePatterns[] = {{2, 2}, {4, 2}, {8, 3}, {12, 4}, {16, 4}, {24, 5}, {32, 6}};
+
+	/** The rules place everything, then the categories that wait are taken out. Rooms and wings leave them out before, so there are no gaps. */
+	void LeaveOut(FAssembly& A, const FCatalogue& Catalogue)
+	{
+		A.Parts.RemoveAll([&](const FPart& P) { return !Catalogue.Builds(P.Type); });
+		const int32 Tank = Catalogue.Find(TEXT("container_tank"));
+		for (FPart& P : A.Parts)  // water and gas need a container that holds pressure
+			if (P.Good != INDEX_NONE && Catalogue.Goods[P.Good].bTank)
+				P.Type = Tank;
+	}
 
 	int32 Even(int32 N) { return N + N % 2; }
 
@@ -223,6 +227,9 @@ FDesigns FDesigns::Load()
 		P.Berths = (int32)O->GetNumberField(TEXT("berths"));
 		P.Pier = (int32)O->GetNumberField(TEXT("pier"));
 		P.bIce = O->GetBoolField(TEXT("ice"));
+		const TArray<TSharedPtr<FJsonValue>>& Dust = O->GetArrayField(TEXT("dust"));
+		P.Dust = FLinearColor(Dust[0]->AsNumber(), Dust[1]->AsNumber(), Dust[2]->AsNumber());
+		P.Thick = O->GetNumberField(TEXT("thick"));
 		for (const TSharedPtr<FJsonValue>& M : O->GetArrayField(TEXT("makes")))
 			P.Makes.Add(M->AsString());
 		for (const TSharedPtr<FJsonValue>& S : O->GetArrayField(TEXT("docked")))
@@ -240,7 +247,9 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 {
 	const int32 People = Plan.Crew + Plan.Passengers;
 	const bool bWide = Plan.Containers > 24;
-	const int32 PerSlice = bWide ? 8 : 4, CargoEdge = bWide ? 11 : 7;
+	// containers lie directly on the beam, or on clamps between them
+	const int32 Clamped = Catalogue.Builds(Catalogue.Find(TEXT("container_clamp"))) ? 1 : 0;
+	const int32 PerSlice = bWide ? 8 : 4, CargoEdge = (bWide ? 10 : 6) + Clamped;
 
 	// more engines and tanks make the ship heavier, so this goes around until nothing changes
 	const FEnginePattern* Engines = &EnginePatterns[0];
@@ -255,39 +264,74 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 
 		A.Add(Catalogue, TEXT("docking_port"), FIntVector(X -= 2, -2, -2));
 
-		// the crew, around a passage
+		// the crew: one hull from the bridge to the tail, on a passage
 		FBill Rooms;
-		Rooms.Add(TEXT("bridge"), 1);
-		Rooms.Items.Append(Living(People).Items);
+		Rooms.Items.Append(Living(People, Plan.Crew, true).Items);
 		Rooms.Items.Append(LifeSupport(People).Items);
 		Rooms.Add(TEXT("sensors"), 2);
 		Rooms.Add(TEXT("battery"), 2);
 		Rooms.Add(TEXT("power_distributor"), 2);
 		Rooms.Add(TEXT("repair_robot"), 1);
-		const TArray<FRoom> Crew = Pack(Catalogue, Rooms);
-		A.Add(Catalogue, TEXT("antenna"), FIntVector(X, -1, 2));  // on the docking port, nothing is in its way
-		X = Slices(A, Catalogue, Crew, TEXT("passage"), X, -1, Crew.Num() > 40 ? 2 : Crew.Num() > 12 ? 1 : 0, true);
-
-		// two thruster blocks on arms that reach past the cargo, their jets must not hit it
-		auto Thrusters = [&]
+		TArray<FRoom> Crew = Pack(Catalogue, Rooms);
+		// The bridge is alone in front, so it sees everything. Behind it come the quarters, then the galley, then all other rooms for people.
+		// Machines and the bottles for the thrusters never lie between them: in a small ship they are below, in a large one behind.
+		auto Order = [&](const FRoom& R)
 		{
-			X -= Cell;
-			A.Add(Catalogue, TEXT("beam"), FIntVector(X, -2, -2));
-			int32 Y = 2;
-			for (; Y < CargoEdge + 1; Y += Cell)
-			{
-				A.Add(Catalogue, TEXT("beam"), FIntVector(X, Y, -2));
-				A.Add(Catalogue, TEXT("beam"), FIntVector(X, -Y - Cell, -2));
-			}
-			for (const int32 At : {Y, -Y - 3})
-			{
-				A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X, At, -1));
-				A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X + 1, At + 1, 2));
-			}
-			A.Add(Catalogue, TEXT("gas_bottles"), FIntVector(X, -2, 2));
-			A.Add(Catalogue, TEXT("gas_bottles"), FIntVector(X, -2, -4));
+			const FComponentType& T = Catalogue.Types[Catalogue.Find(R.Inside[0])];
+			return T.Id == TEXT("quarters") ? 0 : T.Look == TEXT("home") ? 1 : T.bWalk ? 2 : 3;
 		};
-		Thrusters();
+		Algo::StableSort(Crew, [&](const FRoom& L, const FRoom& R) { return Order(L) < Order(R); });
+		TArray<FRoom> Machinery = {{{TEXT("gas_bottles")}}, {{TEXT("gas_bottles")}}};
+		const int32 CrewSide = Crew.Num() > 40 ? 2 : Crew.Num() > 8 ? 1 : 0;
+		for (int32 I = 0; I < Crew.Num();)
+			if (Order(Crew[I]) == 3)
+			{
+				Machinery.Add(Crew[I]);
+				Crew.RemoveAt(I);
+			}
+			else
+				++I;
+		const int32 Front = X - Cell;
+		A.Add(Catalogue, TEXT("passage"), FIntVector(X -= Cell, -2, -2));
+		A.Add(Catalogue, TEXT("bridge"), FIntVector(X, -2, 2));
+		auto Take = [&](TArray<FRoom>& From, int32 Row, bool bBelow)
+		{
+			if (From.IsEmpty())
+				return;
+			if (Row != 0 && !A.Parts.ContainsByPredicate([&](const FPart& P) { return P.At == FIntVector(X, Row * Cell - 2, -2); }))
+				A.Add(Catalogue, TEXT("passage"), FIntVector(X, Row * Cell - 2, -2));
+			PutRoom(A, Catalogue, From[0], FIntVector(X, Row * Cell - 2, bBelow ? -6 : 2), false, bBelow);
+			From.RemoveAt(0);
+		};
+		Take(Machinery, 0, true);
+		while (!Crew.IsEmpty() || !Machinery.IsEmpty())
+		{
+			A.Add(Catalogue, TEXT("passage"), FIntVector(X -= Cell, -2, -2));
+			for (int32 N = 0; N < 2 * CrewSide + 1; ++N)  // from the middle to the sides, above and below
+			{
+				const int32 Row = (N + 1) / 2 * (N % 2 ? 1 : -1);
+				Take(Crew.IsEmpty() ? Machinery : Crew, Row, false);
+				Take(CrewSide == 0 || Crew.IsEmpty() ? Machinery : Crew, Row, true);
+			}
+		}
+
+		// Thrusters turn the ship, so they are as far from the middle as possible: two at the nose and two at the engines, left and right, where the player sees them.
+		// Their arms reach past everything, no jet may hit the ship.
+		auto Thrusters = [&](int32 AtX, int32 From, int32 Past)
+		{
+			int32 Arm = From;
+			for (; Arm < Past; Arm += Cell)
+				for (const int32 At : {Arm, -Arm - Cell})
+					A.Add(Catalogue, TEXT("beam"), FIntVector(AtX, At, -2));
+			for (const int32 At : {Arm, -Arm - Cell})
+			{
+				A.Add(Catalogue, TEXT("thruster_block"), FIntVector(AtX, At, -2));
+				A.Add(Catalogue, TEXT("position_lamp"), FIntVector(AtX + 1, At > 0 ? Arm - 2 : 1 - Arm, 2));
+			}
+			return Arm;
+		};
+		const int32 Arm = Thrusters(Front, 2, FMath::Max(CargoEdge, 2 + CrewSide * Cell) + 1);
+		A.Add(Catalogue, TEXT("antenna"), FIntVector(Front + 1, -5, 2));  // beside the bridge, on the arm of the thrusters
 
 		for (int32 I = 0; I < Plan.Containers; ++I)
 		{
@@ -311,22 +355,22 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 				const int32 Row = !bWide ? 0 : (K / 2 - 2) * Side;
 				Flat = FIntVector(4, 4, 1);
 				Clamp = FIntVector(X, Row * Cell - 2, Side > 0 ? 2 : -3);
-				At = FIntVector(X, Row * Cell - 2, Side > 0 ? 3 : -7);
+				At = FIntVector(X, Row * Cell - 2, Side > 0 ? 2 + Clamped : -6 - Clamped);
 			}
 			A.Add(Catalogue, TEXT("container_clamp"), Clamp, Flat);
 			if (Cargo.IsValidIndex(I))
 				A.Add(Catalogue, TEXT("container"), At).Good = Cargo[I];
 		}
-		Thrusters();
 
 		// beside the beam, so there are always two that balance each other
 		const int32 Reactors = Even(1 + People / 40 + Engines->Count / 24);
 		const int32 PerSide = (Even(FMath::CeilToInt(Engines->Count * 0.65) + Reactors * 2)) / 2;
-		for (int32 Done = 0; Done < PerSide; Done += 4)
+		const int32 InRow = (Arm - 2) / Cell;  // the wings end before the jets of the thrusters
+		for (int32 Done = 0; Done < PerSide; Done += InRow)
 		{
 			X -= Cell;
 			A.Add(Catalogue, TEXT("beam"), FIntVector(X, -2, -2));
-			for (int32 I = 0; I < FMath::Min(4, PerSide - Done); ++I)
+			for (int32 I = 0; I < FMath::Min(InRow, PerSide - Done); ++I)
 			{
 				A.Add(Catalogue, TEXT("radiator"), FIntVector(X, 2 + I * Cell, 0));
 				A.Add(Catalogue, TEXT("radiator"), FIntVector(X, -2 - (I + 1) * Cell, 0));
@@ -339,22 +383,31 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 
 		FBill Machines;
 		Machines.Add(TEXT("reactor"), Reactors);
+		Machines.Add(TEXT("gas_bottles"), 2);  // for the thrusters at the engines
 		Machines.Add(TEXT("pump"), FMath::Max(2, Engines->Count / 2));
-		Machines.Add(TEXT("fuel_tank"), FMath::Max(2, Engines->Count / 4));
+		Machines.Add(TEXT("fuel_tank"), FMath::Max(2, Even(Engines->Count / 8)));
 		Machines.Add(TEXT("power_distributor"), 2);
 		Machines.Add(TEXT("battery"), 2);
 		const TArray<FRoom> Behind = Pack(Catalogue, Machines);
 		const int32 Broad = Behind.Num() > 8 ? 1 : 0;
 
-		// crew and cargo are in the shadow of the shield, only the beam with its lines goes through
-		X -= Cell;
-		A.Add(Catalogue, TEXT("beam"), FIntVector(X, -2, -2));
+		// Crew and cargo are in the shadow of the shield, only the beam with its lines goes through.
+		// It stands alone in the middle of a bare piece of the beam, rods hold it: distance is the best shield after mass.
+		for (int32 I = 0; I < 3; ++I)
+			A.Add(Catalogue, TEXT("beam"), FIntVector(X -= Cell, -2, -2));
+		ShieldRods(A, Catalogue, X + Cell, 2);
 		const int32 Wide = Engines->Side > 3 || Broad ? 2 : 1;
 		for (int32 Y = -Wide; Y <= Wide; ++Y)
 			for (int32 Z = -Wide; Z <= Wide; ++Z)
 				if (Y != 0 || Z != 0)
-					A.Add(Catalogue, TEXT("radiation_shield"), FIntVector(X + Cell - 1, Y * Cell - 2, Z * Cell - 2));
+					A.Add(Catalogue, TEXT("radiation_shield"), FIntVector(X + Cell + 2, Y * Cell - 2, Z * Cell - 2));
 		X = Slices(A, Catalogue, Behind, TEXT("beam"), X, -1, Broad);
+
+		// the other two thrusters, wider than shield, cargo and engines, and as wide as those at the nose, so their jets pass the radiators
+		X -= Cell;
+		A.Add(Catalogue, TEXT("beam"), FIntVector(X, -2, -2));
+		Thrusters(X, 2, FMath::Max(Arm, FMath::Max3(Wide * Cell + 2, CargoEdge, Engines->Side * Cell / 2) - 1));
+		A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X + 1, 0, 2));
 
 		X -= Cell;
 		const int32 Side = Engines->Side, Corner = -Side * Cell / 2, High = Engines->Count == 2 ? 1 : Side;
@@ -366,6 +419,7 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 				if (Engines->Has(Y, Z))
 					A.Add(Catalogue, TEXT("drive_engine"), At - FIntVector(6, 0, 0));
 			}
+		LeaveOut(A, Catalogue);
 
 		// is it enough?
 		const double Arrives = A.Mass(Catalogue, true);
@@ -386,15 +440,16 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 
 namespace
 {
-	/** Rings come in these sizes: cells from the hub to the ceiling. */
-	const int32 RingSizes[] = {20, 34};
+	/** Rings come in two sizes: cells from the hub to the ceiling, and how many straight parts go around, so that in both only a thin joint of 0.1 m is left between two parts. */
+	struct FRingSize { int32 Spoke, Straight; };
+	const FRingSize RingSizes[] = {{26, 172}, {34, 220}};
 
-	FAssemblyFrame MakeRing(int32 Spoke)
+	FAssemblyFrame MakeRing(FRingSize Size)
 	{
 		FAssemblyFrame F;
-		F.Ceiling = 7 + Spoke * Cell;
-		// as many slots as fit without touching, and a number that four spokes can share
-		F.Slots = FMath::FloorToInt(UE_DOUBLE_PI / FMath::Atan(2.0 / F.Ceiling)) / 4 * 4;
+		F.Ceiling = 7 + Size.Spoke * Cell;
+		F.Straight = Size.Straight;
+		F.Cells = FFactory::RingCells;
 		const double Floor = (F.Ceiling + FFactory::RingFloors * Cell) * Metres;
 		const double PerMinute = 60.0 / UE_DOUBLE_TWO_PI;
 		F.TurnsPerMinute = FMath::Min(FFactory::FastestRing, FMath::Sqrt(FFactory::RingWeight * 9.81 / Floor) * PerMinute);
@@ -456,15 +511,17 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 		return Side;
 	};
 	int32 Beams = 0;
+	// from the docks to the rings people go through the middle of the spine, so there it is a passage
+	const TCHAR* Core = TEXT("beam");
 	auto Spine = [&](int32 Units, bool bLights = true, bool bThin = false)
 	{
 		for (const int32 End = X + Units; X < End; X += Cell)
 		{
 			for (int32 K = bThin ? 0 : -Bundle; K <= (bThin ? 0 : Bundle); ++K)
-				A.Add(Catalogue, TEXT("beam"), FIntVector(X, K * Cell - 2, -2));
+				A.Add(Catalogue, K == 0 ? Core : TEXT("beam"), FIntVector(X, K * Cell - 2, -2));
 			// sunlight leaves deep shadows, a station needs its own light
 			if (bLights && Beams++ % 8 == 4)
-				A.Add(Catalogue, TEXT("flood_light"), FIntVector(X + 1, 0, 2));
+				A.Add(Catalogue, TEXT("flood_light"), FIntVector(X + 1, 0, 2)).Aim = FVector(1, 0, -0.07);  // along the spine
 		}
 	};
 
@@ -499,15 +556,16 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 	Machines.Add(TEXT("power_distributor"), 2 + Reactors);
 	Machines.Add(TEXT("repair_robot"), 2);
 	const int32 Wide = FMath::Max(2, Section(Machines) + 1);
-	Spine(Cell, false);
+	Spine(3 * Cell, false);
+	ShieldRods(A, Catalogue, X - 2 * Cell, Edge);
 	for (int32 Y = -Wide; Y <= Wide; ++Y)
 		for (int32 Z = -2; Z <= 2; ++Z)
 			if (Z != 0 || FMath::Abs(Y) > Bundle)  // the spine with its lines goes through
-				A.Add(Catalogue, TEXT("radiation_shield"), FIntVector(X - Cell, Y * Cell - 2, Z * Cell - 2));
+				A.Add(Catalogue, TEXT("radiation_shield"), FIntVector(X - 2 * Cell + 2, Y * Cell - 2, Z * Cell - 2));
 
 	auto Wings = [&](const TCHAR* Id, int32 Count)
 	{
-		const int32 PerSide = Count / 2, Longest = FMath::Clamp(FMath::CeilToInt(FMath::Sqrt(PerSide * 1.0)), 4, 12);
+		const int32 PerSide = Catalogue.Builds(Catalogue.Find(Id)) ? Count / 2 : 0, Longest = FMath::Clamp(FMath::CeilToInt(FMath::Sqrt(PerSide * 1.0)), 4, 12);
 		for (int32 Done = 0; Done < PerSide; Done += Longest)
 		{
 			Spine(Cell);
@@ -529,20 +587,27 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 	// Docks: ships lie at right angles to the spine, the nose to it and the drive away from it. Every ship has a pier on its right.
 	const TArray<int32> Stock = Goods(Stores.Sale);
 	int32 Stored = 0;
+	const int32 Clamped = Catalogue.Builds(Catalogue.Find(TEXT("container_clamp"))) ? 1 : 0, Railed = Catalogue.Builds(Catalogue.Find(TEXT("cargo_rail"))) ? 1 : 0;
 	const int32 PierCells = FMath::Max(14, Plan.Pier), Pairs = (Plan.Berths + 1) / 2;
 	Spine(2 * Cell);
 	const int32 Docks = X;
+	Core = TEXT("passage");
 	Spine(Pairs * BerthPitch);
 	for (int32 B = 0; B < Plan.Berths; ++B)
 	{
 		const int32 Side = B % 2 ? -1 : 1;
-		const int32 Ship = Docks + HalfShip + 2 + B / 2 * BerthPitch, Pier = Ship + 22;
+		// all of it fits on the cells of the spine, otherwise the passages would not meet: Ship - 2 and Pier - 2 are cells
+		const int32 Ship = Docks + HalfShip + 4 + B / 2 * BerthPitch, Pier = Ship + 24;
 		// mirrors a box to the other side of the spine
 		auto Put = [&](const TCHAR* Id, int32 AtX, int32 Y, int32 Z, const FIntVector& Size) -> FPart&
 		{
 			return A.Add(Catalogue, Id, FIntVector(AtX, Side > 0 ? Y : -Y - Size.Y, Z), Size);
 		};
-		Put(TEXT("beam"), Ship - 2, Edge, -2, FIntVector(4));
+		// a way for people from the port through the spine, it takes the place of the beams there
+		for (FPart& P : A.Parts)
+			if (P.Type == Catalogue.Find(TEXT("beam")) && P.At.Z == -2 && P.At.Y + 2 == Side * Cell && P.At.X == Ship - 2)
+				P.Type = Catalogue.Find(TEXT("passage"));
+		Put(TEXT("passage"), Ship - 2, Edge, -2, FIntVector(4));
 		Put(TEXT("docking_port"), Ship - 2, Edge + Cell, -2, FIntVector(4, 2, 4));
 		A.Berths.Add({FIntVector(Ship, Side * (Edge + 6), 0), Side});
 		for (int32 I = 0; I < PierCells; ++I)
@@ -555,16 +620,25 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 				if (I >= 2 && Stored < Stock.Num() && Stored * Plan.Berths < Stock.Num() * (B + 1))
 				{
 					Put(TEXT("container_clamp"), Low ? Pier - 2 : Pier + 2, Y, Low ? -3 : -2, Low ? FIntVector(4, 4, 1) : FIntVector(1, 4, 4));
-					Put(TEXT("container"), Low ? Pier - 2 : Pier + 3, Y, Low ? -7 : -2, FIntVector(4)).Good = Stock[Stored++];
+					Put(TEXT("container"), Low ? Pier - 2 : Pier + 2 + Clamped, Y, Low ? -6 - Clamped : -2, FIntVector(4)).Good = Stock[Stored++];
 				}
 		}
 		Put(TEXT("crane"), Pier - 2, Edge + 7 * Cell, 3, FIntVector(4));
 		// folded against the pier, so that the widest ship can come in
 		Put(TEXT("berthing_arm"), Pier - 4, Edge + 9 * Cell, -1, FIntVector(2, 14, 2));
-		Put(TEXT("flood_light"), Pier - 1, Edge + 7 * Cell + 1, 7, FIntVector(1));  // on the crane
-		Put(TEXT("flood_light"), Pier - 1, Edge + (PierCells - 2) * Cell, 3, FIntVector(1));
-		Put(TEXT("position_lamp"), Pier - 1, Edge + (PierCells - 1) * Cell, 3, FIntVector(1));
+		// lamps along the pier, all of them shine on the ship
+		for (const int32 I : {2, PierCells / 2 + 1, PierCells - 2})
+			Put(TEXT("flood_light"), Pier - 1, Edge + I * Cell + 1, 2 + Railed, FIntVector(1, 1, 3)).Aim = FVector(Ship - Pier, 0, -5);
+		Put(TEXT("position_lamp"), Pier - 1, Edge + (PierCells - 1) * Cell, 2 + Railed, FIntVector(1));
 	}
+
+	// the bridge is a control tower: on the first free place above the way to the docks, from there one sees every ship
+	for (int32 At = Docks; At < X; At += Cell)
+		if (!A.Parts.ContainsByPredicate([&](const FPart& P) { return P.At.X < At + Cell && P.At.X + P.Size.X > At && P.At.Y < 2 && P.At.Y + P.Size.Y > -2 && P.At.Z < 6 && P.At.Z + P.Size.Z > 2; }))
+		{
+			A.Add(Catalogue, TEXT("bridge"), FIntVector(At, -2, 2));
+			break;
+		}
 
 	// The stores hang below the spine, like the cargo of a ship around its beam: containers and water for the ships. Nothing has weight here.
 	const TArray<int32> Own = Goods(Stores.Own);
@@ -586,8 +660,8 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			A.Add(Catalogue, TEXT("beam"), FIntVector(Tooth, -2, Z));
 			if (Level == 0)  // space for the rail, and for lamps that shine down on the stores
 			{
-				A.Add(Catalogue, TEXT("flood_light"), FIntVector(Tooth + 1, 2, Z + 1));
-				A.Add(Catalogue, TEXT("flood_light"), FIntVector(Tooth + 1, -3, Z + 1));
+				A.Add(Catalogue, TEXT("flood_light"), FIntVector(Tooth + 1, 2, Z + 1), FIntVector(1, 3, 1)).Aim = FVector(0, 0.15, -1);
+				A.Add(Catalogue, TEXT("flood_light"), FIntVector(Tooth + 1, -5, Z + 1), FIntVector(1, 3, 1)).Aim = FVector(0, -0.15, -1);
 				continue;
 			}
 			for (int32 Side = 0; Side < 4; ++Side)
@@ -611,7 +685,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 				}
 				Put(TEXT("container_clamp"), 0, 1);
 				if (Number < Here)
-					Put(TEXT("container"), 1, 4).Good = Own[Kept++];
+					Put(TEXT("container"), Clamped, 4).Good = Own[Kept++];
 			}
 		}
 		if (!bWater)
@@ -623,23 +697,38 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 
 	// The rings. What people need decides how many rooms. The small ring is for outposts, very large stations get more rings.
 	FBill Homes = LifeSupport(Plan.People);  // first, so it is near the lift
-	Homes.Add(TEXT("bridge"), 1);
 	Homes.Add(TEXT("common_room"), PerPeople(Plan.People, 40));
 	Homes.Items.Append(Living(Plan.People).Items);
 	Homes.Add(TEXT("greenhouse"), PerPeople(FMath::CeilToInt(Plan.People * Plan.Food), 3));
 	const TArray<FRoom> Rooms = Pack(Catalogue, Homes);
-	constexpr int32 PerSlot = 2 * RingFloors;
-	FAssemblyFrame Kind;
-	int32 Spoke = 0, Rings = 0, Spokes = 0, Arc = 0;
-	for (const int32 S : RingSizes)
+	// homes need a window, so they are at the side walls; everything else can be in the middle, between the two streets
+	auto IsHome = [&](const FRoom& R) { return Catalogue.Types[Catalogue.Find(R.Inside[0])].Look == TEXT("home"); };
+	TArray<FRoom> Homely, Others;
+	for (const FRoom& R : Rooms)
+		(IsHome(R) ? Homely : Others).Add(R);
+	// An arc is a village around its spoke, two floors high, and low farms on both sides of it.
+	struct FArc { int32 Village = 1, Farms = 0; int32 Parts() const { return Village + Farms; } };
+	constexpr int32 InFarm = 3;  // greenhouses in one part of a farm, the other two blocks are the streets
+	auto Needs = [&](int32 Arcs)
 	{
-		Kind = MakeRing(Spoke = S);
+		const int32 H = FMath::DivideAndRoundUp(Homely.Num(), Arcs), O = FMath::DivideAndRoundUp(Others.Num(), Arcs) + 1;  // one more for the balance tank
+		FArc Result;
+		Result.Village = FMath::DivideAndRoundUp(H, 2 * RingFloors) | 1;  // odd, so that the spoke is in the middle
+		Result.Farms = Even(FMath::DivideAndRoundUp(FMath::Max(0, O - RingFloors * (Result.Village - 1)), InFarm));
+		return Result;
+	};
+	FAssemblyFrame Kind;
+	int32 Spoke = 0, Rings = 0, Spokes = 0;
+	FArc Arc;
+	for (const FRingSize& Size : RingSizes)
+	{
+		Kind = MakeRing(Size);
+		Spoke = Size.Spoke;
 		for (Rings = 1; ; ++Rings)
 		{
-			Spokes = FMath::DivideAndRoundUp(Rooms.Num(), PerSlot * Rings) <= Kind.Slots * 0.25 ? 2 : 4;
-			// every arc has one more room for its balance tank
-			Arc = FMath::DivideAndRoundUp(FMath::DivideAndRoundUp(Rooms.Num(), Rings * Spokes) + 1, PerSlot);
-			if (Arc * Spokes <= Kind.Slots * RingFilled)
+			Spokes = Needs(2 * Rings).Parts() * 2 <= Kind.Straight * 0.25 ? 2 : 4;
+			Arc = Needs(Spokes * Rings);
+			if (Arc.Parts() * Spokes <= Kind.Straight * RingFilled)
 				break;
 		}
 		if (Rings == 1 && Spokes == 2)
@@ -647,7 +736,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 	}
 	const int32 Arcs = Rings * Spokes;
 	for (int32 S = 0; S < Spokes; ++S)
-		Kind.Spokes.Add(S * Kind.Slots / Spokes);
+		Kind.Spokes.Add(S * Kind.Slots() / Spokes + 1 + RingCells / 2);  // the cell in the middle of a part, its ceiling is at right angles to the spoke
 
 	// far enough that the wheel never hides the docks, seen from above at 52 degrees
 	Spine(FMath::Max(Tooth - Racks, FMath::CeilToInt((Kind.Ceiling + RingFloors * Cell) * 0.8 / Cell) * Cell));
@@ -684,26 +773,46 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			}
 	}
 
-	// slots of an arc, the ones at the spoke first
-	auto SlotAt = [&](int32 InArc, int32 Index)
-	{
-		const int32 Way = (Index + 1) / 2 * (Index % 2 ? 1 : -1);
-		return (Kind.Spokes[InArc] + Way + Kind.Slots) % Kind.Slots;
-	};
+	// the cells of an arc, the ones at the spoke first. The spoke stands on the middle of a part, and both ends are closed by a connector.
+	TArray<int32> Ways;
+	const int32 Step = Kind.Cells + 1, Reach = Arc.Parts() / 2 * Step + RingCells / 2;
+	for (int32 Way = -Reach; Way <= Reach; ++Way)
+		if ((Way + Reach + 1) % Step != 0)
+			Ways.Add(Way);
+	Algo::StableSort(Ways, [](int32 L, int32 R) { return FMath::Abs(L) < FMath::Abs(R); });
+	auto Turned = [&](int32 InArc, int32 Way) { return (Kind.Spokes[InArc] + Way + Kind.Slots()) % Kind.Slots(); };
+	// a floor is home, street, garden, street, home; in a farm there are greenhouses instead of homes
+	const int32 HomesAt[] = {-10, 6}, Streets[] = {-6, 2};
+	constexpr int32 Garden = -2;
+	auto InVillage = [&](int32 Way) { return FMath::Abs(Way) <= Arc.Village / 2 * Step; };
+	auto Highest = [&](int32 Way) { return InVillage(Way) ? 0 : RingFloors - 1; };  // floors are counted from the ceiling
 	for (int32 C = 0; C < Arcs; ++C)
-		for (int32 I = 0; I < Arc; ++I)
+	{
+		const int32 Frame = 1 + C % Rings;
+		for (int32 I = 0; I <= Arc.Parts(); ++I)
 		{
-			const int32 Frame = 1 + C % Rings, Y = SlotAt(C / Rings, I) * Cell;
-			for (const int32 AtX : {-6, -2, 2})
-				A.Add(Catalogue, TEXT("ring_floor"), FIntVector(AtX, Y, RingFloors * Cell), Frame, true);
-			// a passage on every floor, with the lines for the rooms on both sides
-			for (int32 Floor = 0; Floor < RingFloors; ++Floor)
-				A.Add(Catalogue, TEXT("passage"), FIntVector(-2, Y, Floor * Cell), Frame, true);
+			const int32 Way = I * Step - Reach - 1;
+			for (int32 Floor = FMath::Min(Highest(Way - 1), Highest(Way + 1)); Floor < RingFloors; ++Floor)
+				A.Add(Catalogue, TEXT("ring_connector"), FIntVector(-10, Turned(C / Rings, Way) * Cell, Floor * Cell), Frame, true);
 		}
+		for (const int32 Way : Ways)
+		{
+			const int32 Y = Turned(C / Rings, Way) * Cell;
+			for (int32 AtX = -10; AtX < 10; AtX += Cell)
+				A.Add(Catalogue, TEXT("ring_floor"), FIntVector(AtX, Y, RingFloors * Cell), Frame, true);
+			for (int32 Floor = Highest(Way); Floor < RingFloors; ++Floor)
+			{
+				for (const int32 AtX : Streets)  // with the lines for the rooms on both sides
+					A.Add(Catalogue, TEXT("passage"), FIntVector(AtX, Y, Floor * Cell), Frame, true);
+				if (Way == 0)
+					A.Add(Catalogue, TEXT("passage"), FIntVector(Garden, Y, Floor * Cell), Frame, true);
+			}
+		}
+	}
 	// A ring must be in balance: the heaviest rooms first, always to the arc that is the lightest. So all arcs get almost the same mix.
 	TArray<double> Load;
 	Load.SetNumZeroed(Arcs);
-	auto Deal = [&](const TArray<FRoom>& From, int32 Most)
+	auto Deal = [&](const TArray<FRoom>& From, const TArray<int32>& Most)
 	{
 		TArray<double> Tons;
 		TArray<int32> Order;
@@ -722,7 +831,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 		{
 			int32 To = INDEX_NONE;
 			for (int32 C = 0; C < Arcs; ++C)
-				if (Mine[C].Num() < Most && (To == INDEX_NONE || Load[C] < Load[To] - 1e-6))
+				if (Mine[C].Num() < Most[C] && (To == INDEX_NONE || Load[C] < Load[To] - 1e-6))
 					To = C;
 			checkf(To != INDEX_NONE, TEXT("%s: the rings are too small"), *Plan.Name);
 			Mine[To].Add(I);
@@ -733,39 +842,53 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			M.Sort();
 		return Mine;
 	};
-	const TArray<TArray<int32>> RoomsIn = Deal(Rooms, Arc * PerSlot - 1);
+	const int32 AtSides = 2 * RingFloors * Arc.Village, Everything = AtSides + RingFloors * (Arc.Village - 1) + InFarm * Arc.Farms - 1;  // without the balance tank
+	TArray<int32> Most;
+	Most.Init(AtSides, Arcs);
+	const TArray<TArray<int32>> HomesIn = Deal(Homely, Most);
+	for (int32 C = 0; C < Arcs; ++C)
+		Most[C] = Everything - AtSides;
+	const TArray<TArray<int32>> OthersIn = Deal(Others, Most);
+	// a part is always built whole: the places that nobody needs yet are free rooms
+	const FRoom Free{{TEXT("free_room")}};
+	for (int32 C = 0; C < Arcs; ++C)
+		Load[C] += (Everything - HomesIn[C].Num() - OthersIn[C].Num()) * Catalogue.Types[Catalogue.Find(TEXT("free_room"))].Mass;
 	const double Heaviest = FMath::Max(Load);
 	for (int32 C = 0; C < Arcs; ++C)
 	{
-		// left and right of the passage, the lowest floor first
-		auto Place = [&](int32 N) { return FIntVector(N % 2 ? 2 : -6, SlotAt(C / Rings, N / PerSlot) * Cell, (RingFloors - 1 - N % PerSlot / 2) * Cell); };
-		// the rest of the balance is water, it is pumped around when people and goods move
-		A.Add(Catalogue, TEXT("balance_tank"), Place(0), 1 + C % Rings, true).Ballast = Heaviest - Load[C];
-		for (int32 I = 0; I < RoomsIn[C].Num(); ++I)
-		{
-			const FRoom& Room = Rooms[RoomsIn[C][I]];
-			const FIntVector At = Place(I + 1);
-			PutRoom(A, Catalogue, Room, At, false, true, 1 + C % Rings, true);
-			// down is outwards, so the windows are in the side walls: every room of a ring has one
-			if (HasWindow(Room))
+		TArray<FIntVector> Sides, Middle;  // the lowest floor first
+		for (const int32 Way : Ways)
+			for (int32 Floor = RingFloors - 1; Floor >= Highest(Way); --Floor)
 			{
-				FPart& W = A.Add(Catalogue, TEXT("window"), At + FIntVector(At.X > 0 ? 4 : -1, 1, 1), 1 + C % Rings, true);
-				W.Size = FIntVector(1, 2, 2);
-				W.Behind = Catalogue.Find(Room.Inside[0]);
+				const int32 Y = Turned(C / Rings, Way) * Cell;
+				for (const int32 AtX : HomesAt)
+					(InVillage(Way) ? Sides : Middle).Add(FIntVector(AtX, Y, Floor * Cell));
+				if (Way != 0)
+					Middle.Add(FIntVector(Garden, Y, Floor * Cell));
 			}
-		}
+		const int32 Frame = 1 + C % Rings;
+		// the rest of the balance is water, it is pumped around when people and goods move
+		A.Add(Catalogue, TEXT("balance_tank"), Middle[0], Frame, true).Ballast = Heaviest - Load[C];
+		for (int32 I = 0; I < HomesIn[C].Num(); ++I)
+			PutRoom(A, Catalogue, Homely[HomesIn[C][I]], Sides[I], false, true, Frame, true);
+		for (int32 I = HomesIn[C].Num(); I < Sides.Num(); ++I)
+			PutRoom(A, Catalogue, Free, Sides[I], false, true, Frame, true);
+		for (int32 I = 1; I < Middle.Num(); ++I)
+			PutRoom(A, Catalogue, I <= OthersIn[C].Num() ? Others[OthersIn[C][I - 1]] : Free, Middle[I], false, true, Frame, true);
 	}
 
 	// the free end of the spine sees and hears best
+	Core = TEXT("beam");
 	Spine(Cell, false, true);
-	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, 2, -1));
-	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, -5, -1));
-	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, -1, 2));
-	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, -1, -5));
+	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, 2, -2));
+	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, -6, -2));
+	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, -2, 2));
+	A.Add(Catalogue, TEXT("thruster_block"), FIntVector(X - Cell, -2, -6));
 	A.Add(Catalogue, TEXT("sensors"), FIntVector(X, -2, -2));
 	A.Add(Catalogue, TEXT("sensors"), FIntVector(X, 0, -2));
-	A.Add(Catalogue, TEXT("antenna"), FIntVector(X, 0, 0));
-	A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X, -2, 0));
-	A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X, 1, 0));
+	A.Add(Catalogue, TEXT("antenna"), FIntVector(X, -1, 0), FIntVector(9, 2, 2));  // on the end of the spine
+	A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X, -2, 1));
+	A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X, 1, 1));
+	LeaveOut(A, Catalogue);
 	return A;
 }

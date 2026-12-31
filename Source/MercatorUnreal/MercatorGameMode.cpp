@@ -344,6 +344,13 @@ void AMercatorGameMode::BeginPlay()
 	Found.Sort([](const AActor& A, const AActor& B) { return A.Tags.Last().LexicalLess(B.Tags.Last()); });
 	Cameras.Append(Found);
 	Shots = PlayerShots();
+	// -Only=y3+y8c takes only the pictures whose names start like this
+	if (FString Only; FParse::Value(FCommandLine::Get(), TEXT("Only="), Only))
+	{
+		TArray<FString> Names;
+		Only.ParseIntoArray(Names, TEXT("+"));
+		Shots.RemoveAll([&](const auto& Shot) { return !Names.ContainsByPredicate([&](const FString& Name) { return Shot.Name.StartsWith(Name + TEXT("-")); }); });
+	}
 	// shaders and textures need a moment at the start
 	After(6.0, &AMercatorGameMode::NextShot);
 }
@@ -379,7 +386,7 @@ void AMercatorGameMode::NextShot()
 	FirstFrame = GFrameCounter;
 	FirstTime = FPlatformTime::Seconds();
 	FirstGameTime = GetWorld()->GetTimeSeconds();
-	After(4.0, &AMercatorGameMode::TakeShot);
+	After(Shots.IsValidIndex(Current - Cameras.Num()) ? Shots[Current - Cameras.Num()].Seconds : 4.0, &AMercatorGameMode::TakeShot);
 }
 
 FString AMercatorGameMode::ShotName() const

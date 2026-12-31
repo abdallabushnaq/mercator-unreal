@@ -2,11 +2,32 @@
 
 #include "CoreMinimal.h"
 #include "Factory.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "MercatorGameMode.h"
 #include "MercatorYard.generated.h"
 
-class UInstancedStaticMeshComponent;
+/** Copies that never move against each other. The engine measures all of them again whenever a ring turns, this one remembers how large they are together. */
+UCLASS()
+class UMercatorCopies : public UInstancedStaticMeshComponent
+{
+	GENERATED_BODY()
+
+public:
+	virtual FBoxSphereBounds CalcBounds(const FTransform& To) const override
+	{
+		if (Measured != GetInstanceCount())
+		{
+			Measured = GetInstanceCount();
+			Around = Super::CalcBounds(FTransform::Identity);
+		}
+		return Around.TransformBy(To);
+	}
+
+private:
+	mutable int32 Measured = INDEX_NONE;
+	mutable FBoxSphereBounds Around;
+};
 
 /** Draws a ship or a station of the factory: every component is one coloured block, and the rings turn. */
 UCLASS()
@@ -29,6 +50,11 @@ public:
 	void ShowLine(const FCatalogue& Catalogue, int32 Line);
 	/** The second line of its text. A docked ship has none. */
 	FString Facts;
+	/** Colour of the dust around it and how thick it is, 0 for a ship: it has none of its own. */
+	FLinearColor Dust = FLinearColor::White;
+	double Thick = 0;
+	/** Its position lamps blink. On the sheet of all components they shine all the time. */
+	bool bBlinks = true;
 	void SetRingAngle(double Degrees);
 	double RingAngle() const { return Angles.Num() > 1 ? Angles[1] : 0.0; }
 	/** In units. */
@@ -40,7 +66,27 @@ public:
 private:
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Drawn;
+	/** Components that have a model already, and their blocks, which are only seen when a line is shown. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Models;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Hidden;
+	/** The connectors of the rings, their shape is made here. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Wedges;
+	/** Everything of one frame hangs on its pivot. */
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Pivots;
+	/** Which of Drawn has a part, and its number there. */
+	TArray<FIntPoint> Where;
 	TArray<double> Angles;
+	/** Position lamps: what shines, and its light. */
+	UPROPERTY()
+	TArray<TObjectPtr<class UMaterialInstanceDynamic>> Beacons;
+	UPROPERTY()
+	TArray<TObjectPtr<class UPointLightComponent>> Flashes;
+	double Late = 0;
+	int32 Lit = -1;
 };
 
 /** Builds everything from Data/designs.json when the game starts: the stations with their docked ships, and one of every ship. */

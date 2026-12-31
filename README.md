@@ -30,10 +30,10 @@ When a ship lands, its hydraulic legs catch it: `LandingGear` has the numbers of
 |---|---|---|
 | ![Stores below the spine](docs/yard-stores.jpg) | ![The power lines](docs/yard-power.jpg) | |
 
-The level `Content/Maps/Yard` shows the next step: ships and stations that a factory builds from common components, for now one coloured block for each.
-Point at a block to see what it is, click a ship or station to list all of its components, press L to see how power, water and air run through the beams.
+The level `Content/Maps/Yard` shows the next step: ships and stations that a factory builds from common components, whose shape depends on their neighbours: homes side by side become one long home.
+Point at a block to see what it is, click a ship or station to list all of its components, press L to see how power, water and air run through the beams, F for the station's own dust, twice as much, or none.
 The Pause key stops time, here and at the first station; the camera still moves. `Data/designs.json` says what each one must be able to do; change
-a number and press Play again. [COMPONENTS.md](COMPONENTS.md) explains the components, [AXIOMS.md](AXIOMS.md) the rules of the world.
+a number and press Play again. [COMPONENTS.md](COMPONENTS.md) explains the components, [AXIOMS.md](AXIOMS.md) the rules of the world, [DESIGN.md](DESIGN.md) how everything looks.
 
 ## Get it
 
@@ -54,7 +54,7 @@ Everything is made by scripts, so nothing has to be repeated by hand:
 | `Tools/make_sky.py` (Blender 4.5) | the pictures of the stars and of the planet |
 | `Tools/build_level.py` (inside Unreal) | imports `Models/`, materials, light and the level from `Data/made-up-world.json` |
 
-`Tools/build.sh models|code|level|yard|test|shots|yardshots|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera to `Saved/Shots`
+`Tools/build.sh models|components|code|level|yard|studio|test|shots|yardshots|studioshots|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera to `Saved/Shots`
 together with the frames per second. Close the editor first.
 `python Tools/camera_test.py` checks in the open editor that the keys move, zoom and reset the camera. **`level` replaces the level and the materials**, so changes made by hand in the editor are lost.
 

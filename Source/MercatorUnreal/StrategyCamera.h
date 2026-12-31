@@ -8,7 +8,7 @@
  */
 struct FStrategyCamera
 {
-	static constexpr double Nearest = 9000.0;
+	double Nearest = 9000.0;
 	static constexpr double Farthest = 900000.0;
 	/** Never flatter than this, so that every place of the picture lies on the plane below. */
 	static constexpr double Flattest = 25.0;

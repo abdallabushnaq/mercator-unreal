@@ -1,0 +1,275 @@
+# How things look, and how we get there
+
+**Every decision about how the game looks is written down here**, in the table at the end, with its reason. Whoever builds something new reads this first,
+so that everything fits together. [AXIOMS.md](AXIOMS.md) has the rules of the world (look: points 14, 16, 21 to 23), [COMPONENTS.md](COMPONENTS.md) says what every part does.
+
+A rule is *on trial* until the user has seen it in the game and says yes, then it is *decided*. A rule that is given up stays in the table with the reason.
+
+## The goal
+
+**Large calm surfaces, and rust red marks whole zones.** (*decided*)
+
+The model is Falling Frontier: its stations are a few big, closed, light bodies. One sees the shape first, and the details only when one comes closer.
+
+1. **Large and calm.** Big plates with narrow joints that run on from component to component, so a spine or a ring looks like one body and not like a chain of boxes.
+2. **For now everything is white** (`shell`, `slate` in the depth), until all components have their shape. Otherwise it gets busy very soon. Only the goods and what is in a tank have colours.
+   Later **rust red marks a whole zone,** never single small parts: industry, docks and stores are rust red, homes and everything else light grey. So one sees from far away what
+   a part of the station is for.
+3. **Blue-grey for what lies deeper:** trenches, joints and machinery between the plates.
+4. **Details in few places,** close together, with calm surfaces around them. In a row of beams only every fourth one has machinery outside.
+5. **Rooms are closed with hard edges, beams are a fine lattice** (*on trial*). The contrast between the two makes both interesting. Pipes run inside the lattice; only the key L shows what is in them.
+6. **Warm light comes from inside,** through windows and openings. Small red lamps at the ends.
+7. **Clean, with light wear.** Little dirt, few scratches, cut edges that catch the sun.
+8. **Clearly lit.** The sun side is bright, the shadow is dark but not black.
+
+**Calm must not become boring.** That is the difficult part, and only trying helps: change one thing, look at the pictures, keep it or not. To try, in this order:
+
+- **Large steps in the shape:** bodies of different width and height, so that the outline is interesting before any detail is there.
+- **Contrast of sizes:** one very large plate beside a small dense group, never everything of middle size.
+- **Long lines:** trenches and edges that run through many components and lead the eye.
+- **Large signs:** the name of the station, numbers and stripes, painted over several plates.
+- **Light and shadow:** parts that stand out far enough to throw a shadow on the calm surface.
+
+| Paint | Colour (sRGB) | For |
+|---|---|---|
+| `shell` | 197 194 191 | homes, ships, everything that is not industry |
+| `rust` | 149 77 47 | zones of industry, docks, stores |
+| `slate` | 60 64 75 | what lies deeper |
+| `glow` | warm white | light from inside |
+| `water` | blue | what holds water |
+| `fuel` | red | what holds fuel |
+| `gas` | violet | what holds gas |
+
+The exact values are in `SURFACES` in `Tools/build_level.py`. Pictures of other games to look at belong in `reference/`, which is not published.
+
+## What makes a thing look large
+
+The user said twice that something looked like a toy. In the pictures from the user the large ships have this in common:
+
+- **Hard edges with a small bevel** (0.2 m on a block of 5.5 m). A large radius makes everything small.
+- **Small windows at the height of the eyes**, in storeys of 2.75 m. One counts the storeys and knows how large it is.
+- **Things in the size of people**: doors 2 m high, ladders, handles, letters.
+- **Many flat plates with narrow joints**, and small dark caps on them. The surface stays calm, the details are tiny.
+- **Glass is dark and mirrors the sky**. One sees into a room only when one looks straight at it.
+
+## What makes the first station look good
+
+Measured from `Tools/make_station.py` and `Tools/build_level.py`, to be used again:
+
+1. **Details in three sizes.** Large: the shape of the part. Middle: plates of different sizes, grilles, hatches, pipes. Small: bolts, seams, scratches.
+2. **Depth, not painting.** Windows are set back 0.7 m, with a real room behind them. Plates have different heights, so the sun draws the seams.
+3. **Few materials.** Everything is made from a few paints, metals, glass, and lamps.
+4. **Strong frames.** Thick pillars every 15 degrees hide where two parts of the ring meet, and give it a rhythm.
+5. **Wear where it belongs:** paint is gone at edges, dirt sits in corners. The new components have less of it.
+
+## Round rings from straight blocks
+
+A block is as wide on the lowest floor as on the highest, but the ring is not. So between two blocks there is a gap in the shape of a wedge.
+
+*On trial, built:* **a thin connector between every two blocks.** It takes the whole angle, so no gap stays open. No block is curved (*decided for now*).
+
+- **A ring is five blocks wide and two high**, 27.5 m and 11 m with the lattice below. Every arc has a **village** around its spoke and **farms** at both ends:
+  - The village has two floors: home, street, garden, street, home. All homes lie at the side walls and keep their window. Where the spoke arrives is a lobby.
+  - The farms have only the lower floor: three rows of greenhouses with two streets between them. So the roof has a step, and the ring is low and long.
+
+| Ring | Radius at the lowest floor | Blocks in a full circle | Joint, at ceiling and lowest floor |
+|---|---|---|---|
+| Small | 164 m | 172 | 0.1 m, 0.5 m |
+| Large | 208 m | 220 | 0.1 m, 0.4 m |
+
+- **The connector is only a joint:** white, almost flush, with pressure doors that close when a part leaks, and all lines. An arc or a floor ends with a wall of plates.
+- **A spoke stands on the middle of a block,** where the ceiling is at right angles to it.
+- **Below the lowest floor lies a lattice with different things in it**, in patches of a few blocks: open with pipes, closed white plates, machines, and blue water tanks,
+  most of them below the farms. A strong rib across the ring at every tenth block gives it a rhythm.
+- **Streets have long lamps behind glass in their roof**, warm and not bright.
+- *If the joints still disturb:* bend every block of a ring a little (idea of the user, waits).
+- **A part is always built whole.** Places that nobody needs yet are free rooms with dark windows.
+
+## Telling components apart
+
+There are 50 kinds. Nobody learns 50 colours, so every distance gets its own sign:
+
+| Distance | Sign | Example |
+|---|---|---|
+| Far, a ship is as long as a finger | **shape**, one for every group | tanks are round, radiators are thin, engines are bells |
+| Middle | **surface and accent**, one for every component | quarters have windows, a reactor has cooling ribs |
+| Near | **name and number** painted on it | `WATER 04` |
+
+**The shape says what a component does.** One shape for one job, made by `Tools/make_shapes.py`, all of them on one sheet in the level `Studio`:
+
+| Shape | Says | Components |
+|---|---|---|
+| **Ball in a holder**: foot plate, four legs, a ring around the ball (*decided*) | holds liquid | water (blue), fuel (red), balance tank (blue, white ring) |
+| **Four upright bottles**, as high as a block | hold gas | gas bottles (violet) |
+| **Lattice with pipes inside** | carries, all lines run through it | beam |
+| **Tube with small round windows** | people walk through it | passage, spoke |
+| **Body of plates with rows of small windows** | people are inside | quarters, galley, free room; bridge (angled, a window in every plate, a real room). Waiting, not changed yet: common room, workshop, sickbay, shelter |
+| **Glass house with a ridge** | plants grow in it | greenhouse |
+| **Round and low** | the way outside | docking port, airlock, rescue capsule (a cone) |
+| **Thin plate** | gives heat away or takes light | radiator (pipes that lead outwards), solar panel (flat, four fields) |
+| **Bell** | pushes | drive engine, thruster block (five small ones) |
+| **Container with a ball in it** | carries liquid or gas | tank container |
+| **Upright drum with ribs** | makes power | reactor |
+| **Small box, an eighth of a block** | machine that can be grouped freely, with a link only to the neighbours it has | battery, distributor, computer, splitter, cleaner, recycler, climate, fire protection |
+| **Rough outline** | makes goods | mine (tower), ice melter (funnel), refinery (columns), factory (hall with a lit opening, three drums) |
+| **Open frame, arms, rails** | moves something | crane, rail, berthing arm, clamp, robot, transfer cabin |
+
+Only what holds liquid or gas is a ball, nothing else may look like one.
+
+- **Everything stands on what holds it** and looks away from it. `FAssembly::Stands` finds that out, and the factory test checks it.
+- **A component stays inside of its box but does not have to fill it.** A tank may be a sphere in a frame. What touches the beam stays at its place.
+- **Colour means something.** The full colours of the blocks disappear. What stays: rust red for zones, the goods on their containers, and lamps.
+- **The same component looks the same** on ship and station.
+- **A broken component must be visible too:** leave a place for a lamp that says how it is.
+
+## The beam
+
+The most common component, so it decides how everything looks.
+
+- Given up: **A Lattice, B Armoured, C Heavy**, open beams with coloured lines inside. The user does not need to see the lines, and it did not look like Falling Frontier.
+- Given up: **D Hull**, a light body with a red frame at every beam. Too restless, and red has to mark zones.
+- Given up: **E Ribs** and **F Bay**. They break rule 1.
+- Given up: **G Long hull**. It fits only in its own direction; an L or a T looks wrong, because the cut corners and the trenches end there.
+  It had Three plates on every side, trenches between them, machinery outside on every fourth beam.
+- Given up: **I Cube**, closed and the same from all sides. The user likes the fine lattice of the first station's spokes more.
+- *On trial*: **J Lattice that knows its neighbours**, see the next section.
+- **Labels and small things are pieces of their own** (`beam_detail_water`, `_gas`, `_power`). `FAssembly::Runs` gives the direction, `FAssembly::IsFree` the sides where nothing is
+  attached. A label is true: all these lines run through every beam.
+
+## Shapes that depend on the neighbours
+
+*On trial.* A block does not look the same everywhere. The factory decides **where** a block is, `FAssembly::Pieces` (`Pieces.cpp`) then looks at its six sides and puts it together from a few
+pieces (`piece_*`, `PIECES` in `Tools/make_shapes.py`). Games call this autotiling. Wave Function Collapse also decides where things are; we do not need that part, because our factory has reasons for every place.
+
+| Block | Rule |
+|---|---|
+| Beam | Alone or in a line: lattice, its diagonals zigzag. Where another line meets it (L, T, crossing): a stronger knot with corner plates. Lines side by side: open to each other, so that four become one thick beam |
+| Passage, spoke | A tube that opens to every neighbour one can walk into, and nowhere else. Small round windows on free sides |
+| Rooms | Rooms that touch are one body with small bevels (0.2 m). Two storeys with three small windows each. Some walls get a door or a ladder, some roofs a hatch, vents or a machine. This is for stations; in ships they are a hull |
+| Rooms of a ship | One hull of halves, left and right: the middle, a tail that slopes down, a nose, flat ends. Rows side by side share their roof |
+| Greenhouse | A glass house: white bars, thin clear glass, a roof with a ridge, three rows of shelves with plants and lamps. Walls are closed only where another room stands |
+| Radiation shield | One black plate with cut corners, "RADIATION" along its free borders |
+| Small machines | A short link to each neighbour, nothing on a free side |
+
+A new rule needs a sample in the three rows "Neighbours" of the studio and a check in the factory test.
+
+## The ring
+
+**Waits.** The first try (`ring_part`, `ring_connector`, 22 m as one body) was given up. What was wrong, for the next try:
+
+- It is **bulky, like a toy**. The ring in the picture is slim, and its details are tiny compared to its size. That makes it look large.
+- **The seams between the straight parts are far too thick.** In the first station of the game they are narrow.
+- **The windows are too small.**
+- It wants to be calm, but it is not: bands, pillars and steps all want attention.
+
+## How we experiment
+
+1. **The studio** (`Tools/build.sh components`, `studio`, `studioshots`, level `/Game/Maps/Studio`): variants of one component side by side, with a person and containers, in the
+   light of the belt. Pictures from 30 m, 95 m, 300 m and 2 km, and from the dark side.
+2. **The user picks one**, and what was good about it becomes a rule in this file.
+3. **The yard:** the finished component replaces its block everywhere, the others stay blocks. So we see at once whether they fit together.
+4. **The test:** pictures without names, in a mixed order. Whoever cannot name a component has found one that needs more work.
+5. **The rows "Neighbours"** in the studio show how blocks change side by side. The game builds them, so press Play to see them.
+6. **Limits:** at least 60 frames per second with all stations, and no decoration that looks like a machine but is none.
+
+Order: **beam, water tank, quarters, radiator, ring connector**, because they differ the most and are seen the most.
+
+## Decisions
+
+| Date | Decision | Why | State |
+|---|---|---|---|
+| 2026-12-29 | Used, solid, functional: matt light hulls over dark machinery, one accent colour in few places | The user likes the look of Falling Frontier | decided |
+| 2026-12-30 | No ambient light in space, only the sun with 21 % of its strength at Earth, and lamps | True for the belt, and pretty at night | decided |
+| 2026-12-30 | Windows in the side walls of a ring | Down is outwards, and people want to look out | decided |
+| 2026-12-30 | Ships and stations use the same components, stations are only a few times bigger | One set of parts for everything | decided |
+| 2026-12-30 | Stores hang below the spine, every container is real | Looks rich, and is true | decided |
+| 2026-12-30 | Rings of 48 straight parts with one connector of 7.5° | No gaps between square blocks, and the rhythm of the first station | replaced: 56 or 72 parts with a thin joint |
+| 2026-12-30 | Shape says the group, surface says the component, name and number for near | Nobody learns 50 colours | on trial |
+| 2026-12-30 | **Large calm surfaces, rust red marks whole zones** | The user's picture of a station in Falling Frontier | decided |
+| 2026-12-30 | The lines are not visible, only with the key L | The user does not need to see them | decided |
+| 2026-12-30 | Colour only with a meaning: zones, goods, lamps | Otherwise it is a toy | on trial |
+| 2026-12-30 | The camera is opened 1.3 steps more in the studio | The sun is weak in the belt, an eye gets used to that. The light itself stays true | replaced: half a step |
+| 2026-12-30 | **Only white until all components are designed**, rust red later and only for specific parts of the station | It gets very busy soon | decided |
+| 2026-12-30 | The beam is G Long hull, symmetric at its ends | Follows the goal, and fits in every direction | given up: L and T joints look wrong |
+| 2026-12-30 | Ring: long bands of plates and windows, one body that stands out, strong pillars | Calm, but with steps, shadows and contrast | given up: bulky, like a toy |
+| 2026-12-30 | **A beam is square and looks the same from all six sides** | It has to fit in every direction, also in an L or a T | replaced: it changes with its neighbours, so it fits everywhere without looking the same everywhere |
+| 2026-12-30 | Direction only for small things outside and labels (water, gas, warning) | They may have a direction, the body may not | decided |
+| 2026-12-30 | The look of the station waits | It was too far from the picture | decided |
+| 2026-12-30 | **First the base shape of every component, then details, then colours** | So one sees how busy a station gets before anything is added | decided |
+| 2026-12-30 | **What holds liquid or gas is a ball, with a structure that holds it to the beam** | A ball is right for pressure, and one sees at once what it is | decided |
+| 2026-12-30 | Later lines in blue, yellow and red mark water, power and others | Not before the shapes are decided | decided |
+| 2026-12-30 | One shape for one job, see the table above | Nobody has to learn 50 shapes | on trial |
+| 2026-12-30 | The labels on the beams are switched off (`bLabels`) | Details come after the shapes | on trial |
+| 2026-12-30 | The camera is opened 1.3 steps more in the yard too | White looked dark grey | replaced: half a step |
+| 2026-12-30 | **First only components of category A**, see `COMPONENTS.md`. So ships and stations have no windows, position lamps, antennas and solar panels for now | Fewer things to design at once | decided |
+| 2026-12-30 | Every component has a fixed number | Easy to talk about | decided |
+| 2026-12-30 | **Windows are no component but part of every room**, on each side where nothing is attached (`FAssembly::Panes`), without a visible frame | Glass is very strong in 2357. The factory knows which sides are free, so a window never looks at a wall | decided, the way it is done is on trial |
+| 2026-12-30 | **Rooms for people are plain cubes with very large windows**, like a flat in a tower | The user wants a luxury penthouse | given up: the user finds the big glass walls awful |
+| 2026-12-30 | What is behind the glass is calculated in the material (`ROOMS` in `Tools/build_yard.py`): every copy has its own furniture and light. A quarter of the homes is dark | Looks deep from every side and costs almost nothing | on trial |
+| 2026-12-30 | The bridge is a glass room with a real interior: four seats with crew, desks, screens | One wants to see the crew work, as in an airliner | replaced: one band of glass, the interior stays |
+| 2026-12-30 | **Rooms stand upright**: up is forwards in a ship, towards the hub in a ring | The drive always pushes the same way, because the ship turns around to brake. So the floor stays the floor | on trial |
+| 2026-12-30 | The greenhouse is a cube with shelves of plants behind glass | Half barrels looked strange side by side | given up: looks strange, nobody looks at greenhouses |
+| 2026-12-30 | **The colour of a tank says what is in it**: blue water, orange fuel, violet gas, as the lines of the key L. Darker than the containers | The user wants colours for tanks, and one code for everything is easy to learn | decided for blue and violet; fuel is red now |
+| 2026-12-30 | Gas is in four upright bottles as high as a block; the balls lay on top of each other without a connection | Bottles have a direction and need their foot plate | on trial |
+| 2026-12-30 | The fuel tank is as large as the water tank | Very cold fuel needs thick insulation, and small ones looked wrong | on trial |
+| 2026-12-30 | **The radiation shield stands alone in the middle of a bare piece of beam**, held by rods, and is smooth | Idea of the user; distance protects as well as mass, and one sees what it does | on trial |
+| 2026-12-30 | Containers lie directly on the beam, the clamps wait (B) | With clamps they seemed to hover | on trial |
+| 2026-12-30 | Thruster blocks are as large as a beam and sit in its middle, all five bells are equal | They were beside the middle, and one bell was larger | on trial |
+| 2026-12-30 | Lamps stand on a mast and their head is turned to a ship, a store or the spine. They are real lights | They pointed into space | on trial |
+| 2026-12-30 | Docking ports lead into passages, through the spine to the rings. The passage has windows too | A port that ends at a beam leads nowhere | on trial |
+| 2026-12-30 | **Small components are an eighth of a block and connect on all six sides**, their sockets are the mark for that | So any of them can be grouped | replaced: a link only where a neighbour is |
+| 2026-12-30 | **Blocks change their shape with their neighbours**, made from a few pieces (`FAssembly::Pieces`) | Idea of the user: several quarters become one bigger quarter, and everything looks more alive | decided, the pieces are on trial |
+| 2026-12-30 | Beams are a fine lattice with pipes inside, stronger where lines meet | The user likes the spokes of the first station; the closed cube was plain | on trial |
+| 2026-12-30 | **Outer edges of rooms are round**, 1.1 m | Idea of the user: more organic | replaced: 0.2 m, it looked like a toy |
+| 2026-12-30 | Windows are bands of 1.35 m, two for each block, that run on through several rooms | Big glass walls looked awful | replaced: 0.9 m |
+| 2026-12-30 | The greenhouse is closed, with ribs | Nobody looks at greenhouses, lamps give the light | replaced: a glass house |
+| 2026-12-30 | The bridge has the same round edges and one band of glass around three sides | Fits to the homes, and one still sees the crew | replaced: a dome of glass |
+| 2026-12-30 | Passages open only where one can walk on | One sees the way of the people, and a mistake of the factory | on trial |
+| 2026-12-30 | Fuel is red | Idea of the user. Medicine containers are red too, but a ball is no container | on trial |
+| 2026-12-30 | Engine bells are bare dark metal with copper pipes, docking ports have latches and orange guides | The user asked for the first textures | on trial |
+| 2026-12-30 | The camera is opened only half a step more, lamps are stronger | The level was too light to judge lamps | on trial |
+| 2026-12-30 | Rings that turn do not take part in indirect light | It cost 8 ms in every frame: 66 instead of 100 frames per second. No difference seen in the pictures | on trial |
+| 2026-12-30 | Containers lie exactly on their beam | They hung half a block too high | decided |
+| 2026-12-30 | **Dust around the asteroid makes the sunlight visible**, shadows of ships and stations are dark beams in it. Key F: normal, thick, none | Idea of the user, god rays: shows the shape of dark parts and gives depth. Real dust would be far thinner, this is for the look. (`MercatorDust`) | on trial, thickness replaced below |
+| 2026-12-30 | Thrusters sit at the ends of a ship: two left and right behind the nose, two above and below the engines, on arms longer than the ship is wide | Note of the user: far from the middle they turn it faster. A test checks the place and that no jet hits the ship | decided, but those at the engines are left and right now |
+| 2026-12-30 | Radiators have a direction: a thick pipe at the beam, thin pipes that run outwards through the whole wing, a yellow mark at the end | Note of the user: they lay in all directions | on trial |
+| 2026-12-30 | The radiation shield is half as thick, 1.3 m: a dark core with white tiles to the crew and large plates of bare metal to the engines | Note of the user: too thick, an interesting texture | replaced: plain black, the user finds it too complex for such a simple part |
+| 2026-12-30 | Shield rods have a sleeve, a damper with a yellow ring, and bolted feet | Note of the user: add texture | on trial |
+| 2026-12-30 | The reactor has cooling fins, copper pipes, a yellow band and the drives of its control rods on top | Note of the user: add texture | on trial |
+| 2026-12-30 | **The bridge is a dome of glass without a frame**, open to the front, the sides and above; above is where the ship flies to. The glass reflects at its edges and is less clear | Note of the user: 180 degrees like in an F-16 | replaced: an angled hull, the user did not like the dome |
+| 2026-12-30 | On stations the bridge is a control tower on the spine at the docks, not in the ring | From there one sees the ships, and they do not turn | on trial |
+| 2026-12-30 | Passages are round tubes with flanges, bolts, cables and yellow handles, crossings are hubs with round covers | The cubes looked like toys | on trial |
+| 2026-12-30 | Bands of windows are 0.9 m, between two storeys lie two raised plates with a dark channel. Some roofs have a hatch, vents or a plate | Quarters still needed work: wide brown windows and nothing else | replaced: rows of small windows |
+| 2026-12-30 | **Every station has its own dust**: blue at the Outpost, thicker and greenish at the Town, amber at the City. It colours the sunlight a little too. In `Data/designs.json`, `dust` and `thick` | Idea of the user: every asteroid has other dust, and one knows at once where one is | on trial |
+| 2026-12-30 | **In a ship the rooms for people lie side by side**, one house above and one below the passage, with the bridge in front. Machines and gas bottles come behind them. A test checks it | Note of the user: gas bottles lay between the homes for no reason | replaced in small ships: one hull above the passage |
+| 2026-12-30 | **Rooms have hard edges with a bevel of 0.2 m, two storeys, three small windows in each**, raised plates, grilles, pipes, caps; here and there a door or a ladder | Note of the user: too round, strange windows, no feeling of the size, a toy | on trial |
+| 2026-12-30 | **Glass mirrors the sky** and is darker, most of all when seen from the side | Note of the user: too transparent | on trial |
+| 2026-12-30 | The bridge is an angled hull with a window in every plate, lamps and handles outside | Pictures of the user in `reference/` | replaced: a flat head with a band of windows |
+| 2026-12-30 | The shield is plain black with cut corners and yellow letters "RADIATION" along its border | Note of the user: less complexity | on trial |
+| 2026-12-30 | All four thruster blocks of a ship are left and right, at the nose and just before the engines | Note of the user: easier to understand for a player | decided |
+| 2026-12-30 | **Radiators are a golden honeycomb, the reactor has golden fins** (`gold`) | Idea of the user | on trial |
+| 2026-12-30 | The antenna is a lattice mast with whips and a dish, category A now | Picture of the user | replaced: does not look like the picture |
+| 2026-12-30 | **Position lamps blink**: red left, green right, white in the middle. All of a ship together, every ship at another moment. Category A now | Wish of the user, to see how it looks. The colours are those of real ships and aircraft | on trial |
+| 2026-12-30 | Containers have pressed walls on all six sides, dark corners and letters (`container` and `container_light` in `Tools/make_shapes.py`). The old level Station still has the containers of the design page | Note of the user: some sides were smooth and could not be told apart | on trial |
+| 2026-12-30 | **In a ship the rooms for people are one hull**: bridge, quarters, galley with a tail that slopes down to the spine. Flat faces, long plates with dark joints, a groove with pipes along both sides, machines on the roof. In a wide ship the rows grow together (`hull_*` in `Tools/make_shapes.py`, rule in `Pieces.cpp`) | New strategy, the user's idea: cubes one behind the other never looked like a ship | on trial |
+| 2026-12-30 | **Order in a ship: bridge, quarters, galley, then machines**; gas bottles below the bridge | Note of the user: the galley lay two decks below the quarters | decided |
+| 2026-12-30 | **Everybody in a crew has a deck of 30 m²**, passengers share a block with four. One galley for 20 people on ships | Note of the user: people need more space for a trip of ten days | on trial |
+| 2026-12-30 | **The bridge is a flat head with a band of windows under a brow with lamps**, a white front with the name, dark machines in the chin. Dark rims, clear glass with soft reflections, two pilots right behind it in dark seats | Pictures of the user: `hauler-2s`, `hauler-cockpit`, `yohann-schepacz-ship17b` | on trial |
+| 2026-12-30 | The antenna is large, 8 m: a white house, a lattice mast in a bent shell, a dark box with two thick rods, whips | Note of the user: it did not look like `hauler-1` | replaced: 12 m |
+| 2026-12-30 | **Water and gas travel in tank containers** (55): the frame and corners of a container, a ball for high pressure inside. `tank` in `Data/goods.json` | Note of the user: water was in normal containers | decided, the look is on trial |
+| 2026-12-30 | A room is closed where a machine stands beside it (`wall_plain`) | Note of the user: one could see inside above round gas bottles | decided |
+| 2026-12-30 | **A ring is five blocks wide and at most three high**, before it was three wide and four high | The user: the height is a part of why stations look strange | five wide is decided, the height is replaced: two |
+| 2026-12-30 | **The ring is one body:** white joints of 0.7 m instead of pillars of 3.8 m that stood out | Note of the user on 9, and the ring of the station in `falling-frontier-2` | replaced: a joint of 0.1 m after every block |
+| 2026-12-30 | The outside of a ring is a flat lattice with pipes, the rims are white girders | Note of the user on 6: similar to the beam | on trial, with more variety |
+| 2026-12-30 | **Dust is equally thick everywhere, like water:** after 2.6 km a third of the light is left, at the Town, where it is thicker, after 1.9 km. Ships that leave and distant stations disappear. It also hides most of the stars | The user: a station became clearer when one moved away | the idea is decided, the thickness on trial |
+| 2026-12-30 | Tank container: plain ball as large as the frame allows, in the colour of the good (water light blue), white frame, corners of all containers | Note of the user on 55 | replaced: the frame has the colour too |
+| 2026-12-30 | Antenna 12 m high, with long thin ends on mast and rods | Note of the user on 40 | decided |
+| 2026-12-30 | **A connector after every block of a ring**, 0.1 m at the ceiling | Idea of the user: then it is even thinner | on trial |
+| 2026-12-30 | No curved components for now | The user | decided |
+| 2026-12-30 | **A ring is two floors high at the spokes and one floor at the farms**, and longer: up to 90 % of the circle | The user: still too high, and boring. The step and the green give it a shape | on trial |
+| 2026-12-30 | **A greenhouse is a glass house** with a ridge, white bars, and shelves of plants with lamps | The user: they look nothing like greenhouses. Green is the first strong colour of a station | on trial |
+| 2026-12-30 | Below the ring: lattice, plates, machines and blue water tanks in patches, a rib at every tenth block | The user: too monotonous | on trial |
+| 2026-12-30 | Streets have lamps behind glass in their roof | Lines that lead along the ring | on trial |
+| 2026-12-30 | Glass and plants of greenhouses throw no shadow | The sun shines through glass, and it saves time: the City has 79 instead of 65 frames per second | on trial |
+| 2026-12-30 | The tank container has the colour of its content on ball and frame, only the corners and signs are dark | Note of the user on 55 | on trial |
+| 2026-12-30 | In the studio a person of 1.8 m in a suit stands beside the components | It shows the size. Before it was a cylinder with a ball that looked like a bollard | on trial |

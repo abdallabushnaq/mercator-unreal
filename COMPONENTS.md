@@ -59,15 +59,42 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 - **Berthing.** The ship stops about 50 m before its berth, and an arm of the station pulls it in. No thruster burns close to the dock.
 - **Cargo stays weightless.** Containers are heavy to push but need no lifting. They travel on rails along the spine and are always locked.
 - **The ring turns around the spine** on a magnetic bearing. The rings give half of the weight of Earth (*decided*), so they turn slowly: with a
-  radius of 220 m one turn takes 42 seconds, with 140 m 34 seconds.
+  radius of 208 m one turn takes 41 seconds, with 164 m 36 seconds.
 - **People change in the hub.** A transfer cabin starts to turn with the ring, then a lift goes down a spoke. Weight grows on the way.
 - **A bigger station has more rings, not bigger ones** (*decided*: ships and stations are built from the same components, so a station must not be many times bigger
-  than a ship). There are two sizes: 142 m radius for an outpost, 219 m for all others. At most three quarters of a ring are filled, so a station can grow.
+  than a ship). There are two sizes: 164 m radius for an outpost, 208 m for all others.
+  They are made of up to 172 and 220 straight blocks with a thin connector between them, see [DESIGN.md](DESIGN.md). At most nine tenths of a ring are filled, so a station can grow.
 - **Rings are always in balance.** The arcs lie on opposite sides. The heaviest rooms are placed first, always in the lightest arc. The rest is
   water in the balance tanks, one in every arc, which is pumped around when people and goods move.
-- **Windows are in the side walls** (*decided*), because down is outwards. Every home and every greenhouse has one. Two rings are 100 m apart, so whoever looks
+- **Windows are in the side walls** (*decided*), because down is outwards. Every home has two bands of them, over its whole width; greenhouses are of glass and have lamps. Two rings are 100 m apart, so whoever looks
   out sees the other ring as a distant row of lights.
 - **Neighbouring rings turn against each other.** Then the station does not start to turn itself when a ring speeds up or brakes.
+
+## Numbers and categories
+
+*Decided:* every component has a `number` in `Data/components.json`. It never changes and is never used again; a new component gets the next one.
+
+*Decided:* first only the components of category A are designed and built. The others stay in the code and wait.
+
+| Category | Rule | Components |
+|---|---|---|
+| **A** | what we design and build first | all others, antenna, position lamp |
+| **B** | not needed, but probably important soon | battery, power distributor, pump, sickbay, shelter, workshop and spare parts, airlock with suits, rescue capsule, water splitter, air cleaner, water recycler, heating and cooling, fire protection, computer, sensors, container clamp, mine (it will be on the asteroid, not in the station), ice melter, crane, transfer cabin, cargo rail |
+| **C** | not known when it becomes important | solar panel, repair robot, berthing arm, school, shop, meeting room |
+
+`category` in `Data/components.json` says it for every component, and `build` in the same file which categories the factory uses: `A` now, `ABC` for everything.
+The factory test checks both, so the waiting components still work when they come back. A line that only waiting components give, like air now, is not missed.
+
+## Small components
+
+A small machine is an eighth of a block, so up to eight of them share the space of one block. **They are not a fixed group:** the factory fills a block with
+whatever is needed, two pumps and three batteries for example.
+
+*Decided:* they can connect on all six sides, and show a link only where a neighbour is. In `Data/components.json` they have `"joins": true`: every line that reaches one of them reaches all that touch it.
+The factory test tries all six sides.
+
+They are: pump, battery, power distributor, water splitter, air cleaner, water recycler, heating and cooling, fire protection, computer. All of them wait (B) for now.
+Sensors and the repair robot are as small, but they stand outside and alone.
 
 ## The factory
 
@@ -79,7 +106,8 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 2. **Arrangement:** rules put slice after slice along the axis. Places come in opposite pairs, so a ship stays in balance.
    *Decided:* containers sit around the beam, so that the drive pushes through the centre of mass.
 3. **Check:** nothing is inside of something else, everything touches something, nothing necessary is missing, drive and rings are in balance.
-4. **Drawing:** for now every component is one coloured block. Later each gets its model, without a change of the steps before.
+4. **Drawing:** every component has its shape, see [DESIGN.md](DESIGN.md). Beams, passages, rooms and the shield look at their neighbours first
+   (`FAssembly::Pieces`): `look` in `Data/components.json` says by which rules, `walk` where people can go.
 
 `Data/components.json` has size, mass and colour of every component. The level `Yard` shows the results.
 
@@ -94,8 +122,11 @@ the living parts through passages and spokes.
 - **Every component that needs something touches a beam, a passage or a spoke.** Small machines in the space of one container share one connection.
 - **A few components pass a line on:** a radiator cooling to the next radiator, a solar panel, a cargo rail, a crane and a thruster block power.
 - **Thick parts have side beams.** The spine of larger stations and their spokes are bundles of three of the same beams that ships have.
+- **People have a way of their own:** from every docking port passages lead through the middle of the spine to the rings. The test walks it and
+  finds every step where two passages do not meet exactly.
 - **The beam goes through the radiation shield** to the engines. The reactors sit beside it, always two, so that they balance each other.
-- **Rings have a passage on each of their four floors**, all rooms lie at its sides and keep their window.
+- **Rings have two streets on each floor.** Around a spoke are two floors of homes: they lie outside of the streets and keep their window. The farms at both ends have one floor,
+  with greenhouses on both sides of each street.
 - **The ring bearing is the difficult place:** sliding contacts for power, turning seals for water and air. If it fails, the ring lives from its own tanks.
 
 `Data/components.json` says what every component `needs`, `gives` and `leads`. The factory test follows every line and finds each component that is not
@@ -138,7 +169,7 @@ There is no other light: nothing scatters it, so a side without sun is black unl
 In the level `Yard` the sun has 21 % of its strength at Earth, with the same camera, and there is no light from the sky.
 
 One thing is not true to life: 21 % is still about fifty times brighter than a lit room, so beside a sunlit wall a real home window would look almost dark. Ours
-are much brighter, because they are beautiful. The windows of greenhouses really are that bright, plants need almost as much light as the sun gives here.
+are much brighter, because they are beautiful. Greenhouses are of glass, but lamps give most of their light.
 
 ## The components
 
@@ -152,7 +183,7 @@ are much brighter, because they are beautiful. The windows of greenhouses really
 | **Fuel tank** | stores deuterium for drive and reactor, a few kilograms | S T | loses fuel | its engines stay off |
 | **Water tank** | propellant, drink, air, radiation protection | S T | a trail of ice | its water is lost |
 | **Pump** | moves water, fuel and coolant | S T | flow stutters | what hangs on it stops, unless there is a second one |
-| **Thruster block** | five thrusters: turn and dock | S T | one flame stutters | the other blocks take over, slowly |
+| **Thruster block** | five thrusters: turn and dock. Two at the nose, two at the engines, always left and right, as far from the middle as possible | S T | one flame stutters | the other blocks take over, slowly |
 | **Gas bottles** | hydrogen and oxygen for thrusters | S T | lose gas | less reserve for docking |
 
 ### Energy and heat
@@ -165,13 +196,14 @@ are much brighter, because they are beautiful. The windows of greenhouses really
 | **Power distributor** | brings electricity to every component | S T | parts of the ship go dark for moments | its part stays dark |
 | **Radiator** | gives heat to space, glows when hot | S T | leaks, less drive power | drive off, reactor on minimum |
 | **Radiation shield** | protects the crew from drive and reactor | S T | less drive power | drive stays off |
+| **Shield rods** | hold the shield away from everything | S T | the shield shakes, less drive power | drive stays off |
 
 ### Crew
 
 | Component | Function | Where | Damaged | Broken |
 |---|---|---|---|---|
-| **Bridge** | the crew steers here | S T | wrong displays | steer from the quarters, slowly |
-| **Quarters** | sleep, wash, private space | S T | crew gets tired | crew sleeps elsewhere, makes mistakes |
+| **Bridge** | the crew steers here. On a station it is the control tower at the docks | S T | wrong displays | steer from the quarters, slowly |
+| **Quarters** | sleep, wash, private space: two decks of 30 m². In a ship one deck for each of the crew, on a station and for passengers four people in a block | S T | crew gets tired | crew sleeps elsewhere, makes mistakes |
 | **Galley and food store** | food for the trip and 30 days more | S T | food spoils | emergency rations |
 | **Water splitter** | makes oxygen to breathe and gas for the bottles | S T | bottles fill slowly | reserves only |
 | **Air cleaner** | removes carbon dioxide, moves the air | S T | headaches, tired crew | suits, or hours to repair it |
@@ -189,13 +221,13 @@ are much brighter, because they are beautiful. The windows of greenhouses really
 | Component | Function | Where | Damaged | Broken |
 |---|---|---|---|---|
 | **Beam** | carries everything, all lines run through it | S T | one line leaks: everything behind it lacks water, for example | nothing behind it works |
+| **Tank container** | holds water or gas under high pressure, as large as a container | S T | leaks slowly | its content is lost |
 | **Container clamp** | holds one container | S T | opens late | the container is stuck |
 | **Docking port** | holds ship and station together, people and pipes go through | S T | several attempts | use another berth |
 | **Computer** | navigates, controls the others | S T | restarts | steer by hand, no main drive |
 | **Antenna** | prices, news, emergency calls | S T | old prices | nobody hears the ship |
 | **Sensors** | see distance, speed, obstacles | S T | docking takes longer | docking only with help |
-| **Position lamps** | others see the ship | S T | blink | hard to see, waits for a free way |
-| **Window** | view and light | S T | scratched | closed from inside |
+| **Position lamps** | others see the ship and which way it points: red left, green right, white in the middle | S T | blink | hard to see, waits for a free way |
 | **Flood light** | light for docks and spine | T | flickers | that place is dark |
 | **Repair robot** | works outside without a person | S T | slow | somebody has to go out |
 
@@ -204,6 +236,8 @@ are much brighter, because they are beautiful. The windows of greenhouses really
 | Component | Function | Damaged | Broken |
 |---|---|---|---|
 | **Ring segment** | homes, schools, shops, with weight | leaks, is evacuated | closed off from the others |
+| **Ring connector** | joins two straight parts: pressure doors and lines | doors close slowly | the part behind it is cut off |
+| **Free room** | space for more people | - | - |
 | **Balance tank** | water that keeps the ring in balance | ring shakes a little | ring has to turn slower |
 | **Ring bearing** | carries the turning ring without touching it | ring vibrates, turns slower | ring has to stop, everybody floats |
 | **Spoke with lift** | connects ring and hub | long queues | use another spoke |

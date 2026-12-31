@@ -1,5 +1,5 @@
 {
-	"comment": "What a ship or station must be able to do. The factory finds out which components that needs and where they go. food: the part of its own food that a station grows, more than 1 is for sale. makes: the goods that a station sells, see goods.json; its stores follow from that. cargo: Food, Medicine, Media, Electronics.",
+	"comment": "What a ship or station must be able to do. The factory finds out which components that needs and where they go. food: the part of its own food that a station grows, more than 1 is for sale. makes: the goods that a station sells, see goods.json; its stores follow from that. cargo: Food, Medicine, Media, Electronics. dust: colour of the dust from its asteroid, and with it of the sunlight there; thick: 1 is a thin veil.",
 	"ships": [
 		{"name": "Courier", "containers": 4, "crew": 2, "passengers": 0, "cargo": [0, 2, 2, 0]},
 		{"name": "Hauler", "containers": 20, "crew": 4, "passengers": 0, "cargo": [8, 4, 4, 4]},
@@ -7,8 +7,8 @@
 		{"name": "Heavy hauler", "containers": 64, "crew": 6, "passengers": 0, "cargo": [24, 8, 8, 24]}
 	],
 	"stations": [
-		{"name": "Outpost", "people": 150, "food": 0.3, "berths": 2, "pier": 14, "ice": true, "makes": ["Water"], "docked": ["Courier"]},
-		{"name": "Town", "people": 1200, "food": 1.2, "berths": 4, "pier": 20, "ice": true, "makes": ["Food", "Medicine"], "docked": ["Hauler", "Hauler", "Passenger ship"]},
-		{"name": "City", "people": 4500, "food": 0.7, "berths": 10, "pier": 26, "ice": false, "makes": ["Machines", "Electronics", "Media"], "docked": ["Heavy hauler", "Hauler", "Hauler", "Courier", "Hauler", "Passenger ship", "Heavy hauler"]}
+		{"name": "Outpost", "people": 150, "food": 0.3, "berths": 2, "pier": 14, "ice": true, "makes": ["Water"], "dust": [0.80, 0.92, 1.0], "thick": 1.0, "docked": ["Courier"]},
+		{"name": "Town", "people": 1200, "food": 1.2, "berths": 4, "pier": 20, "ice": true, "makes": ["Food", "Medicine"], "dust": [0.86, 1.0, 0.91], "thick": 1.4, "docked": ["Hauler", "Hauler", "Passenger ship"]},
+		{"name": "City", "people": 4500, "food": 0.7, "berths": 10, "pier": 26, "ice": false, "makes": ["Machines", "Electronics", "Media"], "dust": [1.0, 0.92, 0.80], "thick": 1.0, "docked": ["Heavy hauler", "Hauler", "Hauler", "Courier", "Hauler", "Passenger ship", "Heavy hauler"]}
 	]
 }

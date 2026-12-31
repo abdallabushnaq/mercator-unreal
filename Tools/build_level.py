@@ -22,6 +22,15 @@ SURFACES = {
     "solar": ((.010, .018, .070), .5, .16, 0, 0, .2), "copper": ((.75, .28, .09), .9, .35, 0, .3, .6), "lamp": ((1, .78, .48), 0, .5, 6, 0, 0),
     "flood": ((1, .93, .78), 0, .5, 14, 0, 0), "light_red": ((1, .03, .02), 0, .5, 40, 0, 0), "light_green": ((.04, 1, .16), 0, .5, 12, 0, 0),
     "cargo": ((.03, .27, .25), .05, .45, 0, .9, .9),
+    # the components of the factory: clean light shells, rust red frames, blue-grey machinery, and warm light inside. See DESIGN.md
+    "shell": ((.56, .54, .52), .05, .48, 0, .18, .35), "rust": ((.30, .075, .028), .05, .46, 0, .25, .4), "slate": ((.045, .052, .070), .4, .5, 0, .2, .4), "glow": ((1, .60, .22), 0, .5, 7, 0, 0),
+    # what a tank holds, the same colours as the lines of the key L; and what is in the glass room of the bridge
+    "water": ((.028, .085, .23), .05, .36, 0, .12, .25), "fuel": ((.34, .028, .014), .05, .38, 0, .12, .25), "gas": ((.105, .060, .19), .05, .36, 0, .12, .25),
+    # bells of engines: bare metal, blue-brown where it gets hot
+    "nozzle": ((.30, .29, .28), .9, .34, 0, .2, .5), "nozzle_hot": ((.115, .085, .080), .9, .30, 0, .1, .8),
+    "gold": ((.98, .62, .20), .45, .36, 0, .1, .25),
+    "plant": ((.035, .125, .018), 0, .75, .45, 0, .3), "plant_light": ((.085, .175, .025), 0, .75, .4, 0, .3), "growlight": ((1, .84, .92), 0, .5, 2.2, 0, 0), "skylight": ((.11, .075, .045), 0, .12, 1.7, 0, 0),
+    "suit": ((.42, .10, .03), 0, .8, 0, 0, .2), "skin": ((.36, .20, .13), 0, .6, 0, 0, 0),
 }
 # Food, Medicine, Media, Electronics: the model and the colour of their containers, the same everywhere
 CARGO = [("container_cold", (.66, .60, .44)), ("container", (.46, .055, .03)), ("container", (.018, .24, .23)), ("container", (.055, .12, .26))]
@@ -158,6 +167,20 @@ float3 corner = pow(VC, 2.2);  // see Tools/make_station.py
 float ao = saturate(corner.r * 1.15) * (1 - m.r * Plates * 0.8), edge = saturate(corner.g), tone = lerp(0.84, 1.08, corner.b);
 """ + FINISH + "return c;"
 
+# Components are boxes that stand everywhere and turn with their ring, so the plates are straight and lie on the component. Every copy gets another piece of the picture.
+COMPONENT = COMMON + """
+float3 a = abs(LN), tu, tv; float2 uv;
+if (a.z > 0.6) { uv = P.xy; tu = float3(1, 0, 0); tv = float3(0, 1, 0); }
+else if (a.x > a.y) { uv = float2(P.y, -P.z); tu = float3(0, 1, 0); tv = float3(0, 0, -1); }
+else { uv = float2(P.x, -P.z); tu = float3(1, 0, 0); tv = float3(0, 0, -1); }
+uv = uv / 2400 + frac(Copy * float2(7.13, 3.77));
+float3 n = Texture2DSample(Normal, NormalSampler, uv).rgb * 2 - 1;
+float3 m = Texture2DSample(Mask, MaskSampler, uv).rgb;
+Bump = normalize(WN + TransformLocalVectorToWorld(Parameters, tu * n.x + tv * n.y) * Plates);
+float3 corner = pow(VC, 2.2);  // see Tools/make_station.py
+float ao = saturate(corner.r * 1.15) * (1 - m.r * Plates * 0.8), edge = saturate(corner.g), tone = lerp(0.84, 1.08, corner.b) * lerp(0.93, 1.05, Copy);
+""" + FINISH + "return c;"
+
 
 def surface_material(name, code, textures, baked):
     m = new_material(name, used_with_nanite=True, used_with_instanced_static_meshes=True, tangent_space_normal=baked)
@@ -169,6 +192,8 @@ def surface_material(name, code, textures, baked):
     feeds.append(("Colour", node(m, "VectorParameter", parameter_name="Colour"), "RGB"))
     for key, picture in textures.items():
         feeds.append((key, node(m, "TextureObjectParameter", parameter_name=key, texture=picture, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), ""))
+    if "Copy" in code:
+        feeds.append(("Copy", node(m, "PerInstanceRandom"), ""))
     feeds.append(("P", node(m, "LocalPosition"), ""))
     turned = node(m, "Transform", transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
     wire(node(m, "VertexNormalWS"), turned)
@@ -236,7 +261,7 @@ def custom(m, code, inputs, kind="FLOAT3"):
 
 
 def window_material():
-    m = new_material("M_Window", used_with_nanite=True)
+    m = new_material("M_Window", used_with_nanite=True, used_with_instanced_static_meshes=True)
     view = node(m, "Transform", transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
     wire(node(m, "CameraVectorWS"), view)
     end(custom(m, ROOM, {"UV": (node(m, "TextureCoordinate"), ""), "V": (view, "")}), "EMISSIVE_COLOR")
@@ -541,4 +566,5 @@ def main():
     print("LEVEL built with %d actors" % len(actors.get_all_level_actors()))
 
 
-main()
+if __name__ != "build_level":  # other scripts use the functions
+    main()
