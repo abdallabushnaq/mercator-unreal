@@ -83,8 +83,8 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 | Category | Rule | Components |
 |---|---|---|
 | **A** | what we design and build first | all others, antenna, position lamp |
-| **B** | not needed, but probably important soon | battery, power distributor, pump, sickbay, shelter, workshop and spare parts, airlock with suits, rescue capsule, water splitter, air cleaner, water recycler, heating and cooling, fire protection, computer, sensors, container clamp, mine (it will be on the asteroid, not in the station), ice melter, crane, transfer cabin, cargo rail |
-| **C** | not known when it becomes important | solar panel, repair robot, school, shop, meeting room |
+| **B** | not needed, but probably important soon | power distributor, pump, sickbay, shelter, workshop and spare parts, airlock with suits, rescue capsule, water splitter, air cleaner, water recycler, heating and cooling, fire protection, computer, sensors, container clamp, mine (it will be on the asteroid, not in the station), ice melter, crane, transfer cabin, cargo rail |
+| **C** | not known when it becomes important | repair robot, school, shop, meeting room |
 
 `category` in `Data/components.json` says it for every component, and `build` in the same file which categories the factory uses: `A` now, `ABC` for everything.
 The factory test checks both, so the waiting components still work when they come back. A line that only waiting components give, like air now, is not missed.
@@ -97,7 +97,7 @@ whatever is needed, two pumps and three batteries for example.
 *Decided:* they can connect on all six sides, and show a link only where a neighbour is. In `Data/components.json` they have `"joins": true`: every line that reaches one of them reaches all that touch it.
 The factory test tries all six sides.
 
-They are: pump, battery, power distributor, water splitter, air cleaner, water recycler, heating and cooling, fire protection, computer. All of them wait (B) for now.
+They are: pump, battery, power distributor, water splitter, air cleaner, water recycler, heating and cooling, fire protection, computer. All of them except the battery wait (B) for now.
 Sensors and the repair robot are as small, but they stand outside and alone.
 
 ## The factory
@@ -138,6 +138,28 @@ the living parts through passages and spokes.
 `Data/components.json` says what every component `needs`, `gives` and `leads`. The factory test follows every line and finds each component that is not
 connected. In the level `Yard` the key L shows one line after the other: bright where it comes from, red where it is missing.
 *Not yet:* a line that breaks in the running game, and how much flows through it.
+
+## Energy
+
+*Decided:* ships and stations have solar panels and batteries. The numbers are in `Factory.h`, the test checks them.
+
+- **Reactors do the work.** The sun has only a fifth of its strength at Earth here, so a panel of 30 m2 gives about 2 kW. A town needs 14 MW: that would be 7000 panels.
+- **Solar panels keep everybody alive** when all reactors are off: 200 W for each person, for air, water, a little light and heat, and the radio. That is one panel for
+  10 people. A ship has two wings of them before its cargo, far from the hot radiators. On a station they are between shield and radiators, far from the jets of the ships.
+- **Batteries behind the shield** do the same for three days without sun, or run everything for an hour, until another reactor has started.
+- **Batteries on the rim of every ring** give a normal life for a day, without the lamps over the plants, because the bearing is the only way for power into a ring.
+
+| | Reactors | Sun | Batteries |
+|---|---|---|---|
+| Hauler | 10 MW | 16 kW | 10 MWh |
+| Outpost, 150 people | 10 MW | 32 kW | 20 MWh |
+| Town, 1200 people | 20 MW | 240 kW | 80 MWh |
+| City, 4500 people | 40 MW | 900 kW | 305 MWh |
+
+*Decided:* a battery has 5 t and 2.5 MWh, half a kWh for every kg, about twice as good as today. Cells fill only a part of the cube, the rest is cooling, walls against fire and casing.
+It is a small component, so that ships stay light and stations show groups of them.
+
+*Not yet:* energy that flows and runs out in the game, and wings that turn to the sun.
 
 ## Balance and place
 
@@ -221,8 +243,8 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | Component | Function | Where | Damaged | Broken |
 |---|---|---|---|---|
 | **Reactor** | makes electricity | S T | lamps flicker | only batteries are left |
-| **Solar panel** | makes electricity, at 21 % of the light at Earth | T | less power | none from it |
-| **Battery** | bridges a failure of the reactor | S T | lasts shorter | no reserve |
+| **Solar panel** | the reserve when all reactors are off, at 21 % of the light at Earth: 2 kW | S T | less power | none from it |
+| **Battery** | bridges a failure of the reactor, the sun or the ring bearing: 2.5 MWh | S T | lasts shorter | no reserve |
 | **Power distributor** | brings electricity to every component | S T | parts of the ship go dark for moments | its part stays dark |
 | **Radiator** | gives heat to space, glows when hot | S T | leaks, less drive power | drive off, reactor on minimum |
 | **Radiation shield** | protects the crew from drive and reactor | S T | less drive power | drive stays off |

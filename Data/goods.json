@@ -8,7 +8,7 @@
 		{"name": "Machines", "color": [0.85, 0.50, 0.12], "people": 200, "from": ["Metal"]},
 		{"name": "Metal", "color": [0.62, 0.64, 0.68], "people": 0, "from": []},
 		{"name": "Plastics", "color": [0.55, 0.35, 0.62], "people": 1000, "from": []},
-		{"name": "Water", "tank": true, "color": [0.50, 0.76, 0.92], "people": 0, "from": []},
+		{"name": "Water", "tank": true, "color": [0.18, 0.33, 0.52], "people": 0, "from": []},
 		{"name": "Ore", "color": [0.40, 0.29, 0.20], "people": 0, "from": []}
 	]
 }

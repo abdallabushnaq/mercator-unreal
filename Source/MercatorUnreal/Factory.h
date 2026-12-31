@@ -65,6 +65,21 @@ struct FFactory
 {
 	const FCatalogue& Catalogue;
 
+	/** What a ship or station has of energy: kW from the reactors and from the sun, and MWh in the batteries. */
+	struct FEnergy { double Reactors = 0, Sun = 0, Stored = 0; };
+	FEnergy Energy(const FAssembly& A) const;
+	static constexpr double ReactorKilowatts = 5000.0;
+	/** One solar panel: 30 m2, a fifth of the light at Earth, half of it becomes power, and the sun shines on it from the side. */
+	static constexpr double PanelKilowatts = 2.0;
+	/** One battery of 5 t, half a kWh for every kg. */
+	static constexpr double BatteryMegawattHours = 2.5;
+	/** What a person needs to stay alive: air, water, some light and heat, the radio. The sun gives that when all reactors are off. */
+	static constexpr double AliveKilowatts = 0.2;
+	/** What a person needs for a normal life, without the lamps over the plants. */
+	static constexpr double LifeKilowatts = 2.0;
+	/** Hours that the batteries keep everybody alive when neither reactor nor sun gives power, and hours of normal life from those in a ring when its bearing gives none. */
+	static constexpr double AliveHours = 72.0, RingHours = 24.0;
+
 	FAssembly Ship(const FShipPlan& Plan) const;
 	FAssembly Station(const FStationPlan& Plan) const;
 	/** The rule how much a station has to store. */

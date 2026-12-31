@@ -25,13 +25,14 @@ ROWS = [
     ("People", "quarters bridge common_room workshop greenhouse galley sickbay shelter airlock rescue_capsule"),
     ("Small machines", "water_splitter air_cleaner water_recycler climate fire_protection computer repair_robot sensors antenna flood_light position_lamp"),
     ("Neighbours: beams", "n_line n_corner n_tee n_cross n_four"),
+    ("Energy together", "n_wing n_power"),
     ("Neighbours: passages", "n_way n_way_corner n_way_tee n_way_spine"),
     ("Neighbours: homes", "n_home_1 n_home_3 n_home_6 n_home_corner n_grow n_hull"),
     ("Makes goods, moves goods", "mine ice_melter refinery factory container container_tank crane transfer_cabin cargo_rail berthing_arm")]
 
 # name, and width, depth and height in blocks; what is in them: AMercatorStudioMode
 SAMPLES = {"n_line": ("Beams in a line", 5, 1, 1), "n_corner": ("Corner", 4, 1, 4), "n_tee": ("T", 5, 1, 3), "n_cross": ("Crossing", 5, 5, 5), "n_four": ("Four lines", 4, 2, 2),
-           "n_way": ("Passages in a line", 3, 1, 1), "n_way_corner": ("Corner", 2, 1, 2), "n_way_tee": ("T", 3, 1, 2), "n_way_spine": ("Passage between two beams", 6, 3, 1),
+           "n_wing": ("Wing of solar panels", 2, 4, 1), "n_power": ("Twelve batteries", 3, 1, 2), "n_way": ("Passages in a line", 3, 1, 1), "n_way_corner": ("Corner", 2, 1, 2), "n_way_tee": ("T", 3, 1, 2), "n_way_spine": ("Passage between two beams", 6, 3, 1),
            "n_home_1": ("One home", 1, 1, 1), "n_home_3": ("Three homes", 3, 1, 1), "n_home_6": ("Six homes", 3, 1, 2), "n_home_corner": ("Homes in a corner", 3, 1, 3), "n_grow": ("Greenhouses", 3, 1, 1), "n_hull": ("Hull of a hauler", 5, 1, 2)}
 
 

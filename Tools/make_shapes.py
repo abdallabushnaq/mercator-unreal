@@ -122,6 +122,10 @@ def docking_port(h):
     drum(0, 0, 2.15, .5, .95, DEEP)
     drum(0, 0, 2.0, .95, 1.75)
     drum(0, 0, 2.06, 1.2, 1.36, "steel", c=.03)
+    for n in (X, -X, Y, -Y):  # two ships come together here
+        u = Z.cross(n)
+        hazard(frame(n * 2.2 + Z * .5, n.cross(Z), n, Z), 3.0, .28, .3)
+        hazard(frame(n * 2.35 + Z * .25, u, Z, n), 4.4, .36, .4)
     drum(0, 0, 1.75, 1.75, 2.2, "steel")
     for k in range(12):
         a = k * math.tau / 12
@@ -154,6 +158,8 @@ def container_clamp(h):
 @shape("ring_bearing")
 def ring_bearing(h):
     slab(0, 0, 13.75, CELL, 0, h, c=.1)
+    for x in (-1, 1):  # beside it the ring moves past everything that stands still
+        hazard(frame(Vector((x * 6.45, 0, h)), Y, -X, Z), CELL - .3, .7, .7)
 
 
 @shape("shield_rods")
@@ -237,6 +243,9 @@ def drive_engine(h):
             slab(i * 2.2, j * 2.2, .55, .55, .25, .5, "steel")
     drum(0, 0, .95, .5, 2.3)
     drum(0, 0, 1.02, 1.15, 1.35, "steel", c=.03)
+    for n in (X, -X, Y, -Y):  # the frame at the hot end of the ship
+        hazard(frame(n * 2.5 + Z * .15, Z.cross(n), Z, n), 4.7, .24, .4)
+    hazard_ring(frame(Vector((0, 0, 2.475)), X, Y, Z), 1.215, .3, 12)
     drum(0, 0, 1.2, 2.3, 2.65, DEEP)
     drum(0, 0, .9, 2.6, 3.15, "copper")
     for i in (-1, 1):  # two pumps with their pipes
@@ -270,7 +279,7 @@ def thruster_block(h):
         u = Z.cross(n)
         s.lathe(frame(n * 1.3 + Z * 2.4, u, n.cross(u), n), [(.74, 0), (.74, .2), (.6, .26)], "steel", 24, .5)
         engine_bell(n * 1.4 + Z * 2.4, n)
-        s.box(frame(n * 1.36 + Z * 1.15, u, Z, n), (.7, .16, .06), "paint_yellow", .01, .5)
+        hazard(frame(n * 1.475 + Z * .78, u, Z, n), 2.6, .4, .36)  # its flame burns whoever works here
     s.lathe(frame(Vector((0, 0, 3.85)), X, Y, Z), [(.74, 0), (.74, .2), (.6, .26)], "steel", 24, .5)
     engine_bell(Vector((0, 0, 3.95)), Z)
 
@@ -330,20 +339,57 @@ def reactor(h):
     drum(0, 0, .42, 4.7, h - .16, DEEP, 20)
 
 
-@shape("solar_panel")
-def solar_panel(h):
-    slab(0, 0, .3, .5, 0, h, DEEP, .05)
-    for x in (-1.42, 1.42):
-        for z in (.08, h / 2 + .04):
-            slab(x, .12, 2.45, .08, z, z + h / 2 - .12, c=.02)
-            slab(x, .12, 2.37, .1, z + .04, z + h / 2 - .16, "cells", .005)
+def prism(points, m, z, material):
+    """A thin flat plate with this outline, convex and against the clock, on the plane of m."""
+    k = len(points)
+    v = [m @ Vector((x, y, 0)) for x, y in points] + [m @ Vector((x, y, z)) for x, y in points]
+    s.add(v, [tuple(range(k, 2 * k))] + [(q, (q + 1) % k, k + (q + 1) % k, k + q) for q in range(k)], material, tone=.5)
+
+
+def hazard(m, wide, high, step=.5, base=True):
+    """Yellow and black stripes on the plane of m: somebody who stands here can be crushed or burned. Only where that is true, see DESIGN.md."""
+    x, y = wide / 2, high / 2
+    if base:
+        prism([(-x, -y), (x, -y), (x, y), (-x, y)], m, .015, DEEP)
+    line = [(-x, -y), (x, -y), (x, y), (-x, y)]
+    for k in range(-math.ceil((wide / 2 + high) / step), math.ceil(wide / 2 / step) + 1):
+        a = (k + .25) * step
+        stripe = inside([(a, -y), (a + step / 2, -y), (a + step / 2 + high, y), (a + high, y)], line)
+        if len(stripe) > 2:
+            prism(stripe, m, .025, "paint_yellow")
+
+
+def hazard_ring(m, r, high, stripes, turn=0.0):
+    """The same around something round: Z of m is its axis, r its radius, the band is so high."""
+    for k in range(stripes * 2):
+        for part in range(2):  # two flat pieces for every stripe, so that it follows the curve
+            a, d, lean = math.tau * (k + part / 2) / (stripes * 2), math.tau / (stripes * 4), math.tau / (stripes * 2)
+            points = [m @ Vector((r * math.cos(t + turn), r * math.sin(t + turn), z)) for t, z in ((a, -high / 2), (a + d, -high / 2), (a + d + lean, high / 2), (a + lean, high / 2))]
+            s.add(points, [(0, 1, 2, 3)], "paint_yellow" if k % 2 else DEEP, tone=.5)
+
+
+def high_voltage(m, width):
+    """The warning sign that everybody knows, on the plane of m: a yellow triangle with a black border, and a flash with an arrow in it."""
+    def plate(points, z, material):  # points in any order, on a square of 612, Y goes down
+        x0, y0 = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
+        points = sorted(points, key=lambda p: math.atan2(y0 - p[1], p[0] - x0))
+        prism([((x - 306) * width / 489, (306 - y) * width / 489) for x, y in points], m, z, material)
+    for z, r, material in ((.012, 36, "paint_yellow"), (.022, 21, DEEP), (.032, 7, "paint_yellow")):
+        plate([(x + r * math.cos(a), y + r * math.sin(a)) for x, y, turn in ((306, 132, 270), (97, 479, 150), (515, 479, 30))
+               for a in (math.radians(turn + d) for d in range(-60, 61, 20))], z, material)
+    for points in (((289, 202), (338, 217), (291, 321), (239, 373)), ((239, 373), (291, 321), (364, 291), (311, 346)), ((364, 291), (313, 420), (298, 414), (311, 346)),
+                   ((275, 399), (298, 414), (289, 467)), ((298, 414), (313, 420), (289, 467)), ((313, 420), (343, 415), (289, 467))):
+        plate(points, .042, DEEP)
 
 
 @shape("battery")
 def battery(h):
-    slab(0, 0, 2.1, 2.1, 0, 2.55, DEEP)
-    for z in (.1, .95, 1.8):
-        slab(0, 0, 2.5, 2.5, z, z + .7)
+    """A simple white cube. All six sides are the same, with the warning sign for high voltage, so it can be turned in any way."""
+    e, c = 1.32, Vector((0, 0, h / 2))
+    s.box(frame(c, X, Y, Z), (e * 2, e * 2, e * 2), SHELL, .1, .5)
+    for n in (X, -X, Y, -Y, Z, -Z):
+        up = Y if n in (Z, -Z) else Z
+        high_voltage(frame(c + n * e, up.cross(n), up, n), 1.7)
 
 
 @shape("power_distributor")
@@ -776,11 +822,9 @@ def antenna(h):
 
 @shape("grapple_fixture")
 def grapple_fixture(h):
-    """Where an arm holds a ship: a strong plate, a pin with a head between three guides, and a yellow ring to aim at."""
-    slab(0, 0, 2.5, 2.5, 0, .22)
-    for x in (-1, 1):
-        for y in (-1, 1):
-            slab(x * 1.05, y * 1.05, .3, .3, .2, .34, "steel", .03)
+    """Where an arm holds a ship: a strong plate, a pin with a head between three guides, a yellow ring to aim at, and stripes that warn."""
+    slab(0, 0, 2.5, 2.5, 0, .22, DEEP)
+    hazard(frame(Vector((0, 0, .215)), X, Y, Z), 2.4, 2.4, base=False)  # nobody should stand between this and the arm
     drum(0, 0, 1.0, .2, .36, DEEP)
     s.lathe(frame(Vector((0, 0, .3)), X, Y, Z), [(.95, 0), (.95, .13), (.7, .13), (.7, 0)], "paint_yellow", 32, .5)
     drum(0, 0, .34, .34, .6, "steel", 24)
@@ -987,12 +1031,12 @@ def cargo_rail(h):
 
 @shape("berthing_arm")
 def berthing_arm(h):
-    slab(-8.4, 0, 2.2, 2.4, 0, 1.0)
-    drum(-8.4, 0, 1.0, 1.0, h - .05)
-    slab(-4.2, 0, 7.4, .8, 1.3, 2.1)
-    drum(0, 0, .8, .9, h - .15)
-    slab(4.2, 0, 7.4, .65, 1.35, 2.05)
-    slab(8.5, 0, 1.6, 2.3, .8, 2.5)
+    """The arm as the game shows it, half open, for the sheet of all components: its three parts put together."""
+    turn = lambda x, y, z, degrees: s.Matrix.Translation(Vector((x, y, z))) @ s.Matrix.Rotation(math.radians(degrees), 4, "Z")
+    for part, m in ((arm_carriage, turn(-7.5, -3, 1.5, 0)), (arm_upper, turn(-7.5, -3, 1.5, 0)), (arm_fore, turn(6.5, -3, 1.5, 148))):
+        first = len(s.verts)
+        part()
+        s.verts[first:] = [m @ Vector(v) for v in s.verts[first:]]
 
 
 # the same arm in three parts that move, see AMercatorYard::Draw. X runs along a part, from the joint at 0 to the next one at 14 m
@@ -1020,7 +1064,10 @@ def arm_fore():
     drum(12.6, 0, .7, -.5, 1.6)
     slab(13.3, 0, .7, 2.6, -.6, .6, "steel")
     for y in (-1.15, 1.15):  # the claws around a beam
-        slab(14.1, y, 1.5, .35, -.45, .45, "rust")
+        slab(14.1, y, 1.5, .35, -.45, .45, DEEP)
+        n = Vector((0, 1 if y > 0 else -1, 0))
+        hazard(frame(Vector((14.1, y, 0)) + n * .175, Z.cross(n), Z, n), 1.44, .84, .4)
+        hazard(frame(Vector((14.1, y, .45)), X, Y, Z), 1.44, .3, .3)
 
 
 @shape("transfer_cabin")
@@ -1508,6 +1555,63 @@ def radiator_rim():
     s.box(frame(Vector((2.68, 0, 0)), X, Y, Z), (.13, CELL, .34), SHELL, .03, .5)
 
 
+@piece("solar_panel")
+def solar_panel():
+    """Two leaves of dark blue cells on a thin frame, on both sides. A wing is folded like paper when it is brought here, so there is a hinge every half block. X leads away from the ship."""
+    for y in (-1, 1):
+        for x in (-1, 1):
+            s.box(frame(Vector((x * 1.375, y * 1.29, 0)), X, Y, Z), (2.62, 2.3, .07), "cells", .005, .5)
+        s.box(frame(Vector((0, y * 2.52, 0)), X, Y, Z), (CELL, .1, .16), SHELL, .02, .5)
+        s.box(frame(Vector((0, y * .07, 0)), X, Y, Z), (CELL, .07, .14), SHELL, .015, .5)
+    for x in (-HALF, 0, HALF):
+        s.box(frame(Vector((x, 0, 0)), X, Y, Z), (.1, 5.1, .13), DEEP, .015, .5)
+        for y in (-1.29, 1.29):
+            s.box(frame(Vector((x, y, 0)), X, Y, Z), (.2, .3, .2), SHELL, .03, .5)
+
+
+def mast(at):
+    """The mast between two rows of panels: four bars with crosses, and the cable. It runs along Y, X = at."""
+    for x in (-.2, .2):
+        for z in (-.24, .24):
+            s.box(frame(Vector((at + x, 0, z)), X, Y, Z), (.09, CELL, .09), SHELL, .015, .5)
+    for k in range(4):
+        a, b = -HALF + k * CELL / 4, -HALF + (k + 1) * CELL / 4
+        for x in (-.2, .2):
+            strut((at + x, a, -.24 if k % 2 else .24), (at + x, b, .24 if k % 2 else -.24), .06, .06, "steel")
+        s.box(frame(Vector((at, a, 0)), X, Y, Z), (.52, .1, .6), DEEP, .02, .5)
+    s.tube((at, -HALF, 0), (at, HALF, 0), .085, "copper", 10)
+
+
+@piece("solar_mast")
+def solar_mast():
+    mast(HALF)
+
+
+def solar_end(way, root):
+    def build():
+        if root:  # the drive that turns the wing, and where the current comes in
+            s.lathe(frame(Vector((HALF, way * 2.3, 0)), Z, X, Y), [(.3, -.42), (.52, -.36), (.52, .3), (.42, .42)][::1], SHELL, 28, .5)
+            s.lathe(frame(Vector((HALF, way * 2.3, 0)), Z, X, Y), [(.53, -.1), (.57, -.08), (.57, .08), (.53, .1)], "paint_yellow", 28, .5)
+            s.box(frame(Vector((HALF, way * 2.68, 0)), X, Y, Z), (1.5, .14, 1.1), DEEP, .04, .5)
+        else:
+            s.box(frame(Vector((HALF, way * 2.7, 0)), X, Y, Z), (1.0, .1, .7), SHELL, .03, .5)
+            s.box(frame(Vector((HALF, way * 2.7, 0)), X, Y, Z), (.5, .12, .74), "paint_yellow", .03, .5)
+    return build
+
+
+for way, name in ((1, "a"), (-1, "b")):
+    PIECES["solar_root_" + name] = solar_end(way, True)
+    PIECES["solar_tip_" + name] = solar_end(way, False)
+
+
+@piece("solar_foot")
+def solar_foot():
+    """Holds a panel that has no second one beside it, so no mast. X leads away from the ship."""
+    for y in (-1.6, 1.6):
+        s.box(frame(Vector((-2.68, y, 0)), X, Y, Z), (.14, .8, .6), DEEP, .03, .5)
+        s.box(frame(Vector((-2.5, y, 0)), X, Y, Z), (.4, .3, .3), SHELL, .03, .5)
+
+
 for end in ENDS:
     for kind in ("home", "dark"):
         PIECES["window_%s_%s" % (kind, end)] = outside(kind, end)
@@ -1784,7 +1888,7 @@ def main():
         def build(f=SHAPES[i], h=h, i=i):
             f(h)
             for v in s.verts:
-                assert i.endswith("_head") or abs(v.x) <= a / 2 + .02 and abs(v.y) <= b / 2 + .02 and -.001 <= v.z <= h + .03, "%s leaves its box at %s" % (i, v)
+                assert i.endswith("_head") or i == "berthing_arm" or abs(v.x) <= a / 2 + .02 and abs(v.y) <= b / 2 + .02 and -.001 <= v.z <= h + .03, "%s leaves its box at %s" % (i, v)
                 v.z -= h / 2
             assert i in extra or min(v.z for v in s.verts) < -h / 2 + .06, "%s does not stand on its foot" % i
         make("base_" + i, build)

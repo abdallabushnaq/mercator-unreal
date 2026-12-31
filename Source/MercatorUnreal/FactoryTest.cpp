@@ -91,6 +91,8 @@ bool FFactoryTest::RunTest(const FString&)
 			if (bClamps)
 				TestEqual("a clamp for every container", A.Count(Catalogue, TEXT("container_clamp")), Plan.Containers);
 			TestTrue("the port leads into a passage", People(A) == 1);
+			TestTrue("the sun keeps the crew alive", Factory.Energy(A).Sun >= (Plan.Crew + Plan.Passengers) * FFactory::AliveKilowatts);
+			AddInfo(FString::Printf(TEXT("ENERGY %s: reactors %.0f MW, sun %.0f kW, batteries %.0f MWh"), *A.Name, Factory.Energy(A).Reactors / 1000, Factory.Energy(A).Sun, Factory.Energy(A).Stored));
 			TestTrue("the water fits into the tanks", A.Water <= A.Count(Catalogue, TEXT("water_tank")) * FFactory::WaterInTank);
 			TestTrue("it is strong enough", Factory.Acceleration(A) > 0.13);
 			TestTrue("not wider than a berth", A.Bounds().GetSize().Y <= 2 * FFactory::HalfShip);
@@ -206,6 +208,17 @@ bool FFactoryTest::RunTest(const FString&)
 					Work += Stores.Work[G];
 				}
 				TestTrue("all water for the people is on the rings", Up >= Stores.PeopleTanks);
+				int32 InRings = 0, Still = 0;
+				for (const FPart& P : A.Parts)
+					if (P.Type == Catalogue.Find(TEXT("battery")))
+						++(P.Frame > 0 ? InRings : Still);
+				const FFactory::FEnergy Energy = Factory.Energy(A);
+				TestTrue("the reactors are enough", Energy.Reactors >= Plan.People * (FFactory::LifeKilowatts + 8 * Plan.Food));
+				TestTrue("the sun keeps everybody alive", Energy.Sun >= Plan.People * FFactory::AliveKilowatts);
+				TestTrue("the batteries do that for three days", Still * FFactory::BatteryMegawattHours * 1000 >= Plan.People * FFactory::AliveKilowatts * FFactory::AliveHours);
+				TestTrue("the rings live for a day when their bearings fail", InRings * FFactory::BatteryMegawattHours * 1000 >= Plan.People * FFactory::LifeKilowatts * FFactory::RingHours);
+				AddInfo(FString::Printf(TEXT("ENERGY %s: reactors %.0f MW, sun %.0f kW from %d panels, batteries %d on the spine and %d in the rings, %.0f MWh"), *A.Name, Energy.Reactors / 1000, Energy.Sun,
+					A.Count(Catalogue, TEXT("solar_panel")), Still, InRings, Energy.Stored));
 				TestEqual("all water for the ships is on the spine", OnSpine, Stores.ShipTanks);
 				TestEqual("all stores for the people are on the rings", Fed, Own);
 				TestEqual("what the industry needs stands still", Industry, Work);
@@ -406,6 +419,26 @@ bool FFactoryTest::RunTest(const FString&)
 				TestEqual("pipes across the wing", Wrong, 0);
 				TestEqual("one pipe along the spine", Has(Wing, TEXT("radiator_root")), 2);
 				TestEqual("one at the outer end", Has(Wing, TEXT("radiator_tip")), 2);
+			}
+			// two rows of solar panels share one mast on each side of the spine; it begins at the spine and ends at the tip
+			for (const int32 Side : {1, -1})
+			{
+				FAssembly Wing = Of(TEXT("beam"), {{0, 0, 0}, {1, 0, 0}});
+				for (int32 X = 0; X < 2; ++X)
+					for (int32 Y = 1; Y < 4; ++Y)
+						Wing.Add(Catalogue, TEXT("solar_panel"), FIntVector(X * 4, Side * Y * 4, 1));
+				TestEqual("every panel", Has(Wing, TEXT("solar_panel")), 6);
+				TestEqual("one mast", Has(Wing, TEXT("solar_mast")), 3);
+				TestEqual("one foot of the mast", Has(Wing, TEXT("solar_root_a")) + Has(Wing, TEXT("solar_root_b")), 1);
+				TestEqual("one tip of the mast", Has(Wing, TEXT("solar_tip_a")) + Has(Wing, TEXT("solar_tip_b")), 1);
+				for (const FAssembly::FPiece& P : Wing.Pieces(Catalogue))
+				{
+					const double Outside = P.At.GetRotation().RotateVector(FVector(0, P.Shape.EndsWith(TEXT("_a")) ? 1 : -1, 0)).Y * Side;
+					if (P.Shape.StartsWith(TEXT("solar_root")))
+						TestTrue("the foot is at the spine", Outside < -0.9);
+					if (P.Shape.StartsWith(TEXT("solar_tip")))
+						TestTrue("the tip is outside", Outside > 0.9);
+				}
 			}
 			// a row of homes in every direction: the band of windows ends only at the ends, on both long sides
 			for (const FIntVector& Step : {FIntVector(1, 0, 0), FIntVector(0, 1, 0)})

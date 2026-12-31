@@ -70,6 +70,8 @@ FAssembly AMercatorStudioMode::Sample(const FCatalogue& Catalogue, const FString
 	if (Name == TEXT("n_tee")) { Row(Beam, X * -2, X, 5); Row(Beam, Z, Z, 2); }
 	if (Name == TEXT("n_cross")) { Row(Beam, X * -2 + Z * 2, X, 5); Row(Beam, Z * 0, Z, 2); Row(Beam, Z * 3, Z, 2); Row(Beam, Y * -2 + Z * 2, Y, 2); Row(Beam, Y + Z * 2, Y, 2); }
 	if (Name == TEXT("n_four")) { for (const FIntVector& At : {X * 0, Y, Z, Y + Z}) Row(Beam, X * -2 + At, X, 4); }
+	if (Name == TEXT("n_wing")) { Row(Beam, X * -1, X, 2); for (int32 K = 1; K < 4; ++K) for (const int32 At : {-4, 0}) A.Add(Catalogue, TEXT("solar_panel"), FIntVector(At - 2, K * C - C / 2, 0)); }
+	if (Name == TEXT("n_power")) { Row(Beam, X * -1, X, 3); for (int32 K = 0; K < 12; ++K) A.Add(Catalogue, TEXT("battery"), FIntVector(K / 4 * 2 - 2, K % 2 * 2 - 2, K / 2 % 2 * 2 + 2)); }
 	if (Name == TEXT("n_way")) { Row(Way, X * -1, X, 3); }
 	if (Name == TEXT("n_way_corner")) { Row(Way, X * 0, X, 2); Row(Way, X + Z, Z, 1); }
 	if (Name == TEXT("n_way_tee")) { Row(Way, X * -1, X, 3); Row(Way, Z, Z, 1); }
