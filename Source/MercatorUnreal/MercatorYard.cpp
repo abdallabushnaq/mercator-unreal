@@ -5,6 +5,8 @@
 #include "MercatorPath.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+#include "StaticMeshResources.h"
 #include "Components/RectLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Components/SpotLightComponent.h"
@@ -27,6 +29,8 @@
 #include "GameFramework/WorldSettings.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMercatorYard, Log, All);
+/** What our own code costs, for Tools/build.sh speed. */
+CSV_DEFINE_CATEGORY(Mercator, true);
 
 namespace
 {
@@ -588,6 +592,7 @@ void AMercatorBlocks::Burn(const FShipBody& Body, TConstArrayView<double> Power,
 
 void AMercatorBlocks::Keep(double Seconds, const FVector& Push)
 {
+	CSV_SCOPED_TIMING_STAT(Mercator, Balance);
 	TArray<double> Turned;
 	for (int32 F = 1; F < Angles.Num(); ++F)
 		Turned.Add(FMath::DegreesToRadians(Angles[F]));
@@ -680,6 +685,7 @@ void AMercatorBlocks::ShowLine(const FCatalogue& Catalogue, int32 Line)
 
 void AMercatorBlocks::Tick(float DeltaSeconds)
 {
+	CSV_SCOPED_TIMING_STAT(Mercator, Rings);
 	Super::Tick(DeltaSeconds);
 	// all lamps of a ship blink together, but every ship has its own moment
 	if (const int32 On = FMath::Frac(GetWorld()->GetTimeSeconds() / 1.5 + Late) < 0.2 || !bBlinks ? 1 : 0; On != Lit)
@@ -690,10 +696,16 @@ void AMercatorBlocks::Tick(float DeltaSeconds)
 		for (UPointLightComponent* L : Flashes)
 			L->SetVisibility(On == 1);
 	}
+	// thousands of parts hang on a pivot, so it is turned only when somebody sees it
+	Waited += DeltaSeconds;
+	const bool bTurn = !IsHidden() && (!bCoarse || Waited > 0.1);
+	if (bTurn)
+		Waited = 0;
 	for (int32 F = 1; F < Pivots.Num(); ++F)
 	{
 		Angles[F] = FMath::Fmod(Angles[F] + Assembly.Frames[F].TurnsPerMinute * (Keeper.Rings.IsValidIndex(F - 1) ? Keeper.Rings[F - 1].Speed : 1.0) * 6.0 * DeltaSeconds, 360.0);
-		Pivots[F]->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angles[F])));
+		if (bTurn)
+			Pivots[F]->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angles[F])));
 	}
 }
 
@@ -775,6 +787,11 @@ void AMercatorYard::BeginPlay()
 		Around.Add(FDebris::Around(A, At / 100));
 		Asteroids.Add(FDebris::Asteroid(Plan, FVector(At.X / 100 + A.Bounds().GetCenter().X * MercatorGrid::Metres, At.Y / 100, At.Z / 100), I));
 
+		AMercatorMap::FThing& Sign = Rocks.AddDefaulted_GetRef();
+		Sign.Name = Plan.AsteroidName;
+		Sign.At = Asteroids.Last().At * 100;
+		Sign.Asteroid = Plan.AsteroidSize * FDebris::Reach * 2;
+
 		for (int32 S = 0; S < FMath::Min(Plan.Docked.Num(), A.Berths.Num()); ++S)
 			if (const FAssembly* Ship = Ships.Find(Plan.Docked[S]))
 			{
@@ -805,7 +822,8 @@ void AMercatorYard::PutStones(TArray<FStone> Asteroids, TConstArrayView<FBox> Ar
 	for (const bool bUpper : {false, true})
 	{
 		AActor* Field = GetWorld()->SpawnActor<AActor>();
-		(bUpper ? Upper : Scenery.Add_GetRef(Field)) = Field;
+		if (bUpper)
+			Upper = Field;
 		USceneComponent* Root = NewObject<USceneComponent>(Field);
 		Field->SetRootComponent(Root);
 		Root->RegisterComponent();
@@ -837,6 +855,17 @@ void AMercatorYard::PutStones(TArray<FStone> Asteroids, TConstArrayView<FBox> Ar
 				const float Data[] = {(float)Scale(S), S.Colour.R, S.Colour.G, S.Colour.B, 1.0f};
 				C->SetCustomData(N, Data);
 			}
+			// the circle on the map is a bit wider than the rock is, seen from above
+			for (int32 N = 0; I == 0 && N < Heap.Places.Num() && Rocks.IsValidIndex(N); ++N)
+			{
+				const FPositionVertexBuffer& Points = C->GetStaticMesh()->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+				double Wide = 0;
+				for (uint32 V = 0; Points.GetVertexData() && V < Points.GetNumVertices(); ++V)
+					Wide = FMath::Max(Wide, FVector::Dist2D(Heap.Places[N].TransformPosition(FVector(Points.VertexPosition(V))), Rocks[N].At));
+				if (Wide > 0)
+					Rocks[N].Asteroid = Wide / 100 * 2 * 1.08;
+				UE_LOG(LogMercatorYard, Display, TEXT("circle of %s: %.0f m for a rock of %.0f m"), *Rocks[N].Name, Rocks[N].Asteroid, Heap.Stones[N].Size);
+			}
 			Heap.Seen.Init(1.0f, Heap.Stones.Num());
 			C->RegisterComponent();
 			Heap.Drawn = C;
@@ -849,9 +878,10 @@ static TAutoConsoleVariable<float> CVarStones(TEXT("mercator.Stones"), 1.0f, TEX
 
 void AMercatorYard::DrawStones()
 {
+	CSV_SCOPED_TIMING_STAT(Mercator, Stones);
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
-	if (!Pawn || bFar)
+	if (!Pawn)
 		return;
 	const bool bMap = Pawn->View.Distance > FStrategyCamera::Map;
 	if (Upper && Upper->IsHidden() != bMap)
@@ -860,7 +890,12 @@ void AMercatorYard::DrawStones()
 	const FVector Eye = Pawn->View.Eye() / 100, Focus = Pawn->View.Focus / 100;
 	for (FHeap& Heap : Heaps)
 	{
-		if (Heap.Stones[0].Shape == 0 || (Heap.bUpper && bMap))
+		if (Heap.Stones[0].Shape == 0)
+			continue;
+		// on the map stones are smaller than a pixel and nearly black
+		if (Heap.Drawn->IsVisible() == bMap)
+			Heap.Drawn->SetVisibility(!bMap);
+		if (bMap)
 			continue;
 		for (int32 N = 0; N < Heap.Stones.Num(); ++N)
 		{
@@ -902,6 +937,7 @@ AMercatorBlocks* AMercatorYard::OnMap(const APlayerController& Player, const FVe
 
 void AMercatorYard::DrawMap()
 {
+	CSV_SCOPED_TIMING_STAT(Mercator, Map);
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
 	if (!Pawn)
@@ -914,12 +950,18 @@ void AMercatorYard::DrawMap()
 		bFar = bNow;
 		for (AActor* A : Scenery)
 			A->SetActorHiddenInGame(bFar);
-		for (UInstancedStaticMeshComponent* A : Arms)
-			A->SetVisibility(!bFar);
-		for (USceneComponent* C : Carriers)
-			C->SetHiddenInGame(bFar, true);
 	}
-	TArray<AMercatorMap::FThing> Things;
+	if (const bool bNow = Pawn->View.Distance > FStrategyCamera::Map * 1.1; bNow != bArrows)
+	{
+		bArrows = bNow;
+		for (UInstancedStaticMeshComponent* A : Arms)
+			A->SetVisibility(!bArrows);
+		for (USceneComponent* C : Carriers)
+			C->SetHiddenInGame(bArrows, true);
+	}
+	for (AMercatorBlocks* S : Stations)
+		S->bCoarse = bArrows;
+	TArray<AMercatorMap::FThing> Things = Rocks;
 	for (int32 I = 0; I < Stations.Num(); ++I)
 	{
 		int32 Docked = 0;
@@ -950,7 +992,10 @@ AMercatorBlocks* AMercatorYard::Skip(const FString& Ship, EStage Stage, double M
 void AMercatorYard::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	Traffic.Advance(DeltaSeconds);
+	{
+		CSV_SCOPED_TIMING_STAT(Mercator, Traffic);
+		Traffic.Advance(DeltaSeconds);
+	}
 	for (int32 I = 0; I < Stations.Num(); ++I)
 	{
 		// an arm that pushes a ship away pushes the station the other way
@@ -968,6 +1013,7 @@ void AMercatorYard::Tick(float DeltaSeconds)
 
 void AMercatorYard::DrawArms()
 {
+	CSV_SCOPED_TIMING_STAT(Mercator, Arms);
 	static const TCHAR* Names[] = {TEXT("piece_arm_carriage"), TEXT("piece_arm_upper"), TEXT("piece_arm_fore")};
 	int32 Next = 0;
 	auto Place = [&](const FVector& At, const FVector& Along)
@@ -1021,6 +1067,7 @@ bool AMercatorYard::IsShown(int32 I, bool bOnMap) const
 
 void AMercatorYard::DrawPath(int32 I)
 {
+	CSV_SCOPED_TIMING_STAT(Mercator, Paths);
 	const FVoyage& V = Traffic.Ships[I];
 	if (!Ways.IsValidIndex(I))
 	{
@@ -1091,6 +1138,7 @@ void AMercatorYard::DrawArrows(int32 I)
 
 void AMercatorYard::Draw()
 {
+	CSV_SCOPED_TIMING_STAT(Mercator, Draw);
 	DrawArms();
 	for (int32 I = 0; I < Traffic.Ships.Num() && I < Flying.Num(); ++I)
 	{
@@ -1098,7 +1146,9 @@ void AMercatorYard::Draw()
 		DrawArrows(I);
 	}
 	DrawMap();
-	for (int32 I = 0; I < Traffic.Ports.Num(); ++I)
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
+	for (int32 I = 0; I < Traffic.Ports.Num() && !bArrows; ++I)
 	{
 		for (const FPortBerth& B : Traffic.Ports[I].Berths)
 			for (int32 K = 0; K < B.Parts.Num(); ++K)
@@ -1109,13 +1159,18 @@ void AMercatorYard::Draw()
 	{
 		const FVoyage& V = Traffic.Ships[I];
 		AMercatorBlocks* B = Flying[I];
-		B->SetActorHiddenInGame(V.IsAway() || bFar);
+		B->SetActorHiddenInGame(V.IsAway() || bArrows);
 		if (V.IsAway())
+			continue;
+		// a hidden ship: only where it is counts, for the camera that follows it
+		if (bArrows && (!Pawn || Pawn->Followed != B) && (GFrameCounter + I) % 16)
 			continue;
 		FFlight Now = V.Flight;  // a little farther than the last step
 		Now.Position += Now.Velocity * Traffic.Rest;
 		Now.Yaw += Now.Spin * Traffic.Rest;
 		B->SetActorLocationAndRotation(Now.Nose(V.Body) * 100, FRotator(0, FMath::RadiansToDegrees(Now.Yaw), 0));
+		if (bArrows)
+			continue;
 		for (int32 K = 0; K < V.Holds.Num(); ++K)
 			B->SetCargo(Catalogue, V.Holds[K], V.Goods[K]);
 		B->ShowCargo(Catalogue);

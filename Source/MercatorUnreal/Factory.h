@@ -21,7 +21,9 @@ struct FStationPlan
 	/** Colour of the dust from its asteroid, and how thick it is. */
 	FLinearColor Dust = FLinearColor(1.0f, 0.95f, 0.88f);
 	double Thick = 1;
-	/** The asteroid below it: diameter in metres, and its colour. */
+	/** The asteroid below it. It is small, so it has only a designation as today: the year of its discovery, a letter for the half of the month, and letters and digits in the order they were found. */
+	FString AsteroidName;
+	/** Its diameter in metres, and its colour. */
 	double AsteroidSize = 2000;
 	FLinearColor AsteroidColour = FLinearColor(0.05f, 0.045f, 0.04f);
 	/** The part of its own food that it grows. */

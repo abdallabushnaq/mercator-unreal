@@ -80,6 +80,15 @@ void AMercatorDust::Tick(float DeltaSeconds)
 		Fog->SetVisibility(Step < 2);
 		ShownBright = -1;
 	}
+	if (const bool bNow = Pawn->View.Distance > 1000000.0; bNow != bDark)
+	{
+		bDark = bNow;
+		for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)
+			Sun->GetLightComponent()->SetVisibility(!bDark);
+		Picture->Settings.bOverride_DynamicGlobalIlluminationMethod = Picture->Settings.bOverride_ReflectionMethod = bDark;
+		Picture->Settings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
+		Picture->Settings.ReflectionMethod = EReflectionMethod::None;
+	}
 	// every asteroid has its own dust; between two stations it changes slowly
 	FLinearColor Colour(0, 0, 0);
 	double All = 0, Thick = 0;

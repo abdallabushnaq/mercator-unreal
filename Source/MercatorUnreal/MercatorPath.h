@@ -91,6 +91,8 @@ public:
 		/** A ship that stands still has no direction. */
 		bool bMoves = true;
 		bool bStation = false, bChosen = false;
+		/** Diameter of the circle around an asteroid in metres. It lies as deep as the middle of the rock. */
+		double Asteroid = 0;
 	};
 	void Show(const TArray<FThing>& Things, const struct FStrategyCamera& View);
 	/** 0 near, 1 far away. */
@@ -105,6 +107,9 @@ private:
 	TObjectPtr<class UInstancedStaticMeshComponent> Signs;
 	UPROPERTY()
 	TObjectPtr<class UInstancedStaticMeshComponent> Ground;
+	/** Circles of the asteroids, far below the plane. */
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> Deep;
 	UPROPERTY()
 	TObjectPtr<class UMaterialInstanceDynamic> Look;
 	UPROPERTY()

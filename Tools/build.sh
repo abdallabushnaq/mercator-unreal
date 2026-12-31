@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|all      (Git Bash). UE can point to another place of the engine.
+# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|speed|all      (Git Bash). UE can point to another place of the engine.
 set -o pipefail
 UE="${UE:-/f/Epic Games/UE_5.9}"
 cd "$(dirname "$0")/.." || exit 1
@@ -49,7 +49,13 @@ best()  { local level ok=0; rm -rf Saved/Best
           for level in $(python Tools/best_pictures.py levels | tr -d '\r'); do
             SIZE=3840x2160 INTO="$ROOT/Saved/Best/$level" take "best$level" "$level" "-Only=$(python Tools/best_pictures.py names "$level" | tr -d '\r')" -Clean -Settle=2 || ok=1
           done; python Tools/best_pictures.py save && return $ok; }
+# where the time of a frame goes in some pictures of the yard: speed y3 t3
+speed() { local name before="${MORE:-}"; mkdir -p Saved/Speed
+          for name in "$@"; do
+            MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" /Game/Maps/Yard -game -RenderOffScreen -ForceRes -ResX=${SIZE%x*} -ResY=${SIZE#*x} -Shots="$ROOT/Saved/Speed" -Only=$name -Settle=2 ${before:+"$before"} \
+              -ExecCmds="csvprofile start, r.GPUCsvStatsEnabled 1, t.MaxFPS 0, r.VSync 0" $FAST -nosound -abslog="$ROOT/Saved/Logs/speed.txt" > /dev/null 2>&1; python Tools/speed.py "$name"
+          done; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups;; best) best;; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups;; best) best;; speed) speed "${@:2}";; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac

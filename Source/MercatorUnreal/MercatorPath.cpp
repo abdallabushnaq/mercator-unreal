@@ -286,6 +286,8 @@ void AMercatorMap::Show(const TArray<FThing>& Things, const FStrategyCamera& Vie
 		Look = MakeLook(this);
 		Ground = Make(this, Look);
 		Ground->SetTranslucentSortPriority(-10);
+		Deep = Make(this, Look);
+		Deep->SetTranslucentSortPriority(-5);
 		Signs = Make(this, Look);
 		Signs->SetTranslucentSortPriority(5);
 	}
@@ -296,6 +298,7 @@ void AMercatorMap::Show(const TArray<FThing>& Things, const FStrategyCamera& Vie
 	Look->SetScalarParameterValue(TEXT("Strong"), Seen);
 	Signs->ClearInstances();
 	Ground->ClearInstances();
+	Deep->ClearInstances();
 	const double Wide = 500000;
 	Put(Ground, FVector(-Wide * 50, 0, PlaneZ - 100), FVector(Wide * 50, 0, PlaneZ - 100), Wide, Square(View), 0, 30);
 
@@ -326,7 +329,13 @@ void AMercatorMap::Show(const TArray<FThing>& Things, const FStrategyCamera& Vie
 
 	// no name covers another name or a sign. Places are measured to the right and forward as the camera sees them.
 	TArray<FBox2D> Taken;
-	auto Seat = [&](const FVector& At) { return FVector2D(At | Right, At | Forward); };
+	const FVector Eye = View.Eye();
+	auto Seat = [&](const FVector& Where)
+	{
+		// what lies deeper counts where one sees it on the plane
+		const FVector At = Eye.Z - Where.Z > 1 ? Eye + (Where - Eye) * ((Eye.Z - PlaneZ) / (Eye.Z - Where.Z)) : Where;
+		return FVector2D(At | Right, At | Forward);
+	};
 	auto Block = [&](const FVector2D& Middle, const FVector2D& Half) { Taken.Add(FBox2D(Middle - Half, Middle + Half)); };
 	auto Advance = [](TCHAR C) { return C == 'I' || C == ' ' || C == '1' ? 0.4 : C == 'M' || C == 'W' ? 0.92 : 0.7; };
 	auto Name = [&](const FThing& T, const FVector& At, double Beside, double Size, const FColor& Colour)
@@ -352,8 +361,40 @@ void AMercatorMap::Show(const TArray<FThing>& Things, const FStrategyCamera& Vie
 			return;
 		}
 	};
+	/** Writes a name around a circle, below it, and gives back how far out it is. */
+	auto Around = [&](const FString& Name, const FVector& At, double Ring, double Size, const FColor& Colour)
+	{
+		const double Radius = Ring * 50 + Size * 0.75;
+		const FString Text = Name.ToUpper();
+		double Angle = 0;
+		for (const TCHAR C : Text)
+			Angle -= Advance(C) * 1.6 * Size / Radius / 2;
+		for (const TCHAR C : Text)
+		{
+			const double Step = Advance(C) * 1.6 * Size / Radius;
+			const FVector Out = Forward * -FMath::Cos(Angle + Step / 2) + Right * FMath::Sin(Angle + Step / 2);
+			Write(FString::Chr(C), At + Out * Radius, -Out, Size, Colour, EHTA_Center);
+			Block(Seat(At + Out * Radius), FVector2D(Size, Size) * 0.5);
+			Angle += Step;
+		}
+		return Radius;
+	};
+	const FColor Stone(150, 160, 165, 200);
+	// asteroids first, everything else lies on them
+	for (const FThing& T : Things)
+		if (T.Asteroid > 0 && T.Asteroid > 40 * Pixel)
+		{
+			Sign(Deep, T.At, 0, T.Asteroid + 16 * Pixel, 28, T.Asteroid / 2);
+			const double Down = (PlaneZ - T.At.Z) / 100;
+			const float Data[] = {0, 0, 29, (float)Down, 6};
+			Deep->SetCustomData(Deep->AddInstance(FTransform(FRotationMatrix::MakeFromXZ(FVector::UpVector, Forward).ToQuat(), T.At + FVector(0, 0, Down * 50), FVector(Down, 6, 1))), Data, true);
+			if (T.Asteroid > 180 * Pixel)
+				Around(T.Name, T.At, T.Asteroid, Letters(View, false) * 0.8, Stone);
+		}
 	for (const FThing& T : Things)
 	{
+		if (T.Asteroid > 0)
+			continue;
 		const double Half = T.bStation ? FMath::Max(350.0, 9 * Pixel) * 100 : Pixel * 900;
 		Block(Seat(T.At), FVector2D(Half, Half));
 	}
@@ -361,7 +402,7 @@ void AMercatorMap::Show(const TArray<FThing>& Things, const FStrategyCamera& Vie
 	for (int32 Rank = 0; Rank < 3; ++Rank)
 		for (const FThing& T : Things)
 		{
-			if ((T.bChosen ? 0 : T.bStation ? 1 : 2) != Rank)
+			if (T.Asteroid > 0 || (T.bChosen ? 0 : T.bStation ? 1 : 2) != Rank)
 				continue;
 			const double Size = Letters(View, T.bStation);
 			const FVector At(T.At.X, T.At.Y, PlaneZ);
@@ -380,23 +421,14 @@ void AMercatorMap::Show(const TArray<FThing>& Things, const FStrategyCamera& Vie
 				Name(T, At, FMath::Max(350.0, 9 * Pixel) * 115, Size, Colour);
 				continue;
 			}
-			// around the ring, below it
-			const double Radius = Ring * 50 + Size * 0.75;
-			const FString Text = T.Name.ToUpper();
-			double Angle = 0;
-			for (const TCHAR C : Text)
-				Angle -= Advance(C) * 1.6 * Size / Radius / 2;
-			for (const TCHAR C : Text)
-			{
-				const double Step = Advance(C) * 1.6 * Size / Radius;
-				const FVector Out = Forward * -FMath::Cos(Angle + Step / 2) + Right * FMath::Sin(Angle + Step / 2);
-				Write(FString::Chr(C), At + Out * Radius, -Out, Size, Colour, EHTA_Center);
-				Block(Seat(At + Out * Radius), FVector2D(Size, Size) * 0.5);
-				Angle += Step;
-			}
+			const double Radius = Around(T.Name, At, Ring, Size, Colour);
 			if (!T.Below.IsEmpty())
 				Write(T.Below, At - Forward * (Radius + Size * 1.1), Forward, Size * 0.5, FColor(170, 190, 215, 220), EHTA_Center);
 		}
+	// from far away the designation of an asteroid stands beside it, if there is room
+	for (const FThing& T : Things)
+		if (T.Asteroid > 40 * Pixel && T.Asteroid <= 180 * Pixel)
+			Name(T, T.At, T.Asteroid * 52, Letters(View, false) * 0.8, Stone);
 	for (int32 I = Next; I < Texts.Num(); ++I)
 		Texts[I]->SetVisibility(false);
 }

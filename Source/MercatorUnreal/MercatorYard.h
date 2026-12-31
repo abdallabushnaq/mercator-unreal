@@ -9,6 +9,7 @@
 #include "MercatorGameMode.h"
 #include "RingKeeper.h"
 #include "Traffic.h"
+#include "MercatorPath.h"
 #include "MercatorYard.generated.h"
 
 /** Copies that never move against each other. The engine measures all of them again whenever a ring turns, this one remembers how large they are together. */
@@ -61,6 +62,8 @@ public:
 	TArray<uint8> Served;
 	/** Shows only one line, or everything with INDEX_NONE. */
 	void ShowLine(const FCatalogue& Catalogue, int32 Line);
+	/** On the map: rings turn ten times in a second and not in every frame, nobody sees a difference, and it costs a lot. */
+	bool bCoarse = false;
 	/** The second line of its text. A docked ship has none. */
 	FString Facts;
 	/** Colour of the dust around it and how thick it is, 0 for a ship: it has none of its own. */
@@ -117,7 +120,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<class URectLightComponent>> HotLights;
 	double Hot = -1;
-	double Late = 0;
+	double Late = 0, Waited = 0;
 	int32 Lit = -1;
 };
 
@@ -158,7 +161,7 @@ private:
 	void Draw();
 	void DrawArms();
 	void DrawMap();
-	/** The asteroids and everything that floats around them. */
+	/** The asteroids and everything that floats around them. On the map the asteroids stay, they hide the back of their circles. */
 	void PutStones(TArray<FStone> Stones, TConstArrayView<FBox> Around);
 	/** Stones turn and drift. The ones towards the sun fade when they are in front of what the camera looks at, their shadows stay. */
 	void DrawStones();
@@ -180,6 +183,8 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> Scenery;
 	bool bFar = false;
+	/** On the map ships are arrows, so they, the arms and what is carried are not drawn. */
+	bool bArrows = false;
 	void DrawPath(int32 Ship);
 	/** Key P. Near the ships only the chosen one has a way and arrows, the map shows the ways of all. */
 	bool IsShown(int32 Ship, bool bOnMap) const;
@@ -202,6 +207,8 @@ private:
 	TArray<TObjectPtr<AMercatorBlocks>> Flying;
 	UPROPERTY()
 	TArray<TObjectPtr<AMercatorBlocks>> Stations;
+	/** Signs of the asteroids for the map. */
+	TArray<AMercatorMap::FThing> Rocks;
 	/** The second line of the text of a station while nothing happens. */
 	TArray<FString> Plain;
 	/** Containers between a ship and a pier, and the robots that carry them. */

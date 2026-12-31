@@ -1,5 +1,6 @@
 #include "Debris.h"
 
+#include "Internationalization/Regex.h"
 #include "Misc/AutomationTest.h"
 #include "Traffic.h"
 
@@ -29,6 +30,13 @@ bool FDebrisTest::RunTest(const FString&)
 		Top = Middle.Z = At.Z;
 		Asteroids.Add(FDebris::Asteroid(Designs.Stations[I], Middle, I));
 		const FStone& Stone = Asteroids.Last();
+		const FString& Name = Designs.Stations[I].AsteroidName;
+		int32 Same = 0;
+		for (const FStationPlan& Other : Designs.Stations)
+			Same += Other.AsteroidName == Name;
+		TestEqual(Name + " is the name of one asteroid", Same, 1);
+		FRegexMatcher Designation(FRegexPattern(TEXT("^2[123][0-9][0-9] [A-HJ-Y][A-HJ-Z][0-9]*$")), Name);
+		TestTrue(Name + " is a designation", Designation.FindNext());
 		TestTrue(Designs.Stations[I].Name + " floats free above its asteroid", Stations.Last().Min.Z > Stone.At.Z + Stone.Size * FDebris::Reach + 100);
 		const double Hours = FDebris::HoursAround(Stone.Size, At.Z - Stone.At.Z);
 		TestTrue(FString::Printf(TEXT("%s goes around it once in %.1f hours"), *Designs.Stations[I].Name, Hours), Hours > 2 && Hours < 12);
