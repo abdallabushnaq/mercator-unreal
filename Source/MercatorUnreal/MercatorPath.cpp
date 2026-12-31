@@ -4,7 +4,12 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/Font.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "StrategyCamera.h"
 
 namespace
@@ -35,12 +40,49 @@ namespace
 
 	UMaterialInstanceDynamic* MakeLook(AActor* Owner) { return UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Path")), Owner); }
 
+	/** Our own letters from Tools/make_letters.py: those of the engine are 26 points high and get blurry beside a ship. */
+	UFont* Letters()
+	{
+		static UFont* Font = nullptr;
+		if (Font)
+			return Font;
+		UFont* Engine = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/RobotoDistanceField"));
+		UTexture2D* Picture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Textures/letters"));
+		FString Json;
+		TSharedPtr<FJsonObject> Root;
+		const TSharedPtr<FJsonObject>* Places = nullptr;
+		if (!Picture || !FFileHelper::LoadFileToString(Json, *(FPaths::ProjectDir() / TEXT("Data/letters.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root || !Root->TryGetObjectField(TEXT("letters"), Places))
+		{
+			UE_LOG(LogTemp, Error, TEXT("LETTERS not found, the texts in space are blurry"));
+			return Font = Engine;
+		}
+		Font = NewObject<UFont>(GetTransientPackage());
+		Font->AddToRoot();
+		Font->FontCacheType = EFontCacheType::Offline;
+		Font->Textures.Add(Picture);
+		Font->Characters.SetNum(256);
+		for (const auto& Place : (*Places)->Values)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& At = Place.Value->AsArray();
+			const int32 Code = FCString::Atoi(*FString(Place.Key));
+			if (At.Num() != 3 || !Font->Characters.IsValidIndex(Code))
+				continue;
+			FFontCharacter& C = Font->Characters[Code];
+			C.StartU = int32(At[0]->AsNumber());
+			C.StartV = int32(At[1]->AsNumber());
+			C.USize = int32(At[2]->AsNumber());
+			C.VSize = int32(Root->GetNumberField(TEXT("high")));
+		}
+		Font->CacheCharacterCountAndMaxCharHeight();
+		return Font;
+	}
+
 	UTextRenderComponent* MakeText(AActor* Owner, const TCHAR* Material = TEXT("/Game/Materials/M_PathText"))
 	{
 		UTextRenderComponent* T = NewObject<UTextRenderComponent>(Owner);
 		T->SetupAttachment(Owner->GetRootComponent());
 		T->SetMobility(EComponentMobility::Movable);
-		T->SetFont(LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/RobotoDistanceField")));
+		T->SetFont(Letters());
 		T->SetTextMaterial(LoadObject<UMaterialInterface>(nullptr, Material));
 		T->SetHorizontalAlignment(EHTA_Center);
 		T->SetVerticalAlignment(EVRTA_TextCenter);

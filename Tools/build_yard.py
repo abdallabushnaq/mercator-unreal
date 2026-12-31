@@ -198,6 +198,17 @@ def plain_picture(file):
     return t
 
 
+def letter_picture():
+    """The distances of Tools/make_letters.py, not compressed and always in its full size."""
+    t = level.load_file("letters.png", "/Game/Textures")[0]
+    if t.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_DISTANCE_FIELD_FONT:
+        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DISTANCE_FIELD_FONT)
+        t.set_editor_property("srgb", False)
+        t.set_editor_property("virtual_texture_streaming", False)
+        t.set_editor_property("never_stream", True)
+        EAL.save_loaded_asset(t)
+
+
 def components(names):
     """Imports finished components and gives them their paint. The game finds them by their name, see AMercatorBlocks."""
     textures = {k: existing("/Game/Textures/" + n) for k, n in (("Grunge", "grunge"), ("Mask", "panels_mask"), ("Normal", "panels"))}
@@ -280,6 +291,53 @@ float all = 0;
 for (int i = 0; i < 4; i++) all += D::dust(p + s * (i - 1.5) * Cloud * 1.37, Gone.xyz, Cloud);
 return lerp(1, lerp(1, 0.32, smoothstep(0.42, 0.60, all / 4)), Strong).xxx;
 """, dict(place(m), Sun=(level.node(m, "VectorParameter", parameter_name="Sun", default_value=unreal.LinearColor(-.3, .73, -.62)), ""), Strong=number(m, "Strong", 1))), "EMISSIVE_COLOR")
+    level.finish(m)
+
+
+BEAM = """
+// q: metres, the tip of the mesh is at 0 and the beam goes along z. The lens is at Lens.x, its radius is Lens.y, the beam gets wider by Lens.z in every metre
+float3 o = float3(C.xy * Size.x, (50 - C.z) * Size.z), e = float3(P.xy * Size.x, (50 - P.z) * Size.z), d = e - o;
+float all = length(d);
+d /= all;
+float k = Lens.w * Lens.w, a = dot(d.xy, d.xy) - k * d.z * d.z, b = dot(o.xy, d.xy) - k * o.z * d.z, c = dot(o.xy, o.xy) - k * o.z * o.z;
+float root = b * b - a * c;
+if (Side > 0 || root <= 0) return 0;  // the far side of the mesh draws it, so the camera may be inside
+root = sqrt(root);
+a = abs(a) < 1e-6 ? 1e-6 : a;
+float s0 = min((-b - root) / a, (-b + root) / a), s1 = max((-b - root) / a, (-b + root) / a);
+if (a < 0) { if (d.z > 0) { s0 = s1; s1 = 1e6; } else { s1 = s0; s0 = 0; } }
+// between the lens and the end of the beam, and in front of what stands there
+float dz = abs(d.z) < 1e-5 ? 1e-5 : d.z, end = Reach * 1.3 + 4;
+float z0 = (Lens.x - o.z) / dz, z1 = (Lens.x + end - o.z) / dz;
+s0 = max(max(s0, 0), min(z0, z1));
+s1 = min(min(s1, all * Scene / Depth), max(z0, z1));
+if (s1 <= s0) return 0;
+float sum = 0;
+const int N = 24;
+for (int i = 0; i < N; i++)
+{
+  float3 q = o + d * lerp(s0, s1, (i + 0.5) / N);
+  float far = q.z - Lens.x, wide = Lens.y + far * Lens.z;
+  float x = length(q.xy) / wide;
+  sum += smoothstep(1, 0.3, x) / (wide * wide) * smoothstep(end, Reach * 0.9, far);
+}
+return sum / N * (s1 - s0) * Lens.z * Lens.z;  // what a lamp of one candela gives there, times metres
+"""
+
+
+def beam_look():
+    """The dust in the light of a searchlight. The grid of the volumetric fog is too coarse for it from near, so every pixel adds it up along its ray. See FBeam."""
+    m = level.new_material("M_Beam", shading_model=unreal.MaterialShadingModel.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_ADDITIVE, two_sided=True, disable_depth_test=True,
+                           use_translucency_vertex_fog=False, translucency_pass=unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF)
+    def local(kind):
+        t = level.node(m, "TransformPosition", transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD, transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+        level.wire(level.node(m, kind), t)
+        return t, ""
+    light = level.custom(m, BEAM, {"P": local("WorldPosition"), "C": local("CameraPositionWS"), "Side": (level.node(m, "TwoSidedSign"), ""),
+                                   "Scene": (level.node(m, "SceneDepth"), ""), "Depth": (level.node(m, "PixelDepth"), ""),
+                                   "Size": (level.node(m, "VectorParameter", parameter_name="Size"), ""), "Lens": (level.node(m, "VectorParameter", parameter_name="Lens"), "RGBA"),
+                                   "Reach": (level.node(m, "ScalarParameter", parameter_name="Reach", default_value=100), "")}, "FLOAT1")
+    level.end(level.custom(m, "return L * Colour.rgb;", {"L": (light, ""), "Colour": (level.node(m, "VectorParameter", parameter_name="Colour"), "")}), "EMISSIVE_COLOR")
     level.finish(m)
 
 
@@ -464,8 +522,12 @@ def path_looks():
         level.end(mask, prop)
     level.finish(m)
 
+    letter_picture()
     for name, over in (("M_PathText", False), ("M_MapText", True)):  # nothing hides the names on the map
-        text_look(name, disable_depth_test=over, **flat)
+        # The smoothing over several pictures does not know how a text moves and would smear it, so it comes after that; its edges are smooth by themselves.
+        # Nothing can hide what is drawn so late, so the texts of the ways stay before it
+        late = {"translucency_pass": unreal.MaterialTranslucencyPass.MTP_AFTER_MOTION_BLUR} if over else {}
+        text_look(name, disable_depth_test=over, **{**flat, **late})
 
 
 def text_look(name, **flat):
@@ -473,7 +535,7 @@ def text_look(name, **flat):
     font = level.node(m, "FontSampleParameter", font=existing("/Engine/EngineFonts/RobotoDistanceField"), font_texture_page=0, parameter_name="Font")
     colour = level.node(m, "VertexColor")
     level.end(colour, "EMISSIVE_COLOR")
-    level.end(level.custom(m, "float w = max(fwidth(D), 0.02); return smoothstep(0.5 - w, 0.5 + w, D) * A;", {"D": (font, "A"), "A": (colour, "A")}, "FLOAT1"), "OPACITY")
+    level.end(level.custom(m, "float w = max(0.7 * fwidth(D), 0.002); return smoothstep(0.5 - w, 0.5 + w, D) * A;", {"D": (font, "A"), "A": (colour, "A")}, "FLOAT1"), "OPACITY")
     level.finish(m)
 
 
@@ -538,6 +600,7 @@ def main():
     distance_look()
     dust_looks()
     path_looks()
+    beam_look()
     rock_look()
     components(FINISHED + shapes())
     level.load_mesh("container")

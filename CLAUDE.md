@@ -12,6 +12,7 @@ Every decision about look and feel goes into the table of `DESIGN.md` at once, w
   changes made by hand in the editor are lost. `python Tools/camera_test.py` needs the open editor.
 - After a change: compile, run `test`, run `shots`, and look at the pictures in `Screenshots/Station` critically (`Screenshots/Yard` after `yardshots`).
 - Pictures: 2560 x 1440, no window opens, `SIZE=3840x2160` before the command makes them larger. `best` takes the ones listed in `Tools/best_pictures.py` in 4K without texts, for `Screenshots/Best` and small in `docs/`. Only `Screenshots/Best` is in git.
+- `python Tools/make_letters.py` makes the letters of the texts in space (arrows, ways, map), then `yard`.
 - `film` records the film of `Data/film.json` (scenes, ways of the camera, texts) with ffmpeg to `Videos/yard.mp4`, which is not in git, and a small copy; `film dock map` only some scenes, then it joins all again. For a try: `INTO=folder SIZE=1280x720 RATE=6`, and `python Tools/film.py sheet FOLDER OUT.jpg` shows three pictures of every scene. In 4K with 60 pictures in a second a scene needs about eight times its length.
 - Rules of the game are plain C++ without the engine where possible (`ShipRoute.h`, `LandingGear.h`, `Thrusters.h`, `StrategyCamera.h`, `Cargo.h`, `Assembly.h` with `Pieces.cpp`, `Factory.h`, `Flight.h`, `Traffic.h`, `Tug.h`, `Searchlight.h`, `Debris.h`, `RingKeeper.h`, `Film.h`), with a test beside them.
 - A question that comes up twice gets a tool with a test, not a throwaway script.

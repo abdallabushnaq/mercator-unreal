@@ -4,6 +4,7 @@
 #include "Algo/AnyOf.h"
 #include "Factory.h"
 #include "Async/Async.h"
+#include "MercatorDust.h"
 #include "MercatorPath.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -629,14 +630,45 @@ void FBeam::Make(AActor* Owner, USceneComponent* On, const FVector& At, double S
 	Lamp->SetLightColor(FLinearColor(0.80f, 0.92f, 1.0f));  // colder than the lamps of a station, so one sees whose light it is
 	Lamp->SetCastShadows(true);
 	Lamp->SetRelativeLocationAndRotation(FVector(0, 0, 45), FRotator(90, 0, 0));
+	Lamp->SetVolumetricScatteringIntensity(0);  // its dust is drawn below: the grid of the fog is too coarse for a beam from near
 	Lamp->RegisterComponent();
 	Owner->AddInstanceComponent(Lamp);
+	// the mesh is a little wider than the beam, its tip is so far behind the lens that it is wide enough there
+	Most = Metres;
+	const double Radius = 0.35 * Scale, Wider = FMath::Tan(FMath::DegreesToRadians(Cone)), Mesh = Wider * 1.2, Tip = 1.4 * Radius / Mesh, Long = Tip + Metres * 1.3 + 4;
+	Dust = NewObject<UStaticMeshComponent>(Owner);
+	Dust->SetupAttachment(Head);
+	Dust->SetMobility(EComponentMobility::Movable);
+	Dust->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone")));
+	Dust->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Dust->SetCastShadow(false);
+	DustLook = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Beam")), Owner);
+	const FVector Size(Long * Mesh / 50, Long * Mesh / 50, Long / 100);  // metres for one cm of the mesh
+	DustLook->SetVectorParameterValue(TEXT("Size"), FLinearColor(Size));
+	DustLook->SetVectorParameterValue(TEXT("Lens"), FLinearColor(Tip, Radius, Wider, Mesh));
+	Dust->SetMaterial(0, DustLook);
+	// the head may be smaller, the beam is not
+	Dust->SetRelativeTransform(FTransform(FRotator(180, 0, 0), FVector(0, 0, 45 + (Long / 2 - Tip) * 100 / Scale), Size * 100 / Scale));
+	Dust->RegisterComponent();
+	Owner->AddInstanceComponent(Dust);
 }
 
-void FBeam::Show(bool bOn, const FVector& Wanted, double Seconds)
+void FBeam::Show(bool bOn, const FVector& Wanted, double Seconds, double Metres)
 {
-	if (const float Dust = CVarBeams.GetValueOnGameThread(); Lamp->VolumetricScatteringIntensity != Dust)
-		Lamp->SetVolumetricScatteringIntensity(Dust);
+	// candela times what the dust scatters in one metre
+	const FLinearColor Now = bOn ? AMercatorDust::InBeams * Lamp->GetLightColor() * (Lamp->Intensity * CVarBeams.GetValueOnGameThread() * 3.5e-5f) : FLinearColor::Black;
+	if (!Now.Equals(DustColour, 0.01f * FMath::Max(DustColour.GetMax(), 1e-3f)))
+	{
+		DustColour = Now;
+		DustLook->SetVectorParameterValue(TEXT("Colour"), Now);
+	}
+	if (const double End = FMath::Clamp(Metres, 5.0, Most); bOn && FMath::Abs(End - Reach) > 0.02 * Reach)
+	{
+		Reach = End;
+		DustLook->SetScalarParameterValue(TEXT("Reach"), End);
+	}
+	if (const bool bSeen = Now.GetMax() > 1e-4f; Dust->IsVisible() != bSeen)
+		Dust->SetVisibility(bSeen);
 	const FVector Before = Search.Aim;
 	Search.Turn(bOn ? Wanted : Search.Axis, Seconds);
 	if (Seconds <= 0 || !Search.Aim.Equals(Before, 1e-5))
@@ -651,7 +683,10 @@ void FBeam::Show(bool bOn, const FVector& Wanted, double Seconds)
 void AMercatorBlocks::Search(bool bOn, const FVector& At, double Seconds)
 {
 	for (FBeam& B : Beams)
-		B.Show(bOn, GetActorTransform().InverseTransformVector(At - B.Head->GetComponentLocation()), Seconds);
+	{
+		const FVector Way = At - B.Head->GetComponentLocation();
+		B.Show(bOn, GetActorTransform().InverseTransformVector(Way), Seconds, Way.Size() / 100);
+	}
 }
 
 void AMercatorBlocks::Keep(double Seconds, const FVector& Push)
@@ -1466,7 +1501,7 @@ void AMercatorYard::DrawTugs()
 				Wanted.Y = 0;
 				Wanted = Wanted.GetSafeNormal(UE_SMALL_NUMBER, FVector(0, 0, -1)) * FMath::Sqrt(1 - Past * Past) + FVector(0, (K * 2 - 1) * Past, 0);
 			}
-			B.Show(true, Wanted, Turning);
+			B.Show(true, Wanted, Turning, FVector::Dist(Goal * 100, B.Head->GetComponentLocation()) / 100);
 		}
 		if (Loads[I] != Tug.Good)
 		{

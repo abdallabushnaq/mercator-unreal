@@ -124,6 +124,7 @@ void AMercatorDust::Tick(float DeltaSeconds)
 	}
 	const double Away = Pawn->View.Distance, Much = CVarDust.GetValueOnGameThread() * Thick * (Step == 1 ? 2.0 : 1.0) * (1 - FMath::SmoothStep(FStrategyCamera::Map, 2 * FStrategyCamera::Map, Away));
 	const double Far = Away * 1.1 + Behind, Near = Away * 0.78;
+	InBeams = Shown * float(Step < 2 ? Much : 0);
 	if (Thicker && Shade)
 	{
 		// the time of the game: clouds stop when the player stops time
