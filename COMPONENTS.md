@@ -1,7 +1,7 @@
 # The components of ships and stations
 
 It follows from [AXIOMS.md](AXIOMS.md). **Decided:** one container size; a main drive made of several equal engines, with which the ship turns
-around to brake; living parts of a station turn to give weight; ships have everything that a crew needs for weeks.
+around to brake; fusion heats water for this drive; living parts of a station turn to give weight; ships have everything that a crew needs for weeks.
 Everything else, and every number, is **proposed**.
 
 ## One grid
@@ -41,7 +41,7 @@ against radiation. Four people need about 1.2 t of it in 30 days, even without r
 
 ## How the main drive works
 
-*Proposed:* the main drive is a **fusion drive with water as propellant**. The energy comes from deuterium, the push comes from the water.
+*Decided:* the main drive is a **fusion drive with water as propellant**. The numbers are still proposed. The energy comes from deuterium, the push comes from the water.
 
 1. **Energy.** Deuterium atoms fuse in the engine.
 2. **Propellant.** The fusion heats water to a plasma of very roughly 100,000 °C. No wall survives that, so magnetic fields hold and guide it.
