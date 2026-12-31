@@ -160,7 +160,6 @@ public:
 	FCatalogue Catalogue;
 	/** Where ships are and what they do; this actor only draws it. */
 	FTraffic Traffic;
-	/** For pictures: goes on until a ship is in this stage. */
 	/** Whose way is shown strongly, with texts. */
 	TWeakObjectPtr<AMercatorBlocks> Chosen;
 	/** The ship is too far away to be anywhere. */
@@ -176,7 +175,12 @@ public:
 	double HitUntil = 0;
 	/** To try it out: a water tank of this station breaks. */
 	void BreakTank(AMercatorBlocks* Station);
+	/** For pictures: goes on until a ship is in this stage. */
 	AMercatorBlocks* Skip(const FString& Ship, EStage Stage, double More);
+	/** Where the lid of this tug is drawn, in cm. False when it rests at home. */
+	bool TugAt(int32 Tug, FVector& At) const;
+	/** Time has jumped, so the searchlights have had enough time to turn. */
+	bool bJumped = false;
 
 protected:
 	virtual void BeginPlay() override;
@@ -187,6 +191,8 @@ protected:
 
 private:
 	void Draw();
+	/** Seconds that searchlights turn in this frame. */
+	double Turning = 0;
 	void DrawArms();
 	void DrawMap();
 	/** The asteroids and everything that floats around them. On the map the asteroids stay, they hide the back of their circles. */
@@ -264,7 +270,8 @@ class MERCATORUNREAL_API AMercatorYardHUD : public AMercatorHUD
 	GENERATED_BODY()
 
 public:
-	virtual void DrawHUD() override;
+	virtual void DrawHUD() override { DrawYard(); DrawFilm(); }
+	void DrawYard();
 
 	UPROPERTY()
 	TObjectPtr<AMercatorBlocks> Selected;
@@ -284,6 +291,7 @@ public:
 	AMercatorYardMode();
 
 protected:
+	virtual void BeginPlay() override;
 	virtual TArray<FPlayerShot> PlayerShots() const override;
 	virtual void Show(const FPlayerShot& Shot, AMercatorPawn& Pawn) override;
 };

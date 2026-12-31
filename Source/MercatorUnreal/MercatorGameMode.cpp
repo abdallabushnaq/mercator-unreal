@@ -1,4 +1,5 @@
 #include "MercatorGameMode.h"
+#include "Engine/PostProcessVolume.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -65,6 +66,16 @@ void AMercatorPawn::BeginPlay()
 		}
 #endif
 	}
+}
+
+void AMercatorPawn::Brighter(double Stops)
+{
+	double Level = 0;
+	for (TActorIterator<APostProcessVolume> V(GetWorld()); V; ++V)
+		if (V->Settings.bOverride_AutoExposureBias)
+			Level = V->Settings.AutoExposureBias;
+	Camera->PostProcessSettings.bOverride_AutoExposureBias = Stops != 0;
+	Camera->PostProcessSettings.AutoExposureBias = Level + Stops;
 }
 
 void AMercatorPawn::PressKey(const FString& Key, bool bDown)
@@ -137,6 +148,8 @@ void AMercatorPawn::Input(APlayerController& Player, float DeltaSeconds)
 void AMercatorPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bHeld)
+		return;
 	DeltaSeconds = FApp::GetDeltaTime();  // the camera is as fast as always when time runs faster
 	if (APlayerController* Player = Cast<APlayerController>(GetController()))
 		Input(*Player, DeltaSeconds);
@@ -243,8 +256,10 @@ void AMercatorHUD::DrawHUD()
 		Write(Text, Small, FVector2D(16 * Scale, Y), FLinearColor(0.75f, 1.0f, 0.75f));
 	};
 	const float Faster = GetWorldSettings()->TimeDilation;
-	Line(Speed + (bWaits ? TEXT("   VSYNC") : TEXT("")) + (PlayerOwner->IsPaused() ? FString(TEXT("   TIME STANDS STILL")) : Faster > 1 ? FString::Printf(TEXT("   TIME x%.0f"), Faster) : FString()), 14 * Scale);
-	Line(Help(), Canvas->ClipY - 32 * Scale);
+	if (!Film.bOn)
+		Line(Speed + (bWaits ? TEXT("   VSYNC") : TEXT("")) + (PlayerOwner->IsPaused() ? FString(TEXT("   TIME STANDS STILL")) : Faster > 1 ? FString::Printf(TEXT("   TIME x%.0f"), Faster) : FString()), 14 * Scale);
+	if (!Film.bOn)
+		Line(Help(), Canvas->ClipY - 32 * Scale);
 
 	FVector Eye;
 	FRotator Look;
@@ -313,6 +328,72 @@ void AMercatorHUD::DrawHUD()
 		DrawRect(Color, Box.Min.X, Box.Min.Y, 3 * Scale, Box.GetSize().Y);
 		Write(Texts[I].Title, Name, Box.Min + Pad, Color);
 		Write(Texts[I].Cargo, Goods, Box.Min + Pad + FVector2D(0, Texts[I].TitleHeight), FLinearColor::White);
+	}
+}
+
+void AMercatorHUD::DrawFilm()
+{
+	if (!Film.bOn || !Canvas)
+		return;
+	const double Scale = Canvas->ClipY / 1080.0;
+	const FVector2D Screen(Canvas->ClipX, Canvas->ClipY);
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	if (Film.bPointer)
+	{
+		// the usual arrow of a mouse
+		const FVector2D At = Film.Pointer * Screen;
+		auto Arrow = [&](double Size, const FLinearColor& Color, const FVector2D& By)
+		{
+			const FVector2D A = At + By * Scale, B = A + FVector2D(0, 27) * Size * Scale, C = A + FVector2D(19, 19) * Size * Scale;
+			FCanvasTriangleItem Item(A, B, C, GWhiteTexture);
+			Item.SetColor(Color);
+			Canvas->DrawItem(Item);
+		};
+		Arrow(1.25, FLinearColor::Black, FVector2D(-2, -3.5));
+		Arrow(1.0, FLinearColor::White, FVector2D::ZeroVector);
+	}
+	auto Black = [&](double Much)
+	{
+		FCanvasTileItem Item(FVector2D::ZeroVector, Screen, FLinearColor(0, 0, 0, Much));
+		Item.BlendMode = SE_BLEND_Translucent;
+		if (Much > 0)
+			Canvas->DrawItem(Item);
+	};
+	const FFilmText& T = Film.Text;
+	if (!T.bCard)
+		Black(FMath::SmoothStep(0.0, 1.0, Film.Dark));
+	if (Film.Strength > 0)
+	{
+		const FSlateFontInfo Large = FCoreStyle::GetDefaultFontStyle("Bold", FMath::RoundToInt((T.bCard ? 62 : 24) * Scale));
+		const FSlateFontInfo Small = FCoreStyle::GetDefaultFontStyle("Regular", FMath::RoundToInt((T.bCard ? 23 : 17) * Scale));
+		const double Gap = 7 * Scale;
+		TArray<FVector2D> Sizes = {FVector2D(Measure->Measure(T.Title, Large))};
+		for (const FString& L : T.Lines)
+			Sizes.Add(FVector2D(Measure->Measure(L, Small)));
+		FVector2D Size = FVector2D::ZeroVector;
+		for (const FVector2D& S : Sizes)
+			Size = FVector2D(FMath::Max(Size.X, S.X), Size.Y + S.Y + Gap);
+		if (T.bCard)
+			Black(FMath::Max(FMath::SmoothStep(0.0, 1.0, Film.Dark), 0.35 * Film.Strength));
+		const FVector2D Pad(26 * Scale, 18 * Scale), From = T.bCard ? (Screen - Size) / 2 : FVector2D(70 * Scale, Screen.Y - 70 * Scale - Size.Y - Pad.Y);
+		if (!T.bCard)
+		{
+			FCanvasTileItem Back(From - Pad, Size + Pad * 2 - FVector2D(0, Gap), FLinearColor(0.008f, 0.012f, 0.02f, 0.72 * Film.Strength));
+			Back.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Back);
+			FCanvasTileItem Edge(From - Pad, FVector2D(4 * Scale, Size.Y + Pad.Y * 2 - Gap), FLinearColor(1.0f, 0.45f, 0.06f, Film.Strength));
+			Edge.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Edge);
+		}
+		FVector2D At = From;
+		for (int32 I = 0; I < Sizes.Num(); ++I)
+		{
+			FCanvasTextItem Item(FVector2D(T.bCard ? (Screen.X - Sizes[I].X) / 2 : At.X, At.Y), FText::FromString(I ? T.Lines[I - 1] : T.Title), Letters, FLinearColor(I ? 0.86f : 1.0f, I ? 0.9f : 1.0f, I ? 0.94f : 1.0f, Film.Strength));
+			Item.SlateFontInfo = I ? Small : Large;
+			Item.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Item);
+			At.Y += Sizes[I].Y + Gap;
+		}
 	}
 }
 

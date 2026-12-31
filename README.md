@@ -45,6 +45,7 @@ and `Traffic` decides who flies where. Click a ship to follow it; T makes time 5
 | ![The map](docs/yard-map.jpg) | ![A cargo tug](docs/yard-tug.jpg) |
 |---|---|
 | ![Unloading](docs/yard-unloading.jpg) | ![The arm of a pier](docs/yard-arm.jpg) |
+| ![Searchlights at the dock](docs/yard-searchlights.jpg) | ![Main drive](docs/yard-drive.jpg) |
 
 ## Get it
 
@@ -66,8 +67,9 @@ Everything is made by scripts, so nothing has to be repeated by hand:
 | `Tools/get_rocks.py`, `Tools/make_rocks.py` (Python with numpy, scipy, Pillow) | the asteroid and the stones; `Tools/build.sh rocks` downloads the originals (395 MB) to `Raw/`. The results are in the repository |
 | `Tools/build_level.py` (inside Unreal) | imports `Models/`, materials, light and the level from `Data/made-up-world.json` |
 
-`Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|speed|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera
+`Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|speed|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera
 to `Screenshots/LEVEL/TOPIC` and the frames per second to the log. `best` takes the ones that `Tools/best_pictures.py` lists in 4K, for `Screenshots/Best` and this page. Close the editor first.
+`film` records the film of `Data/film.json` with ffmpeg to `Videos/`: every picture is calculated in its own time, so it is smooth in 4K on every computer.
 `python Tools/camera_test.py` checks in the open editor that the keys move, zoom and reset the camera. **`level` replaces the level and the materials**, so changes made by hand in the editor are lost.
 
 A model made by hand can replace any of these: export it as `Models/tower.glb`, for example, with the names of the materials in `SURFACES` of `Tools/build_level.py`.

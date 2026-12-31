@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Film.h"
 #include "StrategyCamera.h"
 #include "MercatorGameMode.generated.h"
 
@@ -26,6 +27,10 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	FStrategyCamera View;
+	/** A film moves it, not the player. */
+	bool bHeld = false;
+	/** So many stops more than the level has. */
+	void Brighter(double Stops);
 
 	UPROPERTY(BlueprintReadWrite, Category = "Camera")
 	TObjectPtr<AActor> Followed;
@@ -77,10 +82,23 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 
+	/** What a film shows instead of the usual texts, see AMercatorFilm. */
+	struct FShow
+	{
+		bool bOn = false, bNames = false, bList = false, bPointer = false;
+		FFilmText Text;
+		double Strength = 0, Dark = 0;
+		/** A part of the picture. */
+		FVector2D Pointer = FVector2D::ZeroVector;
+	};
+	FShow Film;
+
 	/** The ship at this place of the picture: the ship itself or its text. */
 	AMercatorShip* ShipAt(const FVector2D& Mouse) const;
 
 protected:
+	/** The text of a film, its pointer and its black. */
+	void DrawFilm();
 	/** The line at the bottom. */
 	virtual FString Help() const;
 

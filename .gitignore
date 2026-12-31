@@ -27,3 +27,6 @@ reference/
 # Tools/build.sh makes them again; only the best ones are kept
 /Screenshots/*
 !/Screenshots/Best/
+
+# Tools/build.sh film
+/Videos/

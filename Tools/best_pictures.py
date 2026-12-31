@@ -24,6 +24,7 @@ BEST = [
     ("Yard", "v2a-grapple", "yard-arm"),
     ("Yard", "v1-unloading", "yard-unloading"),
     ("Yard", "v1b-tug", "yard-tug"),
+    ("Yard", "u2-port", "yard-searchlights"),
     ("Yard", "v4-reactors", "yard-reactors"),
     ("Yard", "v5-drive", "yard-drive"),
     ("Yard", "v7-braking", "yard-braking"),
