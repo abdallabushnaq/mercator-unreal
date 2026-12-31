@@ -207,8 +207,8 @@ TArray<double> FAutopilot::Burn(const FShipBody& Body, const FFlight& Now, const
 		Force[K] = FMath::Abs(Missing[K]) < 0.012 ? 0.0 : FMath::Clamp(Missing[K] / 1.5 * Body.Mass, -Most[K], Most[K]);
 	if (Main > 0)
 		Force.X = 0;  // along the ship the main drive does everything
-	const double Angle = FMath::FindDeltaAngleRadians(Now.Yaw, Yaw), Turning = Body.Twist() / Body.Inertia;
-	const double WantedSpin = FMath::Sign(Angle) * FMath::Min3(0.03, FMath::Abs(Angle) / 5.0, FMath::Sqrt(2 * Careful * Turning * FMath::Abs(Angle)));
+	const double Angle = FMath::FindDeltaAngleRadians(Now.Yaw, Yaw), Twist = Body.Twist() / Body.Inertia;
+	const double WantedSpin = FMath::Sign(Angle) * FMath::Min3(Turning, FMath::Abs(Angle) / 5.0, FMath::Sqrt(2 * Careful * Twist * FMath::Abs(Angle)));
 	const double MissingSpin = WantedSpin - Now.Spin;
 	const double Torque = FMath::Abs(MissingSpin) < 0.0004 ? 0.0 : FMath::Clamp(MissingSpin / 1.5 * Body.Inertia, -Body.Twist(), Body.Twist());
 	TArray<double> Power;
@@ -222,6 +222,30 @@ TArray<double> FAutopilot::Burn(const FShipBody& Body, const FFlight& Now, const
 		else if (Power[I] < 0.02)
 			Power[I] = 0;
 	return Power;
+}
+
+double FAutopilot::Can(const FShipBody& Body, const FFlight& Now, const FVector& Along)
+{
+	const FVector Way = Now.Back(Along.GetSafeNormal()).GetAbs(), Most = Body.Push() / Body.Mass;
+	double Can = TNumericLimits<double>::Max();
+	for (int32 K = 0; K < 3; ++K)
+		if (Way[K] > 1e-3)
+			Can = FMath::Min(Can, Most[K] / Way[K]);
+	return Can;
+}
+
+FVector FAutopilot::Fit(const FShipBody& Body, const FFlight& Now, const FVector& First, const FVector& Then)
+{
+	// Burn wants to make every change in 1.5 seconds
+	const FVector Most = Body.Push() / Body.Mass * 1.5, A = Now.Back(First), B = Now.Back(Then);
+	double PartA = 1, PartB = 1;
+	for (int32 K = 0; K < 3; ++K)
+		if (FMath::Abs(A[K]) > Most[K])
+			PartA = FMath::Min(PartA, Most[K] / FMath::Abs(A[K]));
+	for (int32 K = 0; K < 3; ++K)
+		if (FMath::Abs(B[K]) > 1e-6)
+			PartB = FMath::Min(PartB, (Most[K] - A[K] * PartA * FMath::Sign(B[K])) / FMath::Abs(B[K]));
+	return Now.Velocity + First * PartA + Then * FMath::Max(0.0, PartB);
 }
 
 TArray<double> FAutopilot::Keep(const FShipBody& Body, const FFlight& Now, const FVector& Velocity, double Yaw, double Main)

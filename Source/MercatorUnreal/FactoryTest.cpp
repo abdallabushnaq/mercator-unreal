@@ -86,6 +86,7 @@ bool FFactoryTest::RunTest(const FString&)
 			const FVector Size = A.Bounds().GetSize() * MercatorGrid::Metres;
 			AddInfo(FString::Printf(TEXT("SHEET %s: %d blocks of %d kinds, %.0f x %.0f x %.0f m, empty %.0f t, water %.0f t in %d tanks, start %.0f t, %d engines, %.3f g"), *A.Name, A.Parts.Num(), Kinds(A),
 				Size.X, Size.Y, Size.Z, A.Mass(Catalogue, false), A.Water, A.Count(Catalogue, TEXT("water_tank")), A.Mass(Catalogue, true), A.Count(Catalogue, TEXT("drive_engine")), Factory.Acceleration(A) / 9.81));
+			TestEqual("as many thrusters as planned", A.Count(Catalogue, TEXT("thruster_block")), Plan.Thrusters);
 			TestEqual("a place for every container", A.Count(Catalogue, TEXT("container")) + A.Count(Catalogue, TEXT("container_tank")), Plan.Containers);
 			TestTrue("a deck for everybody in the crew", A.Count(Catalogue, TEXT("quarters")) * 4 >= Plan.Crew * 2 + Plan.Passengers);
 			if (bClamps)

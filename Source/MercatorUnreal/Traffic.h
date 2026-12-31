@@ -40,11 +40,13 @@ struct FPort
 	/** What it makes and sells. */
 	TArray<int32> Makes;
 	TArray<FPortBerth> Berths;
+	/** So far from the spine reach the piers and the longest ships at the docks, in metres. Farther out a ship may turn and fly sideways. */
+	double Clear = 0;
 	/** The main drive burns only at smaller X. */
 	double Safe = 0;
 };
 
-enum class EStage : uint8 { Trading, Waiting, Held, Pushing, Letting, Backing, Turning, Leaving, Burning, Away, Braking, Arriving, TurningIn, Berthing, Grabbing, Pulling };
+enum class EStage : uint8 { Trading, Waiting, Held, Pushing, Letting, Backing, Leaving, Burning, Away, Braking, Arriving, Berthing, Grabbing, Pulling };
 
 /** One moment of a voyage that has not happened yet. */
 struct FPathPoint
@@ -93,28 +95,34 @@ struct FVoyage
 	/** Every way out and every way in has a number, and Flown are the seconds since it began. */
 	int32 Leg = 0;
 	double Flown = 0;
+	/** Where it really was since then, about once a second. */
+	TArray<FPathPoint> Trail;
 	/** The reactors, 0 is off. A docked ship gets its power from the station. */
 	double Reactor = 0;
+	/** Its nose has passed the piers, it may turn. */
+	bool bOutside = false;
 	int32 Containers() const { int32 N = 0; for (int32 G : Goods) N += G != INDEX_NONE; return N; }
 	bool IsAway() const { return Stage == EStage::Away; }
 };
 
 struct FTraffic
 {
-	/** Speed limits in m/s: beside the station, on the lane, and when it touches the port. */
-	static constexpr double Slow = 3.0, OnLane = 8.0, Touch = 0.15;
+	/** Speed limits in m/s: on the lane, and when it touches the port. */
+	static constexpr double OnLane = 18.0, Touch = 0.15;
+	/** The part of the push of the thrusters that is planned for a curve. The rest is for mistakes. */
+	static constexpr double Planned = 0.6;
 	/** The arm moves a ship so far, with at most this force in kN and this speed. No thruster burns there. */
-	static constexpr double ArmWay = 30.0, ArmForce = 200.0, ArmSpeed = 0.8;
+	static constexpr double ArmWay = 30.0, ArmForce = 200.0, ArmSpeed = 2.0;
 	/** Seconds to unfold the arm, and how fast its carriage is. */
 	static constexpr double Unfold = 8.0, Carriage = 2.0;
 	/** The main drive burns only so far from the station, and ships that arrive fly so much higher than those that leave. A lane is so much higher than the one before it. */
 	static constexpr double DriveAway = 1000.0, Higher = 240.0, Storey = 40.0;
 	/** Farther than this nobody sees a ship. */
 	static constexpr double Far = 40000.0;
-	/** With this speed a ship that arrives switches off the drive. */
-	static constexpr double Entry = 4.0;
-	/** So many metres before its gate a ship may begin the curve into its course. */
-	static constexpr double Curve = 200.0;
+	/** So many metres before its gate a ship may begin the curve into its course, and the same for the way in. The wider, the faster, but in still wider ones the lanes come too near each other. */
+	static constexpr double Curve = 550.0, CurveIn = 450.0;
+	/** The nearest lane is so much farther out than a ship needs to turn. Nearer ones would make it stop in its curve. */
+	static constexpr double Room = 220.0;
 	/** Seconds to start the reactors, and between two containers. */
 	static constexpr double WarmUp = 45.0, PerContainer = 4.0;
 	/** Seconds far away. A real voyage takes days. */
@@ -138,6 +146,9 @@ struct FTraffic
 	/** The part of a step that is left, to draw smoothly. */
 	double Rest = 0;
 
+	/** Something hits a ship: its speed changes at once, and it spins. An arm that holds it lets go. False for a ship that is at the dock or far away. */
+	bool Hit(int32 Ship, const FVector& Speed, double Spin);
+
 	/** Metres from where the drive starts. */
 	double Away(const FVoyage& Ship) const { return FVector::Dist2D(Ship.Flight.Position, Gate(Ship)); }
 	/** For pictures and tests: goes on until this ship begins this stage, and then some seconds more. */
@@ -145,6 +156,10 @@ struct FTraffic
 
 	/** The rest of its way until it is far away or docked, calculated with the same physics. It changes nothing. */
 	TArray<FPathPoint> Predict(int32 Ship) const;
+	/** Metres between a ship and the place where this prediction expects it now. */
+	static double Off(const TArray<FPathPoint>& Way, const FVoyage& Ship);
+	/** The whole way of this leg: what the ship has really flown, and then this prediction. */
+	static TArray<FPathPoint> Whole(const FVoyage& Ship, const TArray<FPathPoint>& Ahead);
 	/** Where the arm holds this ship, or would hold it. In the world. */
 	static FVector GripAt(const FVoyage& Ship) { return Ship.Flight.Nose(Ship.Body) + Ship.Flight.Turned(Ship.Grip); }
 
@@ -156,8 +171,16 @@ private:
 	void Trade(int32 Index);
 	void Restock(FPort& Port, FPortBerth& Berth);
 	void Fly(int32 Index);
-	/** The arm pushes until the ship rests at To. True when it does. */
-	bool ByArm(FVoyage& Ship, const FVector& To, double Yaw);
+	/** The arm moves the ship towards To. When it lets go there the ship keeps its speed, else it rests there. True when it is there. */
+	bool ByArm(FVoyage& Ship, const FVector& To, double Yaw, bool bLetGo);
+	/** The speed at which the arm catches a ship. The arm can stop it before the port. */
+	static double Catch(const FVoyage& Ship);
+	/** The speed at the gate: a heavy ship needs a wide curve into its course, so it flies slower. */
+	double AtGate(const FVoyage& Ship, bool bComes) const;
+	/** The way that it needs to turn its speed from the lane to its course, for 1 m/s. */
+	static double Bend(const FVoyage& Ship);
+	/** Metres from the spine, on the side of its berth. */
+	double Out(const FVoyage& Ship) const { const FPort& P = Ports[Ship.Port]; return (Ship.Flight.Position.Y - P.At.Y) * P.Berths[Ship.Berth].Side; }
 	/** Moves the arm of its berth. True when it is where it should be: holds the ship, or is folded. */
 	bool MoveArm(FVoyage& Ship);
 	void Go(FVoyage& Ship, EStage Stage) { Ship.Stage = Stage; Ship.Time = 0; }

@@ -163,8 +163,8 @@ namespace
 	/** Where it flies, not where its nose is. */
 	double Heading(const FVoyage& V) { return FMath::RadiansToDegrees(FMath::Atan2(V.Flight.Velocity.Y, V.Flight.Velocity.X)); }
 
-	/** While it turns on the spot it only drifts a little, that is no direction. */
-	bool Moves(const FVoyage& V) { return V.Stage != EStage::Turning && V.Stage != EStage::TurningIn && V.Flight.Velocity.Size2D() > 0.15; }
+	/** Slower than this it has no direction. */
+	bool Moves(const FVoyage& V) { return V.Flight.Velocity.Size2D() > 0.15; }
 
 	void ShowBoxes(const FCatalogue& Catalogue, TArray<TObjectPtr<UInstancedStaticMeshComponent>>& Boxes, const TArray<TPair<int32, FTransform>>& What)
 	{
@@ -920,6 +920,23 @@ void AMercatorYard::DrawArms()
 		}
 }
 
+void AMercatorYard::Hit(const AMercatorBlocks* Ship)
+{
+	const int32 I = Flying.IndexOfByPredicate([&](const auto& B) { return B == Ship; });
+	if (!Ship || !Traffic.Ships.IsValidIndex(I))
+		HitText = TEXT("Click a ship first, then X hits it");
+	else
+	{
+		const FVector Way = (FMath::VRand() * FVector(1, 1, 0.5)).GetSafeNormal();
+		const double Speed = FMath::FRandRange(0.5, 3.0), Spin = FMath::FRandRange(-0.03, 0.03);
+		HitText = Traffic.Hit(I, Way * Speed, Spin) ? FString::Printf(TEXT("%s was hit: %.1f m/s and %.1f degrees per second"), *Traffic.Ships[I].Name, Speed, FMath::RadiansToDegrees(FMath::Abs(Spin)))
+			: FString::Printf(TEXT("%s is held by the dock or far away"), *Traffic.Ships[I].Name);
+	}
+	HitUntil = GetWorld()->GetRealTimeSeconds() + 5;
+}
+
+bool AMercatorYard::IsShown(int32 I, bool bOnMap) const { return Paths > 0 && (bOnMap || Chosen == Flying[I]); }
+
 void AMercatorYard::DrawPath(int32 I)
 {
 	const FVoyage& V = Traffic.Ships[I];
@@ -929,9 +946,12 @@ void AMercatorYard::DrawPath(int32 I)
 		ShownLeg.Add(0);
 		AskedLeg.Add(0);
 		Asked.AddDefaulted();
+		Drawn.AddDefaulted();
 	}
 	const bool bFlies = V.Stage != EStage::Trading && !V.IsAway();
-	if (bFlies && AskedLeg[I] != V.Leg && !Asked[I].IsValid())
+	// the autopilot finds its way also after a push, but then it is another way
+	const bool bOff = bFlies && ShownLeg[I] == V.Leg && FTraffic::Off(Drawn[I], V) > 5;
+	if (bFlies && (AskedLeg[I] != V.Leg || bOff) && !Asked[I].IsValid())
 	{
 		AskedLeg[I] = V.Leg;
 		// a copy, so the game goes on while it is calculated
@@ -940,25 +960,61 @@ void AMercatorYard::DrawPath(int32 I)
 	if (Asked[I].IsValid() && Asked[I].IsReady())
 	{
 		const FVector Size = V.Assembly.Bounds().GetSize() * MercatorGrid::Metres;
-		Ways[I]->Show(Asked[I].Get(), Size.X, Size.Y);
+		Drawn[I] = AskedLeg[I] == V.Leg ? FTraffic::Whole(V, Asked[I].Get()) : Asked[I].Get();
+		Ways[I]->Show(Drawn[I], Size.X, Size.Y);
 		Asked[I].Reset();
 		ShownLeg[I] = AskedLeg[I];
 	}
-	const bool bChosen = Chosen == Flying[I], bShow = bFlies && ShownLeg[I] == V.Leg && (Paths == 2 || (Paths == 1 && bChosen));
-	Ways[I]->SetActorHiddenInGame(!bShow);
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
+	const bool bChosen = Chosen == Flying[I], bShow = bFlies && ShownLeg[I] == V.Leg && IsShown(I, Pawn && Pawn->View.Distance > FStrategyCamera::Map * 0.9);
+	Ways[I]->SetActorHiddenInGame(!bShow);
 	if (bShow && Pawn)
 	{
 		Ways[I]->Move(V.Flown, bChosen, (V.Flight.Position + V.Flight.Velocity * Traffic.Rest) * 100, Moves(V), Heading(V), Pawn->View);
 	}
 }
 
+void AMercatorYard::DrawArrows(int32 I)
+{
+	if (!Arrows.IsValidIndex(I))
+		Arrows.Add(GetWorld()->SpawnActor<AMercatorArrows>());
+	const FVoyage& V = Traffic.Ships[I];
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
+	const bool bShow = Pawn && Pawn->View.Distance < FStrategyCamera::Map && V.Stage != EStage::Trading && V.Stage != EStage::Waiting && !V.IsAway() && IsShown(I, false);
+	Arrows[I]->SetActorHiddenInGame(!bShow);
+	if (!bShow)
+		return;
+	const FBox Hull = V.Assembly.Bounds();
+	FFlight Now = V.Flight;
+	Now.Position += Now.Velocity * Traffic.Rest;
+	const FVector Middle = Now.Nose(V.Body) + Now.Turned(Hull.GetCenter() * MercatorGrid::Metres);
+	// who pushes, and how much it could
+	FVector Most = V.Body.Push() / V.Body.Mass;
+	FString By[3] = {TEXT("thrusters"), TEXT("thrusters"), TEXT("thrusters")};
+	if (!Now.Outside.IsNearlyZero())
+	{
+		Most = FVector(FTraffic::ArmForce / V.Body.Mass);
+		for (FString& B : By)
+			B = TEXT("arm");
+	}
+	else if (V.Stage == EStage::Burning || V.Stage == EStage::Braking)
+	{
+		Most.X = V.Body.MainForce() / V.Body.Mass;
+		By[0] = TEXT("main drive");
+	}
+	Arrows[I]->Show(Middle * 100, FMath::RadiansToDegrees(Now.Yaw), Hull.GetExtent() * MercatorGrid::Metres, Now.Back(Now.Velocity), Now.Back(Now.Acceleration), Most, By, Pawn->View);
+}
+
 void AMercatorYard::Draw()
 {
 	DrawArms();
 	for (int32 I = 0; I < Traffic.Ships.Num() && I < Flying.Num(); ++I)
+	{
 		DrawPath(I);
+		DrawArrows(I);
+	}
 	DrawMap();
 	for (int32 I = 0; I < Traffic.Ports.Num(); ++I)
 	{
@@ -1028,7 +1084,7 @@ FString AMercatorYardHUD::Help() const
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
 		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships"), AMercatorMap::Square(Seen->View) / 1000);
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    F dust    Home start    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    X hits the ship    F dust    Home start    H hide");
 }
 
 void AMercatorYardHUD::DrawHUD()
@@ -1041,12 +1097,21 @@ void AMercatorYardHUD::DrawHUD()
 		GetWorldSettings()->SetTimeDilation(Now < 2 ? 5 : Now < 10 ? 20 : 1);
 	}
 	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::P))
-		Yard->Paths = (Yard->Paths + 2) % 3;
+		Yard->Paths = 1 - Yard->Paths;
 	if (Yard)
 		Yard->Chosen = Selected;
 	AMercatorPawn* const Pawn = Cast<AMercatorPawn>(GetOwningPawn());
 	if (const AMercatorBlocks* Ship = Pawn ? Cast<AMercatorBlocks>(Pawn->Followed) : nullptr; Ship && Yard && Yard->IsAway(Ship))
 		Pawn->Followed = nullptr;  // too far away to see
+	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::X))
+		Yard->Hit(Selected);
+	if (Canvas && Yard && GetWorld()->GetRealTimeSeconds() < Yard->HitUntil)
+	{
+		FCanvasTextItem Item(FVector2D(Canvas->ClipX / 2, Canvas->ClipY * 0.12), FText::FromString(Yard->HitText), GEngine->GetMediumFont(), FLinearColor(1.0f, 0.75f, 0.1f));
+		Item.bCentreX = true;
+		Item.Scale = FVector2D(1.5);
+		Canvas->DrawItem(Item);
+	}
 	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::B))
 		Yard->BreakTank(Selected);
 	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::L))
@@ -1270,6 +1335,8 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		// farther and farther away: the map
 		{TEXT("t1-near"), FVector(-60000, 0, Z), 250000, 60, 45, TEXT("Hauler 1")},
 		{TEXT("t2-map"), FVector(-60000, 30000, Z), 900000, 60, 50, TEXT("Hauler 1")},
+		{TEXT("t5-zoomed"), FVector(-60000, 30000, Z), 60000, 60, 50, TEXT("Hauler 1"), FString(), 12.0},
+		{TEXT("t6-hit"), FVector::ZeroVector, 200000, 60, 50, TEXT("Hauler 1"), TEXT("X"), 9.0},
 		{TEXT("t3-farther"), FVector(-900000, 0, Z), 2500000, 60, 55, TEXT("Hauler 1")},
 		{TEXT("t4-farthest"), FVector(-1800000, 0, Z), 9000000, 60, 60, TEXT("Hauler 1")},
 		{TEXT("y1-all"), FVector(0, 0, Z), 338000, 90, 52, TEXT("City")},
@@ -1307,6 +1374,7 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("v7-braking"), FVector::ZeroVector, 30000, 130, 28, TEXT("Hauler 1")},
 		{TEXT("v7b-arriving"), FVector::ZeroVector, 70000, 130, 32, TEXT("Hauler 1")},
 		{TEXT("v8-docking"), FVector::ZeroVector, 24000, 40, 35, TEXT("Hauler 1")},
+		{TEXT("v9-heavy"), FVector::ZeroVector, 34000, 60, 34, TEXT("Heavy hauler 1")},
 		// every one of these presses L once: first power, then water
 		{TEXT("y10-power"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town"), TEXT("L")},
 		{TEXT("y11-water"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
@@ -1326,11 +1394,11 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	const TActorIterator<AMercatorYard> Known(GetWorld());
 	if (!Known)
 		return;
-	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 120}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 25}}, {TEXT("v2c"), {EStage::Turning, 10}}, {TEXT("v3-"), {EStage::Turning, 6}}, {TEXT("v4-"), {EStage::Leaving, 150}},
-		{TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 15}}};
+	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 30}}, {TEXT("t5-"), {EStage::Leaving, 30}}, {TEXT("t6-"), {EStage::Leaving, 40}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 15}}, {TEXT("v2c"), {EStage::Backing, 50}}, {TEXT("v3-"), {EStage::Backing, 60}}, {TEXT("v4-"), {EStage::Leaving, 40}},
+		{TEXT("v9-"), {EStage::Backing, 50}}, {TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 8}}};
 	if (const TPair<EStage, double>* To = Voyage.Find(Shot.Name.Left(3)))
 		for (TActorIterator<AMercatorYard> Yard(GetWorld()); Yard; ++Yard)
-			if (AMercatorBlocks* Ship = Yard->Skip(TEXT("Hauler 1"), To->Key, To->Value); Ship && !Shot.Follow.IsEmpty())
+			if (AMercatorBlocks* Ship = Yard->Skip(Shot.Follow == TEXT("Heavy hauler 1") ? Shot.Follow : FString(TEXT("Hauler 1")), To->Key, To->Value); Ship && !Shot.Follow.IsEmpty())
 			{
 				FVector Middle = Ship->Bounds.GetCenter() * AMercatorBlocks::Unit;
 				if (Shot.Name == TEXT("v2a-grapple"))
@@ -1340,6 +1408,8 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				Pawn.View.Set(Ship->GetActorTransform().TransformPosition(Middle), Shot.Distance, Shot.Yaw, Shot.Pitch);
 				Pawn.Follow(Ship, Middle);
 			}
+	if (Shot.Name == TEXT("t5-zoomed"))
+		Pawn.View.WantedDistance = 900000;  // like a player who turns the wheel
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (AMercatorYardHUD* HUD = Player ? Cast<AMercatorYardHUD>(Player->GetHUD()) : nullptr)
 		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
