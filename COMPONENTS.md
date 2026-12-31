@@ -94,6 +94,12 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 - **Berthing.** The ship stops about 50 m before its berth, and an arm of the station pulls it in, and pushes it out later. No thruster burns close to the dock. In the level
   Yard it is 30 m, because the piers are short. The arm holds the ship at its **grapple fixture** (56), one on each side behind the nose; its carriage runs along the pier.
   It does not stop the ship: it lets go or takes it while the ship moves with up to 2 m/s, so no momentum is wasted.
+- **Cargo tugs** (59) carry the containers between ship and pier (*on trial*). A tug holds the lid of a container. It obeys Newton's laws, only its jets change its speed and spin (`Tug.h`):
+  - It weighs 3 t and has 3.6 t of hydrogen and oxygen; a container weighs 50 t. 16 small thrusters of 18 kN sit at its four corners, beside the container, so it can push to all sides and turn while it carries one.
+  - A container is pushed off by its clamp with 1.2 m/s and drifts out of its row, then the jets start. It drifts into the other row in the same way and the clamp there catches it. So no jet blows at the neighbours.
+  - With a container it speeds up with 0.42 m/s² to at most 5 m/s. One container takes about 45 seconds and 600 kg of gas. Full tanks are enough for four containers (wish of the user); with less than 1 t it flies home for more.
+  - Before a tug starts it looks where all other tugs will be, and waits or takes the other way if one would come too near.
+  - *Open:* the clamps push the station and the ship a little, that is not counted. Crane and rail do not move yet.
 - **Cargo stays weightless.** Containers are heavy to push but need no lifting. They travel on rails along the spine and are always locked.
 - **The ring turns around the spine** on a magnetic bearing. The rings give half of the weight of Earth (*decided*), so they turn slowly: with a
   radius of 208 m one turn takes 41 seconds, with 164 m 36 seconds.
@@ -328,6 +334,8 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | **Ring bearing** | carries the turning ring without touching it | ring vibrates, turns slower | ring has to stop, everybody floats |
 | **Spoke with lift** | connects ring and hub | long queues | use another spoke |
 | **Transfer cabin** | from the still part to the turning one | long queues | use another cabin |
+| **Cargo tug** (59) | carries one container between ship and pier, see Berthing | T | one flame stutters, it flies slower | the other tugs do its work |
+| **Tug dock** (60) | a tug rests here, gets gas and power, and is pushed off | T | fills slowly | its tug needs another dock |
 | **Berthing arm** | pulls ships in and lets them go | slow | that berth is closed |
 | **Cargo rail and crane** | moves containers | loads slowly | that dock stands still |
 | **Greenhouse** | grows food | smaller harvest | famine if no ship comes |

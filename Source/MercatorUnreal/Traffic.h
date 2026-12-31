@@ -2,6 +2,7 @@
 
 #include "Factory.h"
 #include "Flight.h"
+#include "Tug.h"
 
 /**
  * Ships that come to stations, change their containers and leave again. Without the engine: a test flies whole voyages, and the level only draws what happens here.
@@ -18,6 +19,8 @@ struct FPortBerth
 	TArray<int32> Parts;
 	TArray<FVector> At;
 	TArray<bool> bLow;
+	/** The same places for a tug. */
+	TArray<FTugSpot> Spots;
 	TArray<int32> Goods;
 	/** Somebody is bringing or taking a container. */
 	TArray<bool> bTaken;
@@ -56,20 +59,6 @@ struct FPathPoint
 	EStage Stage = EStage::Trading;
 };
 
-/** A container on its way between a ship and a pier. */
-struct FMove
-{
-	int32 Ship = 0, Good = 0, Hold = 0, Place = 0;
-	/** Every one has another number. */
-	int32 Number = 0;
-	bool bToShip = false;
-	TArray<FVector> Way;
-	double Length = 0, Time = 0, Seconds = 1;
-	FVector Where() const;
-	/** 0 at the start and 1 at the end. */
-	double Done() const;
-};
-
 struct FVoyage
 {
 	FString Name;
@@ -85,7 +74,7 @@ struct FVoyage
 	FShipBody Body;
 	FFlight Flight;
 	double FullWater = 0;
-	/** Seconds in this stage, and until the next container. */
+	/** Seconds in this stage, and until the tugs begin. */
 	double Time = 0, Next = 0;
 	/** Where the arm of a station holds it, in its own metres. */
 	FVector Grip = FVector::ZeroVector;
@@ -123,8 +112,8 @@ struct FTraffic
 	static constexpr double Curve = 550.0, CurveIn = 450.0;
 	/** The nearest lane is so much farther out than a ship needs to turn. Nearer ones would make it stop in its curve. */
 	static constexpr double Room = 220.0;
-	/** Seconds to start the reactors, and between two containers. */
-	static constexpr double WarmUp = 45.0, PerContainer = 4.0;
+	/** Seconds to start the reactors, and to fill the tanks at the dock. */
+	static constexpr double WarmUp = 45.0, Filling = 60.0;
 	/** Seconds far away. A real voyage takes days. */
 	static constexpr double Gone = 60.0;
 	static constexpr double Tick = 1.0 / 30.0;
@@ -132,7 +121,7 @@ struct FTraffic
 	const FCatalogue* Catalogue = nullptr;
 	TArray<FPort> Ports;
 	TArray<FVoyage> Ships;
-	TArray<FMove> Moves;
+	TArray<FTug> Tugs;
 
 	/** Longest is the longest ship that may come, in metres. */
 	int32 AddPort(const FStationPlan& Plan, const FAssembly& Station, const FVector& At, double Longest);
@@ -162,6 +151,11 @@ struct FTraffic
 	static TArray<FPathPoint> Whole(const FVoyage& Ship, const TArray<FPathPoint>& Ahead);
 	/** Where the arm holds this ship, or would hold it. In the world. */
 	static FVector GripAt(const FVoyage& Ship) { return Ship.Flight.Nose(Ship.Body) + Ship.Flight.Turned(Ship.Grip); }
+
+	/** How a container lies on a ship or a pier: its lid looks away from what holds it, and its row runs to the nose or to the spine. In the coordinates of the assembly. */
+	static FTugSpot Lid(const FAssembly& A, const FPart& P);
+	/** The same for a hold of a docked ship, in metres of the world. */
+	FTugSpot HoldSpot(const FVoyage& Ship, int32 Hold) const;
 
 	/** One line for the player: what the ship does now. */
 	FString Tell(const FVoyage& Ship) const;
@@ -193,6 +187,11 @@ private:
 	FVector OnCourse(const FVoyage& Ship, double Along, double Up) const;
 	/** Where the arm takes over. */
 	FVector HoldCentre(const FVoyage& Ship) const;
-	int32 Moved = 0;
-	void StartMove(int32 Ship, bool bToShip, int32 Hold, int32 Place);
+	/** Finds work for a tug that waits, or sends it home. */
+	void Direct(FTug& Tug);
+	bool Order(FTug& Tug, int32 Ship, bool bToShip);
+	/** Lets it fly on the shortest way on which it meets no other tug. False if there is none now. */
+	bool Send(FTug& Tug, const FTugSpot& To, bool bLoaded);
+	/** Out of the row, above or below everything, and into the other row. */
+	TArray<FTugWay> Roads(const FTug& Tug, const FTugSpot& To, bool bLoaded) const;
 };

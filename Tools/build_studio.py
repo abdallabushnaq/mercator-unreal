@@ -28,7 +28,7 @@ ROWS = [
     ("Energy together", "n_wing n_power"),
     ("Neighbours: passages", "n_way n_way_corner n_way_tee n_way_spine"),
     ("Neighbours: homes", "n_home_1 n_home_3 n_home_6 n_home_corner n_grow n_hull"),
-    ("Makes goods, moves goods", "mine ice_melter refinery factory container container_tank crane transfer_cabin cargo_rail berthing_arm")]
+    ("Makes goods, moves goods", "mine ice_melter refinery factory container container_tank crane transfer_cabin cargo_rail berthing_arm tug_dock cargo_tug")]
 
 # name, and width, depth and height in blocks; what is in them: AMercatorStudioMode
 SAMPLES = {"n_line": ("Beams in a line", 5, 1, 1), "n_corner": ("Corner", 4, 1, 4), "n_tee": ("T", 5, 1, 3), "n_cross": ("Crossing", 5, 5, 5), "n_four": ("Four lines", 4, 2, 2),
@@ -77,7 +77,7 @@ def main():
         column = (r // deep - 1) * ASIDE
         # from left to right as seen by the camera, which looks along Y
         sign(title, column, y, 0, "Row")
-        widths = [(SAMPLES[i][1] + 2) * CELL if i in SAMPLES else 5 * CELL if i in ("ring_bearing", "berthing_arm") else step for i in ids]
+        widths = [(SAMPLES[i][1] + 2) * CELL if i in SAMPLES else 5 * CELL if i in ("ring_bearing", "berthing_arm") else 3 * CELL if i == "cargo_tug" else step for i in ids]
         start = x = column - sum(widths) / 2
         for i, w in zip(ids, widths):
             x += w / 2

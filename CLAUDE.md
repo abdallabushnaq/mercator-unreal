@@ -12,7 +12,7 @@ Every decision about look and feel goes into the table of `DESIGN.md` at once, w
   changes made by hand in the editor are lost. `python Tools/camera_test.py` needs the open editor.
 - After a change: compile, run `test`, run `shots`, and look at the pictures in `Screenshots/Station` critically (`Screenshots/Yard` after `yardshots`).
 - Pictures: 2560 x 1440, no window opens, `SIZE=3840x2160` before the command makes them larger. `best` takes the ones listed in `Tools/best_pictures.py` in 4K without texts, for `Screenshots/Best` and small in `docs/`. Only `Screenshots/Best` is in git.
-- Rules of the game are plain C++ without the engine where possible (`ShipRoute.h`, `LandingGear.h`, `Thrusters.h`, `StrategyCamera.h`, `Cargo.h`, `Assembly.h` with `Pieces.cpp`, `Factory.h`, `Flight.h`, `Traffic.h`, `Debris.h`, `RingKeeper.h`), with a test beside them.
+- Rules of the game are plain C++ without the engine where possible (`ShipRoute.h`, `LandingGear.h`, `Thrusters.h`, `StrategyCamera.h`, `Cargo.h`, `Assembly.h` with `Pieces.cpp`, `Factory.h`, `Flight.h`, `Traffic.h`, `Tug.h`, `Debris.h`, `RingKeeper.h`), with a test beside them.
 - A question that comes up twice gets a tool with a test, not a throwaway script.
 - The hauler's shape comes from its design page, `Design/` holds the exported files. `Tools/hauler_design.py` and `Tools/make_hauler.py` turn them into models.
 

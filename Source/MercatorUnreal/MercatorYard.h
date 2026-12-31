@@ -223,11 +223,19 @@ private:
 	TArray<AMercatorMap::FThing> Rocks;
 	/** The second line of the text of a station while nothing happens. */
 	TArray<FString> Plain;
-	/** Containers between a ship and a pier, and the robots that carry them. */
+	/** Cargo tugs that work, each with its container, its flames and its lamps. */
+	void DrawTugs();
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> Carriers;
-	/** Which move every one of them does, 0 for none. */
-	TArray<int32> Carried;
+	/** Which tug every one of them is, what it shows as its load, and whether it shows flames. INDEX_NONE for none. */
+	TArray<int32> Carried, Loads;
+	TArray<bool> Burning;
+	/** Those that rest on their docks, and their lamps. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Resting;
+	TArray<int32> AtHome;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> TugLamps;
 };
 
 /** Texts of ships and stations, the name of the component under the mouse, and a list of all components of what was clicked. */

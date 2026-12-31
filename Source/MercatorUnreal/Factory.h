@@ -128,7 +128,7 @@ struct FFactory
 	/** Cells between two rings, about 100 m: whoever looks out of a window sees the neighbour as a distant row of lights. */
 	static constexpr int32 BetweenRings = 18;
 	/** Distance of two ships at the docks, and half the width of the widest ship. In units. */
-	static constexpr int32 BerthPitch = 52, HalfShip = 18;
+	static constexpr int32 BerthPitch = 60, HalfShip = 18;
 
 	/** Metres per second squared at the start of a trip. */
 	double Acceleration(const FAssembly& Ship) const;

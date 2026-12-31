@@ -64,7 +64,7 @@ bool FFlightTest::RunTest(const FString&)
 }
 
 /** The world of the level Yard. */
-static FTraffic World(const FCatalogue& Catalogue)
+FTraffic World(const FCatalogue& Catalogue)
 {
 	const FDesigns Designs = FDesigns::Load();
 	const FFactory Factory{Catalogue};

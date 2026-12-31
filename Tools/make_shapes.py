@@ -820,6 +820,86 @@ def antenna(h):
         s.tube((x, y, .9), (x, y, end), .02, "steel", 6)
 
 
+TUG_CORNER, TUG_HIGH, TUG_BELL = 3.5, 1.0, .24  # the same as in Tug.h
+
+
+@shape("cargo_tug")
+def cargo_tug(h):
+    """Lies flat on the lid of a container (z = 0) and holds its four corners. The thrusters are at the ends of four arms, beside the container, so that their jets pass it.
+    Two large balls are hydrogen, two small ones oxygen, and the battery is between them."""
+    c = TUG_CORNER
+    slab(0, 0, 3.0, 3.0, .12, .42, DEEP)
+    slab(0, 0, .95, 1.5, .4, 1.25, SHELL, .1)  # battery and computer
+    slab(0, 0, .62, 1.1, 1.24, 1.32, DEEP, .02)
+    ball = lambda x, y, z, r, m: s.lathe(frame(Vector((x, y, z)), X, Y, Z), [(max(.01, r * math.cos(a)), r * math.sin(a)) for a in (math.pi * i / 16 - math.pi / 2 for i in range(17))], m, 28, .5)
+    for i in (-1, 1):
+        ball(i * 1.45, 0, 1.33, .95, "gas")
+        drum(i * 1.45, 0, .5, .4, .62, "steel", 20, .02)
+        skin(frame(Vector((i * 1.45, 0, 1.33)), X, Y, Z), [(.95, -.06), (.97, -.05), (.97, .05), (.95, .06)], DEEP)
+        ball(0, i * 1.45, 1.08, .7, SHELL)
+        drum(0, i * 1.45, .34, .4, .55, "steel", 20, .02)
+        skin(frame(Vector((0, i * 1.45, 1.08)), X, Y, Z), [(.7, -.05), (.72, -.04), (.72, .04), (.7, .05)], DEEP)
+        # a frame around the tanks
+        slab(i * 2.3, 0, .2, 4.4, .5, .72, "steel", .03)
+        slab(0, i * 2.3, 4.4, .2, .5, .72, "steel", .03)
+        slab(i * 1.9, 0, .8, .3, .5, .66, "steel", .03)
+        slab(0, i * 1.9, .3, .8, .5, .66, "steel", .03)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            # hooks at the dark corners of the container
+            slab(x * 2.45, y * 2.45, .62, .62, 0, .5, "steel", .05)
+            slab(x * 2.45, y * 2.45, .8, .8, .42, 1.0, SHELL, .08)
+            strut((x * 1.1, y * 1.1, .4), (x * 2.4, y * 2.4, .62), .3, .3, SHELL)
+            strut((x * 2.4, y * 2.4, .8), (x * (c - .1), y * (c - .1), TUG_HIGH), .36, .36, SHELL)
+            for i, j in ((.0, .3), (.3, .0)):  # hydrogen and oxygen run beside the arm
+                strut((x * (1.0 + i), y * (1.0 + j), .62), (x * (c - .3 + i * .6), y * (c - .3 + j * .6), TUG_HIGH + .2), .07, .07, "gas" if i else "steel")
+            # four bells: two to the sides, one up and one past the container
+            slab(x * c, y * c, .52, .52, TUG_HIGH - .3, TUG_HIGH + .3, DEEP, .05)
+            at = Vector((x * c, y * c, TUG_HIGH))
+            for n in (X * x, Y * y, Z, -Z):
+                s.lathe(frame(at + n * .24, Y if abs(n.x) > .5 else X, n.cross(Y if abs(n.x) > .5 else X), n), [(.2, 0), (.2, .07), (.14, .09)], "steel", 16, .5)
+                engine_bell(at + n * .28, n, TUG_BELL, .3)
+    # who comes near sees where the flames are
+    for i in (-1, 1):
+        hazard(frame(Vector((0, i * 2.41, .61)), X * -i, Z, Y * i), 1.5, .2, .24, base=False)
+        hazard(frame(Vector((i * 2.41, 0, .61)), Y * i, Z, X * i), 1.5, .2, .24, base=False)
+    # a mast for the white lamp, green and red ones stand at the hooks
+    drum(0, 0, .06, 1.3, 2.2, DEEP, 10, .01)
+    for y in (-1, 1):
+        drum(0, y * 2.3, .06, .7, 1.05, DEEP, 10, .01)
+
+
+@shape("cargo_tug_light")
+def cargo_tug_light(h):
+    drum(0, 0, .13, 2.2, 2.45, n=14, c=.04)
+    for y in (-1, 1):
+        drum(0, y * 2.3, .11, 1.05, 1.27, n=14, c=.04)
+
+
+@piece("tug_lamp")
+def tug_lamp():
+    drum(0, 0, .13, 0, .25, n=14, c=.04)
+
+
+@shape("tug_dock")
+def tug_dock(h):
+    """Where a tug rests and gets gas and power: four locks for its hooks, a pusher in the middle that sends it off, and the hoses."""
+    slab(0, 0, 5.4, 5.4, 0, .3, DEEP)
+    for i in (-1, 1):
+        slab(i * 2.45, 0, .5, 5.4, .28, .62)
+        slab(0, i * 2.45, 4.4, .5, .28, .62)
+        for j in (-1, 1):
+            slab(i * 2.45, j * 2.45, .58, .58, .6, h - .3, SHELL)
+            slab(i * 2.45, j * 2.45, .5, .5, h - .32, h, "steel", .03)
+            strut((i * .5, j * .5, .5), (i * 2.2, j * 2.2, .5), .24, .24, "steel")
+    drum(0, 0, .75, .28, .8, SHELL)
+    drum(0, 0, .42, .78, h - .02, "steel", 24, .03)  # the pusher
+    hazard(frame(Vector((1.45, 0, .305)), X, Y, Z), 1.0, 2.4, .4, base=False)
+    for i in (-1, 1):
+        drum(-1.4, i * .9, .3, .28, .9, "gas" if i > 0 else "steel", 18, .04)
+        strut((-1.4, i * .9, .8), (-.3, i * .35, .8), .12, .12, "gas" if i > 0 else "steel")
+
+
 @shape("grapple_fixture")
 def grapple_fixture(h):
     """Where an arm holds a ship: a strong plate, a pin with a head between three guides, a yellow ring to aim at, and stripes that warn."""
