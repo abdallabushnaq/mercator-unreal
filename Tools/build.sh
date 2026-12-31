@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|speed|all      (Git Bash). UE can point to another place of the engine.
+# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|speed|all      (Git Bash). UE can point to another place of the engine.
 set -o pipefail
 UE="${UE:-/f/Epic Games/UE_5.9}"
 cd "$(dirname "$0")/.." || exit 1
@@ -57,7 +57,11 @@ speed() { local name before="${MORE:-}"; mkdir -p Saved/Speed
             MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" /Game/Maps/Yard -game -RenderOffScreen -ForceRes -ResX=${SIZE%x*} -ResY=${SIZE#*x} -Shots="$ROOT/Saved/Speed" -Only=$name -Settle=2 ${before:+"$before"} \
               -ExecCmds="csvprofile start, r.GPUCsvStatsEnabled 1, t.MaxFPS 0, r.VSync 0${DO:+, $DO}" $FAST -nosound -abslog="$ROOT/Saved/Logs/speed.txt" > /dev/null 2>&1; python Tools/speed.py "$name"
           done; }
+# the film of Data/film.json with ffmpeg: Videos/yard.mp4. Or only some scenes, then all are joined again: film dock map. SIZE and RATE (pictures in a second) make it smaller for a try
+film() { local only="" into="${INTO:-$ROOT/Saved/Film}"; [ "${SIZE%x*}" -lt 3840 ] || MORE="${MORE:--dpcvars=r.VolumetricFog.GridPixelSize=16}"; [ $# = 0 ] || only="-Scenes=$(IFS=+; echo "$*")"
+         MSYS2_ARG_CONV_EXCL="/Game" timeout "${LIMIT:-7200}" "$CMD" "$P" /Game/Maps/Yard -game -RenderOffScreen -ForceRes -ResX=${SIZE%x*} -ResY=${SIZE#*x} -Film="$into" -Ffmpeg="$(cygpath -m "$(command -v ffmpeg)")" -Rate="${RATE:-60}" $only ${MORE:+"$MORE"} $FAST -nosound -abslog="$ROOT/Saved/Logs/film.txt" > /dev/null 2>&1
+         grep -E 'FILM|Error: ' Saved/Logs/film.txt | cut -c1-260; whole film && grep -q 'FILM finished' Saved/Logs/film.txt && { [ -n "${INTO:-}" ] || python Tools/film.py join "$into" Videos/yard.mp4; }; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; speed) speed "${@:2}";; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; film) film "${@:2}";; speed) speed "${@:2}";; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac

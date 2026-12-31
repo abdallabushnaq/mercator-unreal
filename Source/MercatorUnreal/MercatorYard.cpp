@@ -1,4 +1,5 @@
 #include "MercatorYard.h"
+#include "MercatorFilm.h"
 
 #include "Algo/AnyOf.h"
 #include "Factory.h"
@@ -1090,6 +1091,7 @@ AMercatorBlocks* AMercatorYard::Skip(const FString& Ship, EStage Stage, double M
 		UE_LOG(LogMercatorYard, Error, TEXT("%s never comes to stage %d"), *Ship, int32(Stage));
 		return nullptr;
 	}
+	bJumped = true;
 	Draw();
 	return Flying[I];
 }
@@ -1129,6 +1131,8 @@ void AMercatorYard::Tick(float DeltaSeconds)
 		Stations[I]->Facts = News.IsEmpty() ? Plain[I] : News;
 	}
 	DrawStones();
+	Turning = bJumped ? 60 : DeltaSeconds;
+	bJumped = false;
 	Draw();
 }
 
@@ -1302,10 +1306,19 @@ void AMercatorYard::Draw()
 		B->Burn(V.Body, V.Flight.Power, V.Reactor, 1 - FMath::SmoothStep(0.72, 0.98, Traffic.Away(V) / 9000));
 		FVector Port;
 		const bool bSearches = Traffic.Lights(V, Port);
-		B->Search(bSearches, Port * 100, GetWorld()->GetDeltaSeconds());
+		B->Search(bSearches, Port * 100, Turning);
 		B->Facts = Traffic.Tell(V);
 	}
 	DrawTugs();
+}
+
+bool AMercatorYard::TugAt(int32 Tug, FVector& At) const
+{
+	const int32 I = Carried.Find(Tug);
+	if (Tug == INDEX_NONE || I == INDEX_NONE)
+		return false;
+	At = Carriers[I]->GetComponentLocation();
+	return true;
 }
 
 void AMercatorYard::DrawTugs()
@@ -1453,7 +1466,7 @@ void AMercatorYard::DrawTugs()
 				Wanted.Y = 0;
 				Wanted = Wanted.GetSafeNormal(UE_SMALL_NUMBER, FVector(0, 0, -1)) * FMath::Sqrt(1 - Past * Past) + FVector(0, (K * 2 - 1) * Past, 0);
 			}
-			B.Show(true, Wanted, GetWorld()->GetDeltaSeconds());
+			B.Show(true, Wanted, Turning);
 		}
 		if (Loads[I] != Tug.Good)
 		{
@@ -1491,7 +1504,7 @@ FString AMercatorYardHUD::Help() const
 	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    X hits the ship    F dust    Home start    V VSync    H hide");
 }
 
-void AMercatorYardHUD::DrawHUD()
+void AMercatorYardHUD::DrawYard()
 {
 	Super::DrawHUD();
 	const TActorIterator<AMercatorYard> Yard(GetWorld());
@@ -1574,6 +1587,8 @@ void AMercatorYardHUD::DrawHUD()
 			P = Project(B->GetActorTransform().TransformPosition(B->Bounds.GetCenter() * AMercatorBlocks::Unit), false);  // the rings are outside of the picture
 		if (P.X < 0 || P.Y < 0 || P.X > Screen.X || P.Y > Screen.Y)
 			continue;
+		if (Film.bOn && !Film.bNames)
+			continue;
 		const FVector2D A(Measure->Measure(B->Assembly.Name, Name)), F(Measure->Measure(B->Facts, Small));
 		const FVector2D Size = FVector2D(FMath::Max(A.X, F.X), A.Y + (B->Facts.IsEmpty() ? 0 : F.Y)) + Pad * 2;
 		const FVector2D At(P.X - Size.X / 2, P.Y - Size.Y - 12 * Scale);
@@ -1583,7 +1598,7 @@ void AMercatorYardHUD::DrawHUD()
 
 	// everything of the selected one: colour, number and name
 	FBox2D Panel(ForceInit);
-	if (Selected)
+	if (Selected && (!Film.bOn || Film.bList))
 	{
 		const TArray<int32> Counts = Selected->Assembly.Counts(Catalogue);
 		int32 Rows = 0;
@@ -1646,7 +1661,9 @@ void AMercatorYardHUD::DrawHUD()
 	}
 
 	FVector2D Mouse;
-	const bool bMouse = PlayerOwner->GetMousePosition(Mouse.X, Mouse.Y);
+	const bool bMouse = Film.bOn ? Film.bPointer : PlayerOwner->GetMousePosition(Mouse.X, Mouse.Y);
+	if (Film.bOn)
+		Mouse = Film.Pointer * Screen;
 	AMercatorBlocks* Under = nullptr;
 	TArray<FBox2D> Keep = {FBox2D(FVector2D::ZeroVector, FVector2D(260, 42) * Scale)};  // the frames per second
 	if (Selected)
@@ -1673,6 +1690,10 @@ void AMercatorYardHUD::DrawHUD()
 	{
 		double Nearest = TNumericLimits<double>::Max();
 		FString Text;
+		if (Film.bOn && !Film.bNames)
+			for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
+				if (!B->IsHidden())
+					Who.Add(*B);
 		for (AMercatorBlocks* B : Who)
 		{
 			double Distance = 0;
@@ -1712,6 +1733,13 @@ void AMercatorYardHUD::DrawHUD()
 AMercatorYardMode::AMercatorYardMode()
 {
 	HUDClass = AMercatorYardHUD::StaticClass();
+}
+
+void AMercatorYardMode::BeginPlay()
+{
+	Super::BeginPlay();
+	if (FString Into; FParse::Value(FCommandLine::Get(), TEXT("Film="), Into))
+		GetWorld()->SpawnActor<AMercatorFilm>();
 }
 
 TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
@@ -1864,6 +1892,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 			}
 			for (double Gone = 0; Gone < When; Gone += 0.25)
 				Known->Traffic.Advance(0.25);
+			Known->bJumped = true;
 			UE_LOG(LogMercatorYard, Display, TEXT("CLOSE TUG: %.2f after %.0f s"), Best, When);
 		}
 		// the one whose jets burn most

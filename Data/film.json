@@ -1,0 +1,77 @@
+{
+	"comment": "The film of the level Yard, Tools/build.sh film. Metres, degrees, seconds. ship, stage, after: time jumps until this ship is so many seconds in this stage. look: a station, a ship or tug; at is beside it. fast: seconds of the game in one second of the film. stops: brighter than in the game, like with a camera. The test Film checks that everybody has enough time to read. Source/MercatorUnreal/Film.h knows all words.",
+	"scenes": [
+		{"name": "intro", "seconds": 11, "look": "Town", "in": 3, "out": 0.4,
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 1900, "yaw": 262, "pitch": 22}, {"t": 11, "at": [0, 0, 0], "far": 1350, "yaw": 246, "pitch": 20}],
+			"texts": [
+				{"t": 2.5, "for": 7.5, "card": true, "title": "mercator", "lines": ["A trading game in the asteroid belt, in the year 2357", "A first look at its ships and stations"]}]},
+		{"name": "station", "seconds": 24, "look": "Town", "stops": 0.8,
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 900, "yaw": 30, "pitch": 34}, {"t": 24, "at": [-40, 0, 0], "far": 560, "yaw": 122, "pitch": 30}],
+			"texts": [
+				{"t": 1.5, "for": 10.5, "title": "Built from common parts", "lines": ["A program builds every ship and every station from the same components.", "This town is home for 1200 people. It has 4425 parts."]},
+				{"t": 12.5, "for": 11, "title": "Real physics", "lines": ["There is no artificial gravity. The ring turns once in 41 seconds,", "so the people in it feel half of their weight on Earth."]}]},
+		{"name": "ring", "seconds": 15, "look": "Town", "stops": 0.8,
+			"camera": [{"t": 0, "at": [255, -205, 0], "far": 95, "yaw": 64, "pitch": 14}, {"t": 15, "at": [255, -205, 10], "far": 190, "yaw": 38, "pitch": 24}],
+			"texts": [
+				{"t": 1.5, "for": 12, "title": "Nothing is decoration", "lines": ["Water, air and food for the people hang on the outer rim.", "Thrusters at the ends of the spokes brake the ring when its balance is lost."]}]},
+		{"name": "light", "seconds": 23, "look": "Town",
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 760, "yaw": 300, "pitch": 8}, {"t": 23, "at": [0, 0, 0], "far": 560, "yaw": 236, "pitch": 16}],
+			"texts": [
+				{"t": 1.5, "for": 9.5, "title": "Light and dust", "lines": ["The sun has only a fifth of the strength that it has at Earth.", "Dust from the asteroid makes its rays visible."]},
+				{"t": 12, "for": 10, "title": "Unreal Engine 5.9", "lines": ["Nanite, Lumen and MegaLights: lamps and flames light what is around them.", "It runs at about 80 frames per second on an RTX 2080 Ti."]}]},
+		{"name": "asteroid", "seconds": 12, "look": "Town", "stops": 1,
+			"camera": [{"t": 0, "at": [0, 0, -60], "far": 1300, "yaw": 60, "pitch": 50}, {"t": 12, "at": [0, 0, -250], "far": 2300, "yaw": 88, "pitch": 26}],
+			"texts": [
+				{"t": 1.5, "for": 10, "title": "The asteroid", "lines": ["Every station works on its own asteroid. This one is 2 km large.", "Its stones drift slowly, and their shadows wander over the station."]}]},
+		{"name": "hauler", "seconds": 21, "look": "Hauler 1", "selected": "Hauler 1", "list": true, "stops": 0.4,
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 120, "yaw": 20, "pitch": 24}, {"t": 21, "at": [0, 0, 0], "far": 150, "yaw": 160, "pitch": 34}],
+			"texts": [
+				{"t": 1.5, "for": 9, "title": "A hauler", "lines": ["It carries up to 20 containers. You see exactly what is on board:", "every colour is a different good."]},
+				{"t": 12, "for": 8.5, "title": "Every part has a job", "lines": ["The list on the right shows all of them.", "Without its radiators, for example, the reactor would overheat."]}]},
+		{"name": "docking", "seconds": 22, "look": "Hauler 1", "ship": "Hauler 1", "stage": "Berthing", "after": 30, "stops": 0.5,
+			"camera": [{"t": 0, "at": [30, 0, 0], "far": 210, "yaw": 70, "pitch": 34}, {"t": 22, "at": [45, 0, 0], "far": 120, "yaw": 100, "pitch": 26}],
+			"texts": [
+				{"t": 1, "for": 10, "title": "Newton flies the ship", "lines": ["Nothing moves without a flame that explains it.", "An autopilot decides thirty times a second which thrusters burn."]},
+				{"t": 11.5, "for": 9.5, "title": "Only the small ones", "lines": ["Near a station only the thrusters burn.", "The jet of the main drive would be far too dangerous."]}]},
+		{"name": "arm", "seconds": 14, "look": "Hauler 1", "ship": "Hauler 1", "stage": "Pulling", "after": 1, "stops": 0.3,
+			"camera": [{"t": 0, "at": [55, 0, 0], "far": 75, "yaw": 60, "pitch": 26}, {"t": 14, "at": [60, 0, 0], "far": 62, "yaw": 96, "pitch": 24}],
+			"texts": [
+				{"t": 1.5, "for": 9, "title": "Searchlights and an arm", "lines": ["Two lamps look for the port. The arm of the pier catches the ship", "and pulls it in, so that no hot gas hits the station."]}]},
+		{"name": "unloading", "seconds": 14, "look": "Hauler 1", "ship": "Hauler 1", "stage": "Trading", "after": 60, "stops": 0.6,
+			"camera": [{"t": 0, "at": [0, 0, 5], "far": 200, "yaw": 40, "pitch": 36}, {"t": 14, "at": [0, 0, 5], "far": 125, "yaw": 70, "pitch": 30}],
+			"texts": [
+				{"t": 1.5, "for": 11.5, "title": "Cargo tugs", "lines": ["Four small machines unload and load every ship.", "Each one holds a container at its lid and flies it to its place on the pier."]}]},
+		{"name": "tug", "seconds": 23, "look": "tug", "ship": "Hauler 1", "after": 8, "stops": 0.7,
+			"camera": [{"t": 0, "at": [0, 0, -1], "far": 34, "yaw": 72, "pitch": 30}, {"t": 10, "at": [0, 0, 1.5], "far": 31, "yaw": 90, "pitch": 31}, {"t": 23, "at": [0, 0, 2.5], "far": 29, "yaw": 112, "pitch": 32}],
+			"texts": [
+				{"t": 1.5, "for": 10, "title": "Sixteen small thrusters", "lines": ["They sit beside the container, so that a tug can push to all sides.", "They burn hydrogen and oxygen from the tanks on its back."]},
+				{"t": 12.5, "for": 9, "title": "Fuel is counted", "lines": ["A full tank is enough for four containers.", "After that the tug fills up at its dock."]}]},
+		{"name": "lines", "seconds": 13, "look": "Town", "line": "power", "selected": "Town",
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 760, "yaw": 50, "pitch": 38}, {"t": 13, "at": [0, 0, 0], "far": 620, "yaw": 80, "pitch": 30}],
+			"texts": [
+				{"t": 1.5, "for": 10.5, "title": "The beams carry more than weight", "lines": ["Power, water, air, fuel, gas and cooling run through them.", "Here you see every part that makes power or needs it."]}]},
+		{"name": "parts", "seconds": 15, "look": "Hauler 1", "selected": "Hauler 1", "list": true, "stops": 0.5,
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 120, "yaw": 40, "pitch": 34}, {"t": 15, "at": [0, 0, 0], "far": 112, "yaw": 46, "pitch": 34}],
+			"pointer": [[1, 0.5, 0.75], [3, 0.35, 0.6], [5, 0.35, 0.6], [6.5, 0.5, 0.5], [8.5, 0.5, 0.5], [10, 0.62, 0.38], [12, 0.62, 0.38], [13.5, 0.7, 0.3]],
+			"texts": [
+				{"t": 1.5, "for": 9, "title": "Point at a part", "lines": ["and you see what it is, what it needs and what it gives."]}]},
+		{"name": "undocking", "seconds": 25, "look": "Hauler 1", "selected": "Hauler 1", "way": true, "ship": "Hauler 1", "stage": "Pushing", "after": 1, "stops": 0.4,
+			"camera": [{"t": 0, "at": [30, 0, 0], "far": 130, "yaw": 100, "pitch": 30}, {"t": 25, "at": [0, 0, 0], "far": 330, "yaw": 60, "pitch": 42}],
+			"texts": [
+				{"t": 1, "for": 9.5, "title": "Leaving", "lines": ["The arm pushes the ship away and lets it go.", "The line shows the way that the autopilot has planned."]},
+				{"t": 12.5, "for": 10.5, "title": "Speed and push", "lines": ["The white arrow is the speed, the yellow one is what pushes the ship.", "Every dash of the line is 10 seconds."]}]},
+		{"name": "turning", "seconds": 15, "look": "Hauler 1", "selected": "Hauler 1", "way": true, "fast": 4, "ship": "Hauler 1", "stage": "Backing", "after": 45, "stops": 0.4,
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 420, "yaw": 60, "pitch": 40}, {"t": 15, "at": [0, 0, 0], "far": 240, "yaw": 20, "pitch": 28}],
+			"texts": [
+				{"t": 1.5, "for": 9.5, "title": "Time runs four times faster here", "lines": ["The ship flies a curve out of the traffic of the station", "and starts its reactors."]}]},
+		{"name": "drive", "seconds": 18, "look": "Hauler 1", "selected": "Hauler 1", "ship": "Hauler 1", "stage": "Burning", "after": -4,
+			"camera": [{"t": 0, "at": [-20, 0, 0], "far": 170, "yaw": 215, "pitch": 24}, {"t": 18, "at": [-20, 0, 0], "far": 260, "yaw": 250, "pitch": 20}],
+			"texts": [
+				{"t": 3.5, "for": 12, "title": "Fusion drive", "lines": ["Twelve engines with one gigawatt each throw out water at 50 km/s.", "Stations will be a million kilometres apart: a voyage of 1.7 days."]}]},
+		{"name": "map", "seconds": 33, "look": "Hauler 1", "selected": "Hauler 1", "way": true, "names": true, "ship": "Hauler 1", "stage": "Burning", "after": 25, "out": 4,
+			"camera": [{"t": 0, "at": [0, 0, 0], "far": 300, "yaw": 60, "pitch": 34}, {"t": 5, "at": [0, 0, 0], "far": 700, "yaw": 60, "pitch": 40}, {"t": 17, "at": [900, 0, 0], "far": 14000, "yaw": 60, "pitch": 54}, {"t": 33, "at": [900, 0, 0], "far": 26000, "yaw": 66, "pitch": 56}],
+			"texts": [
+				{"t": 9, "for": 9.5, "title": "The map", "lines": ["Zoom out, and the game becomes a map:", "all ships, their planned ways, the stations and the asteroids."]},
+				{"t": 21, "for": 11, "card": true, "title": "mercator", "lines": ["Next: the economy, and voyages between distant stations", "github.com/abdallabushnaq/mercator-unreal"]}]}
+	]
+}
