@@ -3,6 +3,8 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PostProcessComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/DirectionalLight.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -12,6 +14,8 @@
 
 static TAutoConsoleVariable<float> CVarDust(TEXT("mercator.Dust"), 1.0f, TEXT("How thick the dust is, 1 is normal"));
 static TAutoConsoleVariable<float> CVarDustLight(TEXT("mercator.DustLight"), 1.3f, TEXT("How bright the sun shines in the dust, 1 is what is right for stone dust"));
+static TAutoConsoleVariable<float> CVarClouds(TEXT("mercator.Clouds"), 1.0f, TEXT("How uneven the dust is: 0 is the same everywhere, 1 is normal"));
+static TAutoConsoleVariable<float> CVarDrift(TEXT("mercator.Drift"), 1.0f, TEXT("How fast the clouds of dust drift, 1 is normal"));
 static TAutoConsoleVariable<float> CVarDistance(TEXT("mercator.Distance"), 1.0f, TEXT("How far one sees: 2 is twice as far, 0 hides nothing"));
 
 AMercatorDust::AMercatorDust()
@@ -26,6 +30,11 @@ AMercatorDust::AMercatorDust()
 	Fog->bEnableVolumetricFog = true;
 	Fog->VolumetricFogScatteringDistribution = 0.35f;  // brighter when one looks towards the sun
 	Fog->VolumetricFogAlbedo = FColor(248, 240, 230);  // grey stone dust
+	Clouds = CreateDefaultSubobject<UStaticMeshComponent>("Clouds");
+	Clouds->SetupAttachment(Fog);
+	Clouds->SetUsingAbsoluteLocation(true);
+	Clouds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Clouds->SetCastShadow(false);
 	Picture = CreateDefaultSubobject<UPostProcessComponent>("Picture");
 	Picture->SetupAttachment(Fog);
 	Picture->bUnbound = true;
@@ -39,6 +48,22 @@ void AMercatorDust::BeginPlay()
 		return;
 	Distance = UMaterialInstanceDynamic::Create(Look, this);
 	Picture->Settings.AddBlendable(Distance, 1.0f);
+	UMaterialInterface* Cloudy = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_DustCloud"));
+	UMaterialInterface* Shady = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_DustShade"));
+	if (!ensureMsgf(Cloudy && Shady, TEXT("no M_DustCloud, run Tools/build.sh yard")))
+		return;
+	Thicker = UMaterialInstanceDynamic::Create(Cloudy, this);
+	Clouds->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube")));
+	Clouds->SetMaterial(0, Thicker);
+	Shade = UMaterialInstanceDynamic::Create(Shady, this);
+	for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)
+	{
+		ULightComponent* Light = Sun->GetLightComponent();
+		Light->SetLightFunctionMaterial(Shade);
+		Light->SetLightFunctionFadeDistance(1e8f);
+		const FVector Way = Light->GetForwardVector();
+		Shade->SetVectorParameterValue(TEXT("Sun"), FLinearColor(Way.X, Way.Y, Way.Z));
+	}
 }
 
 void AMercatorDust::Tick(float DeltaSeconds)
@@ -89,12 +114,33 @@ void AMercatorDust::Tick(float DeltaSeconds)
 		Distance->SetVectorParameterValue(TEXT("Fade"), FLinearColor(At.X, At.Y, At.Z));
 	}
 	const double Away = Pawn->View.Distance, Much = CVarDust.GetValueOnGameThread() * Thick * (Step == 1 ? 2.0 : 1.0) * (1 - FMath::SmoothStep(FStrategyCamera::Map, 2 * FStrategyCamera::Map, Away));
-	if (FMath::Abs(Away - Set) < Set * 0.01 && FMath::Abs(Much - SetMuch) < 0.005)
+	const double Far = Away * 1.1 + Behind, Near = Away * 0.78;
+	if (Thicker && Shade)
+	{
+		// the time of the game: clouds stop when the player stops time
+		const FVector Gone = Drift * GetWorld()->GetTimeSeconds() * CVarDrift.GetValueOnGameThread();
+		const double Uneven = FMath::Clamp(CVarClouds.GetValueOnGameThread(), 0.0f, 1.0f);
+		const double Strong = Step < 2 ? Uneven * FMath::Clamp(Much, 0.0, 1.0) : 0;
+		for (UMaterialInstanceDynamic* M : {Thicker.Get(), Shade.Get()})
+		{
+			M->SetVectorParameterValue(TEXT("Gone"), FLinearColor(Gone.X, Gone.Y, Gone.Z));
+			M->SetScalarParameterValue(TEXT("Cloud"), Cloud);
+		}
+		Shade->SetScalarParameterValue(TEXT("Strong"), Strong);
+		Thicker->SetVectorParameterValue(TEXT("Colour"), FLinearColor(Shown.ToFColor(false)));  // the fog darkens its colour in the same way
+		Thicker->SetScalarParameterValue(TEXT("Far"), Far);
+		// the even dust gives up what the clouds take, see Even below
+		Thicker->SetScalarParameterValue(TEXT("Thick"), Uneven * Much * Haze * 80.0 / (Far - Near));
+		Clouds->SetVisibility(Step < 2 && Much * Uneven > 0.01);
+		Clouds->SetWorldLocation(Pawn->View.Focus);
+		Clouds->SetWorldScale3D(FVector(2.4 * Far / 100));
+	}
+	const double Even = Much * (1 - 0.8 * FMath::Clamp(CVarClouds.GetValueOnGameThread(), 0.0f, 1.0f));
+	if (FMath::Abs(Away - Set) < Set * 0.01 && FMath::Abs(Even - SetMuch) < 0.005)
 		return;
 	Set = Away;
-	SetMuch = Much;
-	const double Far = Away * 1.1 + Behind, Near = Away * 0.78;
+	SetMuch = Even;
 	Fog->SetVolumetricFogDistance(Far);
 	Fog->SetVolumetricFogStartDistance(Near);
-	Fog->SetFogDensity(Much * Haze * 2000.0 / (Far - Near));
+	Fog->SetFogDensity(Even * Haze * 2000.0 / (Far - Near));
 }
