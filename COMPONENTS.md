@@ -61,6 +61,7 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 - **The rings stand at the far end** (*decided*), behind a gap of 0.8 times their radius. So the wheel never hides a dock in the normal view from above.
 - **Berthing.** The ship stops about 50 m before its berth, and an arm of the station pulls it in, and pushes it out later. No thruster burns close to the dock. In the level
   Yard it is 30 m, because the piers are short. The arm holds the ship at its **grapple fixture** (56), one on each side behind the nose; its carriage runs along the pier.
+  It does not stop the ship: it lets go or takes it while the ship moves with up to 2 m/s, so no momentum is wasted.
 - **Cargo stays weightless.** Containers are heavy to push but need no lifting. They travel on rails along the spine and are always locked.
 - **The ring turns around the spine** on a magnetic bearing. The rings give half of the weight of Earth (*decided*), so they turn slowly: with a
   radius of 208 m one turn takes 41 seconds, with 164 m 36 seconds.
@@ -233,7 +234,7 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | **Fuel tank** | stores deuterium for drive and reactor, a few kilograms | S T | loses fuel | its engines stay off |
 | **Water tank** | propellant, drink, air, radiation protection | S T | a trail of ice | its water is lost |
 | **Pump** | moves water, fuel and coolant | S T | flow stutters | what hangs on it stops, unless there is a second one |
-| **Thruster block** | five thrusters: turn and dock. Two at the nose, two at the engines, always left and right, as far from the middle as possible | S T | one flame stutters | the other blocks take over, slowly |
+| **Thruster block** | five thrusters: turn and dock. Two at the nose, two at the engines, always left and right, as far from the middle as possible. A heavy ship has eight, a cross of four at each end | S T | one flame stutters | the other blocks take over, slowly |
 | **Air tank** (58) | oxygen and nitrogen for the rings, and for docks and bridge | T | loses air | the ring lives from what is in the rooms |
 | **Thruster mast** (57) | holds a thruster below the rim of a ring, away from the tanks | T | one flame stutters | this spoke cannot help to brake |
 | **Gas bottles** | hydrogen and oxygen for thrusters | S T | lose gas | less reserve for docking |

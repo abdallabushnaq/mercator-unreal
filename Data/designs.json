@@ -4,7 +4,7 @@
 		{"name": "Courier", "containers": 4, "crew": 2, "passengers": 0, "cargo": [0, 2, 2, 0]},
 		{"name": "Hauler", "containers": 20, "crew": 4, "passengers": 0, "cargo": [8, 4, 4, 4]},
 		{"name": "Passenger ship", "containers": 4, "crew": 6, "passengers": 60, "cargo": [2, 0, 2, 0]},
-		{"name": "Heavy hauler", "containers": 64, "crew": 6, "passengers": 0, "cargo": [24, 8, 8, 24]}
+		{"name": "Heavy hauler", "containers": 64, "thrusters": 8, "crew": 6, "passengers": 0, "cargo": [24, 8, 8, 24]}
 	],
 	"stations": [
 		{"name": "Outpost", "people": 150, "food": 0.3, "berths": 2, "pier": 14, "ice": true, "makes": ["Water"], "dust": [0.80, 0.92, 1.0], "thick": 1.0, "asteroid": {"size": 1400, "color": [0.115, 0.130, 0.145]}, "docked": ["Courier"]},

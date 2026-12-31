@@ -46,6 +46,34 @@ private:
 	double Wide = 0;
 };
 
+/**
+ * Arrows beside a ship at the height of its middle: along the ship, sideways, and up or down. White is its speed, yellow how the speed changes.
+ * A white arrow gets one step longer when the speed doubles. The yellow one has a pale full length: all that the thrusters, the drive or the arm can do, and the bright part is what they do now.
+ * They are only there while the ship moves or something pushes it. A ship that brakes has them on opposite sides.
+ */
+UCLASS()
+class AMercatorArrows : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AMercatorArrows();
+	/** Metres of the white arrow. Slow ships still have one, and fast ones do not cross the whole picture. */
+	static double Long(double Speed) { return FMath::Min(110.0, 6 + 16 * FMath::Log2(1 + FMath::Abs(Speed) / 2)); }
+	/** Metres of the yellow arrow for everything that is possible. */
+	static constexpr double Full = 60;
+	/** Middle in cm. Half is half the size of the ship in metres. Speed and Change along the axes of the ship, in m/s and m/s2. Most is the largest change that is possible, By says what makes it. */
+	void Show(const FVector& Middle, double Yaw, const FVector& Half, const FVector& Speed, const FVector& Change, const FVector& Most, const FString (&By)[3], const struct FStrategyCamera& View);
+
+private:
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> Signs;
+	UPROPERTY()
+	TArray<TObjectPtr<class UTextRenderComponent>> Texts;
+	/** Valves open and close all the time, so the eye gets a mean value. */
+	FVector Smooth = FVector::ZeroVector;
+};
+
 /** What the map shows when the camera is far away: names and circles of stations, arrows and names of ships, and how far things are. All of it lies on the plane. */
 UCLASS()
 class AMercatorMap : public AActor

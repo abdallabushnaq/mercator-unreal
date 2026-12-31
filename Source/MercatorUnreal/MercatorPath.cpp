@@ -69,7 +69,6 @@ namespace
 	{
 		switch (S)
 		{
-		case EStage::Turning: case EStage::TurningIn: return TEXT("TURN");
 		case EStage::Burning: return TEXT("MAIN DRIVE");
 		case EStage::Arriving: return TEXT("DRIVE OFF");
 		case EStage::Grabbing: return TEXT("ARM");
@@ -119,7 +118,10 @@ void AMercatorPath::Show(const TArray<FPathPoint>& Points, double Length, double
 		const FVector A = OnPlane(Points[From].At), B = OnPlane(Points[I].At);
 		// long pieces where the way is straight and the speed nearly the same
 		const double Long = FVector::Dist(A, B) / 100;
-		if (Long > 60 || bNext || I == Points.Num() - 1)
+		// and short ones in a curve
+		const FVector Next = I + 1 < Points.Num() ? OnPlane(Points[I + 1].At) - B : FVector::ZeroVector;
+		const bool bCurve = Long > 3 && !Next.IsNearlyZero(50) && ((B - A).GetSafeNormal() | Next.GetSafeNormal()) < 0.9985;
+		if (Long > 60 || bCurve || bNext || I == Points.Num() - 1)
 		{
 			if (Long > 0.5)
 				Pieces.Add({A, B, Points[From].Time, Points[I].Time, Kind(Points[I - 1].Stage)});
@@ -156,7 +158,7 @@ void AMercatorPath::Move(double Now, bool bChosen, const FVector& Ship, bool bMo
 		Draw();
 	}
 	Look->SetScalarParameterValue(TEXT("Now"), Now);
-	Look->SetScalarParameterValue(TEXT("Strong"), bChosen ? 1.0f : 0.5f);
+	Look->SetScalarParameterValue(TEXT("Strong"), bChosen ? 1.0f : float(FMath::Lerp(0.5, 0.9, AMercatorMap::Part(View))));
 	Look->SetScalarParameterValue(TEXT("Near"), 1 - AMercatorMap::Part(View));
 	const FVector Foot(Ship.X, Ship.Y, PlaneZ + 20);
 	Mark->SetRelativeLocationAndRotation(Foot, FRotator(0, Yaw, 0));
@@ -176,14 +178,19 @@ void AMercatorPath::Move(double Now, bool bChosen, const FVector& Ship, bool bMo
 	for (int32 I = 0; I < Texts.Num(); ++I)
 	{
 		UTextRenderComponent* T = Texts[I];
-		const bool bSeen = bChosen && Events.IsValidIndex(I) && Events[I].Time > Now
+		const double Large = FMath::Min(FMath::Max(View.Distance * 0.02, 500.0), AMercatorMap::Letters(View, false));
+		// from far away two texts would lie on each other, then the later one is more important
+		bool bCovered = false;
+		for (int32 K = I + 1; K < Events.Num(); ++K)
+			bCovered |= Events.IsValidIndex(I) && FVector::Dist2D(Events[I].At, Events[K].At) < 5 * Large;
+		const bool bSeen = bChosen && !bCovered && Events.IsValidIndex(I) && Events[I].Time > Now
 			&& (View.Distance < FStrategyCamera::Map || Events[I].At.Size2D() > 10 * AMercatorMap::Letters(View, false));  // else it is on top of the name of the station
 		T->SetVisibility(bSeen);
 		if (!bSeen)
 			continue;
 		const FEvent& E = Events[I];
 		// it lies on the plane beside the way and can always be read from where the camera is
-		const double Size = FMath::Min(FMath::Max(View.Distance * 0.02, 500.0), AMercatorMap::Letters(View, false));
+		const double Size = Large;
 		const bool bBack = (E.Along | Right) < 0;
 		const FVector Read = bBack ? -E.Along : E.Along, Up = FVector::CrossProduct(Read, FVector::UpVector);  // up in the text
 		const int32 Left = FMath::CeilToInt(E.Time - Now);
@@ -191,6 +198,64 @@ void AMercatorPath::Move(double Now, bool bChosen, const FVector& Ship, bool bMo
 		T->SetWorldSize(Size);
 		T->SetTextRenderColor(FMath::Lerp(FLinearColor(E.Color), FLinearColor(0.75f, 0.85f, 0.9f), float(AMercatorMap::Part(View))).ToFColor(true));
 		T->SetWorldLocationAndRotation(E.At - Up * (E.Aside + Size * 1.4) + FVector(0, 0, 30), FRotationMatrix::MakeFromXZ(FVector::UpVector, Up).ToQuat());
+	}
+}
+
+AMercatorArrows::AMercatorArrows()
+{
+	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
+}
+
+void AMercatorArrows::Show(const FVector& Middle, double Yaw, const FVector& Half, const FVector& Speed, const FVector& Change, const FVector& Most, const FString (&By)[3], const FStrategyCamera& View)
+{
+	if (!Signs)
+	{
+		Signs = Make(this, MakeLook(this));
+		Signs->SetTranslucentSortPriority(3);
+		for (int32 I = 0; I < 6; ++I)
+		{
+			Texts.Add(MakeText(this, TEXT("/Game/Materials/M_MapText")));  // nothing hides the numbers
+			Texts.Last()->SetTranslucentSortPriority(10);
+		}
+	}
+	Smooth += (Change - Smooth) * (1 - FMath::Exp(-GetWorld()->GetDeltaSeconds() / 0.5));
+	Signs->ClearInstances();
+	const FRotationMatrix Ship(FRotator(0, Yaw, 0));
+	const FVector Eye = View.Rotation().Vector(), Right = FRotationMatrix(FRotator(0, View.Yaw, 0)).GetScaledAxis(EAxis::Y);
+	const double Wide = 4.5, Letters = 600;  // always the same size beside the ship, like its circle
+	for (int32 I = 0; I < 6; ++I)
+	{
+		const int32 K = I % 3;
+		const bool bSpeed = I < 3;
+		const double Value = bSpeed ? Speed[K] : Smooth[K];
+		const bool bSeen = FMath::Abs(Value) > (bSpeed ? 0.05 : 0.05 * Most[K]);  // small corrections are not worth an arrow
+		Texts[I]->SetVisibility(bSeen);
+		if (!bSeen)
+			continue;
+		const FVector Along = (K == 2 ? FVector::UpVector : Ship.GetScaledAxis(K == 0 ? EAxis::X : EAxis::Y)) * FMath::Sign(Value);
+		// the flat ones lie at the height of the ship, the upright one looks at the camera; speed and its change side by side
+		const FVector Face = K == 2 ? (-Eye).GetSafeNormal2D() : FVector::UpVector;
+		FVector Beside = FVector::CrossProduct(Face, K == 2 ? FVector::UpVector : FVector(Ship.GetScaledAxis(K == 0 ? EAxis::X : EAxis::Y)));
+		Beside *= (bSpeed ? 55 : -55) * Wide;
+		const double Part = FMath::Clamp(FMath::Abs(Value) / FMath::Max(1e-6, Most[K]), 0.0, 1.0), Metres = bSpeed ? Long(Value) : FMath::Max(8.0, Full * Part);
+		const FVector From = Middle + Beside + Along * (Half[K] + 3) * 100;
+		auto Arrow = [&](float Kind, double Size)
+		{
+			const float Data[] = {0, 0, Kind, (float)Size, (float)Wide};
+			Signs->SetCustomData(Signs->AddInstance(FTransform(FRotationMatrix::MakeFromXZ(Along, Face).ToQuat(), From + Along * Size * 50, FVector(Size, Wide, 1))), Data, true);
+		};
+		if (!bSpeed)
+			Arrow(42, Full);
+		Arrow(bSpeed ? 40 : 41, Metres);
+		Texts[I]->SetText(FText::FromString(bSpeed ? FString::Printf(TEXT("speed %.1f m/s"), FMath::Abs(Value)) : FString::Printf(TEXT("%s %.0f %%"), *By[K], 100 * Part)));
+		Texts[I]->SetWorldSize(Letters);
+		Texts[I]->SetTextRenderColor(bSpeed ? FColor(215, 240, 255) : FColor(255, 205, 60));
+		// it lies beside its arrow, begins where the arrow begins, and can always be read from where the camera is
+		const bool bBack = K != 2 && (Along | Right) < 0;
+		const FVector Read = K == 2 ? FVector::UpVector : bBack ? -Along : Along, Above = FVector::CrossProduct(Read, Face);
+		Texts[I]->SetHorizontalAlignment(bBack || (K == 2 && Value < 0) ? EHTA_Right : EHTA_Left);
+		Texts[I]->SetWorldLocationAndRotation(From + Beside.GetSafeNormal() * (Wide * 25 + Letters * 0.8) + Face * 20 + (K == 2 && Value > 0 ? Along * 2500 : FVector::ZeroVector),  // the label of the ship is there
+			 FRotationMatrix::MakeFromXZ(Face, Above).ToQuat());
 	}
 }
 

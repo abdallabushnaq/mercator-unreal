@@ -36,8 +36,8 @@ Press B to break a water tank of the chosen station: its ring gets out of balanc
 The Pause key stops time, here and at the first station; the camera still moves. `Data/designs.json` says what each one must be able to do; change
 a number and press Play again. [COMPONENTS.md](COMPONENTS.md) explains the components, [AXIOMS.md](AXIOMS.md) the rules of the world, [DESIGN.md](DESIGN.md) how everything looks.
 
-Ships come and go there: they unload, load, undock, leave on their thrusters, start their reactors and then the main drive. Only burning jets move them (`Flight`),
-and `Traffic` decides who flies where. Click a ship to follow it; T makes time 5 or 20 times faster. The thin lines on the plane below show the way it will fly, calculated in advance: a dash is 10 seconds, teal are thrusters, orange is the main drive. P shows all of them, only one, or none. Zoom out farther than 4 km and the game becomes a map with a grid, names and arrows, up to 120 km. What is far away turns grey and then black.
+Ships come and go there: they unload, load, get a push from the arm, fly a curve into their lane on their thrusters, start their reactors and then the main drive. Only burning jets move them (`Flight`),
+and `Traffic` decides who flies where. Click a ship to follow it; T makes time 5 or 20 times faster. The thin lines on the plane below show the way it will fly, calculated in advance (the autopilot itself steers live; X hits the chosen ship from a random side, then one sees how it finds its way and the line is drawn anew): a dash is 10 seconds, teal are thrusters, orange is the main drive. Near the ships only the chosen one has its line, and arrows for its speed (white) and for what pushes it (yellow, pale is all that it could do); the map shows the lines of all ships. P hides them. Zoom out farther than 4 km and the game becomes a map with a grid, names and arrows, up to 120 km. What is far away turns grey and then black.
 
 | ![The map](docs/yard-map.jpg) | ![The arm of a pier](docs/yard-arm.jpg) |
 |---|---|

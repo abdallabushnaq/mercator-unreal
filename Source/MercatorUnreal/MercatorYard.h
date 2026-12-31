@@ -140,8 +140,13 @@ public:
 	bool IsAway(const AMercatorBlocks* Ship) const { const int32 I = Flying.IndexOfByKey(Ship); return I != INDEX_NONE && Traffic.Ships[I].IsAway(); }
 	/** On the map: the ship or station whose sign is near this place of the picture. */
 	AMercatorBlocks* OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const;
-	/** Which ways are drawn: 2 all, 1 only the one of the chosen ship, 0 none. */
-	int32 Paths = 2;
+	/** Ways and arrows: 1 drawn, 0 not. */
+	int32 Paths = 1;
+	/** To try out the autopilot: something hits this ship from a random side. */
+	void Hit(const AMercatorBlocks* Ship);
+	/** What it was, for some seconds. */
+	FString HitText;
+	double HitUntil = 0;
 	/** To try it out: a water tank of this station breaks. */
 	void BreakTank(AMercatorBlocks* Station);
 	AMercatorBlocks* Skip(const FString& Ship, EStage Stage, double More);
@@ -162,6 +167,14 @@ private:
 	TArray<TObjectPtr<AActor>> Scenery;
 	bool bFar = false;
 	void DrawPath(int32 Ship);
+	/** Key P. Near the ships only the chosen one has a way and arrows, the map shows the ways of all. */
+	bool IsShown(int32 Ship, bool bOnMap) const;
+	/** What is drawn now, to see when something has pushed a ship off its way. */
+	TArray<TArray<FPathPoint>> Drawn;
+	/** Speed and push of every ship that moves. */
+	void DrawArrows(int32 Ship);
+	UPROPERTY()
+	TArray<TObjectPtr<class AMercatorArrows>> Arrows;
 	UPROPERTY()
 	TArray<TObjectPtr<class AMercatorPath>> Ways;
 	/** The way that is drawn, and the one that is being calculated beside the game. */

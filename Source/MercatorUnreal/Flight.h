@@ -82,6 +82,12 @@ struct FAutopilot
 	/** The part of the possible push that is used to brake. The rest is for mistakes. */
 	static constexpr double Careful = 0.5;
 
+	/** How fast it can speed up in this direction of the world without turning, in m/s2. */
+	static double Can(const FShipBody& Body, const FFlight& Now, const FVector& Along);
+	/** The speed to ask for when the thrusters are too weak for both: first this part of the change, then as much as possible of the other one. */
+	static FVector Fit(const FShipBody& Body, const FFlight& Now, const FVector& First, const FVector& Then);
+	/** The fastest that it may turn, in radians per second. */
+	static constexpr double Turning = 0.04;
 	/** Flies to a place with at most this speed and stops there. Yaw is the direction of the nose. Main: how strong the main drive burns. */
 	static TArray<double> Fly(const FShipBody& Body, const FFlight& Now, const FVector& To, double Yaw, double Fastest, double Main = 0);
 	/** Keeps a speed and a direction. */

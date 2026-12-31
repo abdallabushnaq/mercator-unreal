@@ -9,6 +9,8 @@ struct FShipPlan
 	int32 Containers = 20, Crew = 4, Passengers = 0;
 	/** Containers of every good. */
 	TArray<int32> Cargo;
+	/** Blocks of thrusters: 4, or 8 for a heavy ship. */
+	int32 Thrusters = 4;
 };
 
 /** What a station must be able to do. */

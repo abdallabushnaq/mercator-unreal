@@ -234,6 +234,7 @@ FDesigns FDesigns::Load()
 		P.Containers = (int32)O->GetNumberField(TEXT("containers"));
 		P.Crew = (int32)O->GetNumberField(TEXT("crew"));
 		P.Passengers = (int32)O->GetNumberField(TEXT("passengers"));
+		O->TryGetNumberField(TEXT("thrusters"), P.Thrusters);
 		P.Cargo = Numbers(O, TEXT("cargo"));
 	}
 	for (const TSharedPtr<FJsonValue>& V : Data->GetArrayField(TEXT("stations")))
@@ -309,7 +310,9 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 			return T.Id == TEXT("quarters") ? 0 : T.Look == TEXT("home") ? 1 : T.bWalk ? 2 : 3;
 		};
 		Algo::StableSort(Crew, [&](const FRoom& L, const FRoom& R) { return Order(L) < Order(R); });
-		TArray<FRoom> Machinery = {{{TEXT("gas_bottles")}}, {{TEXT("gas_bottles")}}};
+		TArray<FRoom> Machinery;
+		for (int32 I = 0; I < (Plan.Thrusters > 4 ? 4 : 2); ++I)
+			Machinery.Add({{TEXT("gas_bottles")}});
 		const int32 CrewSide = Crew.Num() > 40 ? 2 : Crew.Num() > 8 ? 1 : 0;
 		for (int32 I = 0; I < Crew.Num();)
 			if (Order(Crew[I]) == 3)
@@ -358,8 +361,25 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 			}
 			return Arm;
 		};
+		// A heavy ship has four more, above and below, so at each end they form a cross. No jet hits another block: every block is alone in its direction, and none blows inwards.
+		const bool bCross = Plan.Thrusters > 4;
+		auto Upright = [&](int32 AtX, int32 Past)
+		{
+			int32 High = 2;
+			for (; High < Past; High += Cell)
+				for (const int32 At : {High, -High - Cell})
+					A.Add(Catalogue, TEXT("beam"), FIntVector(AtX, -2, At));
+			for (const int32 At : {High, -High - Cell})
+				A.Add(Catalogue, TEXT("thruster_block"), FIntVector(AtX, -2, At));
+		};
 		const int32 Arm = Thrusters(Front, 2, FMath::Max(CargoEdge, 2 + CrewSide * Cell) + 1);
 		A.Add(Catalogue, TEXT("antenna"), FIntVector(Front + 1, -5, 2));  // beside the bridge, on the arm of the thrusters
+
+		if (bCross)
+		{
+			A.Add(Catalogue, TEXT("beam"), FIntVector(X -= Cell, -2, -2));  // behind the crew, the bridge is in the way at the nose
+			Upright(X, Arm);
+		}
 
 		// Solar panels in front of the cargo, far from the hot radiators. They reach as far as the arms of the thrusters, no jet hits them.
 		// Two rows on each side share a mast, that is more than enough for the crew.
@@ -425,7 +445,7 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 
 		FBill Machines;
 		Machines.Add(TEXT("reactor"), Reactors);
-		Machines.Add(TEXT("gas_bottles"), 2);  // for the thrusters at the engines
+		Machines.Add(TEXT("gas_bottles"), bCross ? 4 : 2);  // for the thrusters at the engines
 		Machines.Add(TEXT("pump"), FMath::Max(2, Engines->Count / 2));
 		Machines.Add(TEXT("fuel_tank"), FMath::Max(2, Even(Engines->Count / 8)));
 		Machines.Add(TEXT("power_distributor"), 2);
@@ -448,8 +468,11 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 		// the other two thrusters, wider than shield, cargo and engines, and as wide as those at the nose, so their jets pass the radiators
 		X -= Cell;
 		A.Add(Catalogue, TEXT("beam"), FIntVector(X, -2, -2));
-		Thrusters(X, 2, FMath::Max(Arm, FMath::Max3(Wide * Cell + 2, CargoEdge, Engines->Side * Cell / 2) - 1));
-		A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X + 1, 0, 2));
+		const int32 Last = Thrusters(X, 2, FMath::Max(Arm, FMath::Max3(Wide * Cell + 2, CargoEdge, Engines->Side * Cell / 2) - 1));
+		if (bCross)
+			Upright(X, Last);
+		else
+			A.Add(Catalogue, TEXT("position_lamp"), FIntVector(X + 1, 0, 2));
 
 		X -= Cell;
 		const int32 Side = Engines->Side, Corner = -Side * Cell / 2, High = Engines->Count == 2 ? 1 : Side;

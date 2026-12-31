@@ -254,7 +254,13 @@ float px = max(length(float2(ddx(across), ddy(across))), 1e-4), pa = max(length(
 float3 teal = float3(0.16, 0.85, 0.72), orange = float3(1.0, 0.36, 0.12), white = float3(0.65, 0.85, 1.0);
 float3 colour = T.z > 29.5 ? float3(0.75, 0.27, 0.3) : T.z % 5 < 0.5 ? teal : T.z % 5 < 1.5 ? orange : white;
 float a = 0;
-if (T.z < 4.5)
+if (T.z > 39.5)  // an arrow beside a ship: 40 its speed, 41 what pushes it, 42 the most that can
+{
+    float head = min(S.x * 0.6, S.y), side = along < S.x - head ? S.y * 0.15 : (S.x - along) / head * S.y * 0.5;
+    colour = T.z < 40.5 ? float3(0.75, 0.92, 1.0) : float3(1.0, 0.72, 0.08);
+    a = (T.z > 41.5 ? 0.06 : 0.9) * saturate((side - abs(across)) / px + 0.5);
+}
+else if (T.z < 4.5)
 {
     float speed = S.x / max(T.y - T.x, 0.01), t = lerp(T.x, T.y, UV.x);
     float unit = 10 * speed / pa > 9 ? 10 : 60;                                            // one dash is 10 seconds, on the map a minute
@@ -264,9 +270,9 @@ if (T.z < 4.5)
     // one thin line, brighter where a dash is, and small marks for the minutes
     // on the map it is one thin pale line, as far as the colours mean something they are for the near view
     colour = lerp(float3(0.36, 0.72, 0.95), colour, Near);
-    dash = lerp(0.62, dash, Near);
+    dash = lerp(0.8, dash, Near);
     a = (0.08 + 0.86 * dash) * LINE(across, 0.22, px) + 0.5 * LINE(minute, 0.25, pa) * step(abs(across), max(1.6, 4 * px)) * Near;
-    a *= t < Now ? 0.16 : 1;
+    a *= t < Now ? lerp(0.35, 0.16, Near) : 1;
 }
 else
 {

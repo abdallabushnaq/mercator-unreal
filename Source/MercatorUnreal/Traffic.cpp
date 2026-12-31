@@ -85,11 +85,13 @@ int32 FTraffic::AddPort(const FStationPlan& Plan, const FAssembly& Station, cons
 			Berth.Goods.Add(P.Good);
 			Berth.bTaken.Add(false);
 			Berth.Usual += P.Good != INDEX_NONE;
+			Port.Clear = FMath::Max(Port.Clear, FMath::Abs(Berth.At.Last().Y - At.Y) + MercatorGrid::Cell * Metres);
 		}
 	}
+	Port.Clear = FMath::Max(Port.Clear, Nose + Longest);
 	// Outside of the rings, and far enough that a ship can turn there behind one that is docked. Every berth has its own lane:
 	// the berth that is nearest to the way out has the nearest lane, so nobody crosses the lane of another ship.
-	const double First = FMath::Max(Ring + 60, Nose + Longest * 1.6 + 20), Between = Longest * 0.6 + 25;
+	const double First = FMath::Max(Ring + 60, Nose + Longest * 1.6 + 20) + Room, Between = Longest * 0.6 + 25;
 	for (FPortBerth& Berth : Port.Berths)
 	{
 		const auto Before = Algo::CountIf(Port.Berths, [&](const FPortBerth& O) { return O.Side == Berth.Side && O.Nose.X < Berth.Nose.X; });
@@ -165,33 +167,58 @@ FVector FTraffic::HoldCentre(const FVoyage& Ship) const
 	return DockedCentre(Ship) + FVector(0, Ports[Ship.Port].Berths[Ship.Berth].Side * ArmWay, 0);
 }
 
+double FTraffic::Catch(const FVoyage& Ship)
+{
+	return FMath::Min(0.8 * ArmSpeed, 0.85 * FMath::Sqrt(ArmForce / Ship.Body.Mass * ArmWay));
+}
+
+double FTraffic::Bend(const FVoyage& Ship)
+{
+	const FVector Most = Ship.Body.Push() / Ship.Body.Mass;
+	return FMath::Max(1e-6, FMath::Sin(FMath::Abs(FMath::FindDeltaAngleRadians(Ship.Course, UE_DOUBLE_PI)) / 2) / FMath::Min(Most.X, Most.Y));
+}
+
+double FTraffic::AtGate(const FVoyage& Ship, bool bComes) const { return FMath::Min(OnLane, FMath::Sqrt((bComes ? CurveIn : Curve) / Bend(Ship))); }
+
 bool FTraffic::MoveArm(FVoyage& Ship)
 {
 	FPortBerth& Berth = Ports[Ship.Port].Berths[Ship.Berth];
 	const bool bHold = Ship.Stage == EStage::Held || Ship.Stage == EStage::Pushing || Ship.Stage == EStage::Grabbing || Ship.Stage == EStage::Pulling;
-	if (!bHold)
+	const bool bWait = Ship.Stage == EStage::Berthing;
+	double Open = -1, Way = 0;
+	if (bWait)
 	{
-		Berth.ArmOut = FMath::Max(0.0, Berth.ArmOut - Tick / Unfold);
-		return Berth.ArmOut == 0;
+		// it waits where the ship will come, and opens just before
+		FFlight There = Ship.Flight;
+		There.Position = HoldCentre(Ship);
+		There.Yaw = Berth.Yaw();
+		Way = (There.Nose(Ship.Body) + There.Turned(Ship.Grip)).Y - Berth.ArmBase;
+		if (FVector::Dist(Ship.Flight.Position, There.Position) < (Unfold + 2) * FMath::Max(Catch(Ship), Ship.Flight.Velocity.Size()) && FMath::Abs(Way) < 0.1)
+			Open = 1;
 	}
-	const double Way = GripAt(Ship).Y - Berth.ArmBase;
-	const double Fast = Berth.ArmOut > 0 ? 1e6 : Carriage * Tick;  // when it reaches for the ship it follows it
-	Berth.ArmBase += FMath::Clamp(Way, -Fast, Fast);
-	if (FMath::Abs(Way) < Carriage * Tick)
-		Berth.ArmOut = FMath::Min(1.0, Berth.ArmOut + Tick / Unfold);
-	return Berth.ArmOut == 1;
+	else if (bHold)
+	{
+		Way = GripAt(Ship).Y - Berth.ArmBase;
+		if (FMath::Abs(Way) < 3 * Carriage * Tick)
+			Open = 1;
+		else if (Berth.ArmOut > 0)
+			Open = 0;
+	}
+	Berth.ArmBase += FMath::Clamp(Way, -1.5 * Carriage * Tick, 1.5 * Carriage * Tick);
+	Berth.ArmOut = FMath::Clamp(Berth.ArmOut + Open * Tick / Unfold, 0.0, 1.0);
+	return Berth.ArmOut == (bHold || bWait ? 1 : 0);
 }
 
-bool FTraffic::ByArm(FVoyage& Ship, const FVector& To, double Yaw)
+bool FTraffic::ByArm(FVoyage& Ship, const FVector& To, double Yaw, bool bLetGo)
 {
 	FFlight& F = Ship.Flight;
 	const FShipBody& B = Ship.Body;
 	const FVector Way = To - F.Position;
 	const double Left = Way.Size(), Angle = FMath::FindDeltaAngleRadians(F.Yaw, Yaw);
-	if (Left < 0.05 && F.Velocity.Size() < 0.03)
+	if (bLetGo ? (Way | (To - DockedCentre(Ship))) <= 0 : Left < 0.05 && F.Velocity.Size() < 0.04)
 		return true;
-	const FVector Speed = Way.GetSafeNormal() * FMath::Min3(ArmSpeed, Left / 2.5, FMath::Sqrt(ArmForce / B.Mass * Left));
-	const FVector Push = ((Speed - F.Velocity) / 0.8 * B.Mass).GetClampedToMaxSize(ArmForce);
+	const double Fast = bLetGo ? ArmSpeed : FMath::Min3(ArmSpeed, Left / 2.0, FMath::Sqrt(ArmForce / B.Mass * Left));
+	const FVector Push = ((Way.GetSafeNormal() * Fast - F.Velocity) / 0.8 * B.Mass).GetClampedToMaxSize(ArmForce);
 	F.Step(B, {}, Tick, Push, FMath::Clamp((Angle / 3 - F.Spin) / 0.8 * B.Inertia, -20 * ArmForce, 20 * ArmForce));
 	return false;
 }
@@ -205,6 +232,7 @@ TArray<FPathPoint> FTraffic::Predict(int32 Index) const
 	Alone.Ships = {Ships[Index]};
 	FVoyage& V = Alone.Ships[0];
 	V.Port = 0;
+	V.Trail.Reset();
 	TArray<FPathPoint> Points = {{V.Flight.Position, V.Flown, V.Stage}};
 	for (int32 I = 0; I < 3600 / Tick; ++I)
 	{
@@ -217,6 +245,41 @@ TArray<FPathPoint> FTraffic::Predict(int32 Index) const
 			break;
 	}
 	return Points;
+}
+
+bool FTraffic::Hit(int32 Index, const FVector& Speed, double Spin)
+{
+	FVoyage& Ship = Ships[Index];
+	if (Ship.IsAway() || Ship.Stage <= EStage::Held)
+		return false;
+	Ship.Flight.Velocity += Speed;
+	Ship.Flight.Spin += Spin;
+	if (Ship.Stage == EStage::Pushing || Ship.Stage == EStage::Letting)
+		Go(Ship, EStage::Backing);
+	else if (Ship.Stage == EStage::Grabbing || Ship.Stage == EStage::Pulling)
+		Go(Ship, EStage::Berthing);
+	return true;
+}
+
+TArray<FPathPoint> FTraffic::Whole(const FVoyage& Ship, const TArray<FPathPoint>& Ahead)
+{
+	TArray<FPathPoint> All;
+	for (const FPathPoint& P : Ship.Trail)
+		if (Ahead.IsEmpty() || P.Time < Ahead[0].Time)
+			All.Add(P);
+	All.Append(Ahead);
+	return All;
+}
+
+double FTraffic::Off(const TArray<FPathPoint>& Way, const FVoyage& Ship)
+{
+	for (int32 I = 1; I < Way.Num(); ++I)
+		if (Way[I].Time >= Ship.Flown)
+		{
+			const double Long = Way[I].Time - Way[I - 1].Time, Part = Long > 0 ? FMath::Clamp((Ship.Flown - Way[I - 1].Time) / Long, 0.0, 1.0) : 1.0;
+			return FVector::Dist(FMath::Lerp(Way[I - 1].At, Way[I].At, Part), Ship.Flight.Position);
+		}
+	return 0;
 }
 
 void FTraffic::Weigh(FVoyage& Ship)
@@ -261,6 +324,10 @@ void FTraffic::Step()
 			Trade(I);
 		else
 			Fly(I);
+		if (Ship.Flown == 0)
+			Ship.Trail.Reset();
+		if (Ship.Stage != EStage::Trading && Ship.Stage != EStage::Waiting && !Ship.IsAway() && (Ship.Trail.IsEmpty() || Ship.Trail.Last().Stage != Ship.Stage || Ship.Flown >= Ship.Trail.Last().Time + 1))
+			Ship.Trail.Add({Ship.Flight.Position, Ship.Flown, Ship.Stage});
 	}
 }
 
@@ -373,19 +440,30 @@ void FTraffic::Fly(int32 Index)
 	const FPortBerth& Berth = Port.Berths[Ship.Berth];
 	FFlight& F = Ship.Flight;
 	const FShipBody& B = Ship.Body;
-	const FVector Docked = DockedCentre(Ship), Hold = HoldCentre(Ship), Turn(Docked.X, Berth.Lane, Docked.Z + Berth.Up);
-	const double Out = UE_DOUBLE_PI;  // the nose to -X, away from the station
-	auto Still = [&](const FVector& At, double Near, double Speed, double Yaw)
-	{
-		return FVector::Dist(F.Position, At) < Near && F.Velocity.Size() < Speed && FMath::Abs(FMath::FindDeltaAngleRadians(F.Yaw, Yaw)) < 0.01 && FMath::Abs(F.Spin) < 0.001;
-	};
-	const double Strong = B.MainForce() / B.Mass;
-	// the way that it needs to turn its speed from the lane to its course, for 1 m/s
+	const FVector Docked = DockedCentre(Ship), Hold = HoldCentre(Ship);
+	const double LaneZ = Docked.Z + Berth.Up;
+	const double Outwards = UE_DOUBLE_PI;  // the nose to -X, away from the station
+	const double Strong = B.MainForce() / B.Mass, Fast = AtGate(Ship, Ship.Stage >= EStage::Away);
 	const FVector Most = B.Push() / B.Mass;
-	const double Bend = FMath::Sin(FMath::Abs(FMath::FindDeltaAngleRadians(Ship.Course, Out)) / 2) / FMath::Min(Most.X, Most.Y);
+	// The speed towards something Left metres away, so that the ship can still have the speed End there. Never slower than the curve needs, never faster than it can brake.
+	auto Towards = [](double Left, double Can, double Limit, double End = 0)
+	{
+		const double Way = FMath::Abs(Left), Speed = FMath::Sqrt(End * End + 2 * Planned * Can * Way);
+		return FMath::Sign(Left) * FMath::Min3(Limit, Speed, End + Way / 4);
+	};
+	// aside first or along the lane first, and the height never disturbs them
+	auto Curved = [&](const FVector& Wanted, bool bAside)
+	{
+		const FVector Change = Wanted - F.Velocity, X(Change.X, 0, 0), Y(0, Change.Y, 0);
+		FVector Speed = bAside ? FAutopilot::Fit(B, F, Y, X) : FAutopilot::Fit(B, F, X, Y);
+		Speed.Z = Wanted.Z;
+		return Speed;
+	};
+	const double Upwards = Towards(LaneZ - F.Position.Z, Most.Z, OnLane);
 	switch (Ship.Stage)
 	{
 	case EStage::Waiting:
+		Ship.bOutside = false;
 		Go(Ship, EStage::Held);
 		return;
 	case EStage::Held:
@@ -394,39 +472,38 @@ void FTraffic::Fly(int32 Index)
 		return;
 	case EStage::Pushing:
 		MoveArm(Ship);
-		if (ByArm(Ship, Hold, Berth.Yaw()))
-		{
-			F.Velocity = F.Acceleration = F.Outside = FVector::ZeroVector;
-			F.Spin = 0;
+		if (ByArm(Ship, Hold, Berth.Yaw(), true))
 			Go(Ship, EStage::Letting);
-		}
 		return;
 	case EStage::Letting:
-		if (MoveArm(Ship))
+		// the claws open and the ship just goes on
+		MoveArm(Ship);
+		F.Step(B, {}, Tick);
+		if (Ship.Time > 2)
 			Go(Ship, EStage::Backing);
 		return;
 	case EStage::Backing:
-		// slowly away from the arm, then a little faster
-		F.Step(B, FAutopilot::Fly(B, F, Turn, Berth.Yaw(), FMath::Min(Slow, 0.4 + 0.06 * FVector::Dist(F.Position, Hold))), Tick);
-		if (Still(Turn, 1.5, 0.1, Berth.Yaw()))
-			Go(Ship, EStage::Turning);
-		return;
-	case EStage::Turning:
-		F.Step(B, FAutopilot::Fly(B, F, Turn, Out, 0.5), Tick);
-		if (Still(Turn, 3.0, 0.1, Out))
+	{
+		// One curve from the dock into the lane: outwards, and as soon as its nose has passed the piers and the other ships it turns and speeds up along the lane at the same time.
+		MoveArm(Ship);
+		const bool bFree = Ship.bOutside = Ship.bOutside || Out(Ship) + B.Centre.X > Port.Clear + 4;
+		const double Aside = Berth.Lane - F.Position.Y;
+		// while it turns, its weaker side has to stop it at the lane
+		const FVector Speed(bFree ? -Fast : Towards(Docked.X - F.Position.X, Most.Y, 0.5), Towards(Aside, FMath::Min(Most.X, Most.Y), OnLane), bFree ? Upwards : FMath::Min(Upwards, 1.0));
+		F.Step(B, FAutopilot::Keep(B, F, Curved(Speed, true), bFree ? Outwards : Berth.Yaw()), Tick);
+		if (bFree && FMath::Abs(Aside) < 4 && FMath::Abs(F.Velocity.Y) < 0.6 && FMath::Abs(FMath::FindDeltaAngleRadians(F.Yaw, Outwards)) < 0.2)
 			Go(Ship, EStage::Leaving);
 		return;
+	}
 	case EStage::Leaving:
 	{
 		// Near the gate it turns its nose and its speed into the direction of its course. The curve begins so early that it ends on the line of the course.
-		// A heavy ship flies slower, else its curve is so wide that it comes near the next lane.
-		const double Fast = FMath::Min(OnLane, FMath::Sqrt(Curve / FMath::Max(Bend, 1e-6))), Early = F.Velocity.SizeSquared2D() * Bend;
-		const FVector Lane(-Fast, FMath::Clamp((Turn.Y - F.Position.Y) / 10, -0.3, 0.3), FMath::Clamp((Turn.Z - F.Position.Z) / 10, -0.3, 0.3));
-		const bool bNose = F.Position.X < Port.Safe + FMath::Max(OnLane * 35, Early + 100), bBend = F.Position.X < Port.Safe + Early;
-		F.Step(B, FAutopilot::Keep(B, F, bBend ? OnCourse(Ship, Fast, 0) : Lane, bNose ? Ship.Course : Out), Tick);
+		const double Early = F.Velocity.SizeSquared2D() * Bend(Ship);
+		const FVector Lane(-Fast, Towards(Berth.Lane - F.Position.Y, Most.Y, 0.5), Upwards);
+		const bool bNose = F.Position.X < Port.Safe + FMath::Max(Fast * 30, Early + 100), bBend = F.Position.X < Port.Safe + Early;
+		F.Step(B, FAutopilot::Keep(B, F, bBend ? OnCourse(Ship, Fast, 0) : Lane, bNose ? Ship.Course : Outwards), Tick);
 		// the reactors start when it is on its way, and are ready where the drive may burn
-		if (F.Position.X < FMath::Max(Port.Safe, Turn.X - 100) + OnLane * WarmUp)
-			Ship.Reactor = FMath::Min(1.0, Ship.Reactor + Tick / WarmUp);
+		Ship.Reactor = FMath::Min(1.0, Ship.Reactor + Tick / WarmUp);
 		if (F.Position.X < Port.Safe && Ship.Reactor >= 1 && FMath::Abs(FMath::FindDeltaAngleRadians(F.Yaw, Ship.Course)) < 0.02
 			&& (F.Velocity - OnCourse(Ship, F.Velocity | Ship.Ahead(), 0)).Size() < 0.2)
 			Go(Ship, EStage::Burning);
@@ -449,7 +526,7 @@ void FTraffic::Fly(int32 Index)
 		F.Yaw = Ship.Course;
 		F.Spin = 0;
 		F.Position = Gate(Ship) + Ship.Ahead() * Far + FVector(0, 0, Higher);
-		F.Velocity = Ship.Ahead() * -FMath::Sqrt(FMath::Square(Entry) + 2 * 0.9 * Ship.Body.MainForce() / Ship.Body.Mass * Far);
+		F.Velocity = Ship.Ahead() * -FMath::Sqrt(FMath::Square(AtGate(Ship, true)) + 2 * 0.9 * Ship.Body.MainForce() / Ship.Body.Mass * Far);
 		for (int32 I = 0; I < F.Power.Num(); ++I)
 			F.Power[I] = Ship.Body.Jets[I].bMain ? 0.9 : 0.0;
 		Ship.Reactor = 1;
@@ -461,38 +538,60 @@ void FTraffic::Fly(int32 Index)
 	{
 		const FVector Ahead = Ship.Ahead();
 		// the drive stops so early that the ship does not slide past its lane
-		const double Left = FMath::Max(1.0, ((F.Position - Gate(Ship)) | Ahead) - FMath::Max(80.0, 2.5 * Entry * Entry * Bend)), Speed = -(F.Velocity | Ahead);
+		const double Left = FMath::Max(1.0, ((F.Position - Gate(Ship)) | Ahead) - (80 + Fast * Fast * FMath::Abs(FMath::Sin(Ship.Course)) / (2 * Planned * FMath::Min(Most.X, Most.Y)))), Speed = -(F.Velocity | Ahead);
 		const FVector Line = OnCourse(Ship, -Speed, Higher);
-		if (Speed <= Entry + 0.2)
+		if (Speed <= Fast + 0.2)
 		{
 			F.Step(B, FAutopilot::Keep(B, F, Line, Ship.Course), Tick);
 			Go(Ship, EStage::Arriving);
 			return;
 		}
-		const double Needed = (Speed * Speed - Entry * Entry) / (2 * Left) / Strong;
+		const double Needed = (Speed * Speed - Fast * Fast) / (2 * Left) / Strong;
 		F.Step(B, FAutopilot::Keep(B, F, Line, Ship.Course, FMath::Clamp(Needed, 0.05, 1.0)), Tick);
 		return;
 	}
 	case EStage::Arriving:
-		Ship.Reactor = FMath::Max(0.0, Ship.Reactor - Tick / WarmUp);
-		F.Step(B, FAutopilot::Fly(B, F, Turn, Out, OnLane), Tick);
-		if (Still(Turn, 1.5, 0.1, Out))
-			Go(Ship, EStage::TurningIn);
-		return;
-	case EStage::TurningIn:
-		F.Step(B, FAutopilot::Fly(B, F, Turn, Berth.Yaw(), 0.5), Tick);
-		if (Still(Turn, 0.3, 0.05, Berth.Yaw()))
-			Go(Ship, EStage::Berthing);
-		return;
 	case EStage::Berthing:
 	{
-		const double Left = FVector::Dist(F.Position, Hold);
-		F.Step(B, FAutopilot::Fly(B, F, Hold, Berth.Yaw(), FMath::Min(Slow, Touch + 0.05 * Left)), Tick);
-		if (Still(Hold, 0.3, 0.04, Berth.Yaw()))
+		// One curve from the lane to the arm: it brakes along the lane, turns and flies inwards at the same time.
+		Ship.Reactor = FMath::Max(0.0, Ship.Reactor - Tick / WarmUp);
+		MoveArm(Ship);
+		// the turn needs so many seconds, and in the last part of the lane only its weaker side brakes
+		const double Turning = UE_DOUBLE_HALF_PI / FAutopilot::Turning + FAutopilot::Turning * B.Inertia / (FAutopilot::Careful * B.Twist()) + 10;
+		const double Slow = Planned * FMath::Min(Most.X, Most.Y), Last = 0.5 * Slow * Turning * Turning, X = Docked.X - F.Position.X;
+		const double Along = FMath::Abs(X) < Last ? Towards(X, Slow / Planned, OnLane) : FMath::Sign(X) * FMath::Min(OnLane, FMath::Sqrt(2 * Slow * Last + 2 * Planned * Most.X * (FMath::Abs(X) - Last)));  // also back, when something has pushed it too far
+		const double Side = Berth.Side, Now = Out(Ship), Door = Port.Clear - B.Centre.X + 6, In = (Hold.Y - Port.At.Y) * Side;
+		const double Angle = FMath::FindDeltaAngleRadians(F.Yaw, Berth.Yaw());
+		// between the piers it may only fly when it is in front of its berth and looks at it
+		const bool bBetween = Now < Door;
+		const bool bRight = FMath::Abs(X) < (bBetween ? 2 : 1.4) && FMath::Abs(F.Velocity.X) < 0.3 && FMath::Abs(Angle) < (bBetween ? 0.06 : 0.04) && FMath::Abs(Docked.Z - F.Position.Z) < 3;
+		// So many seconds until it looks at its berth and is in front of it. It flies inwards just as fast as this needs, so it never has to wait at the piers.
+		const double Speeds = FMath::Abs(F.Velocity.X), Turns = FMath::Abs(Angle) < 0.04 ? 0 : FMath::Abs(Angle) / FAutopilot::Turning + 6;
+		const double Slides = FMath::Abs(X) < 1.4 ? 0 : FMath::Abs(X) > Last ? Turning + (FMath::Abs(X) - Last) / FMath::Max(1.0, Speeds) : 2 * FMath::Abs(X) / FMath::Max(0.5, Speeds) + 3;
+		const double Until = FMath::Max(Turns, Slides) * 1.1 + 1, Lane = (Berth.Lane - Port.At.Y) * Side;
+		const double Inside = Towards(Now - In, Most.X, OnLane, Catch(Ship)), AtDoor = Towards(Door - In, Most.X, OnLane, Catch(Ship));
+		const bool bInwards = Ship.Stage == EStage::Berthing || (X < Last + 150 && (Lane - Door) / Until > 0.5 * AtDoor);
+		double Inwards;
+		if (Ship.Stage == EStage::Arriving && !bInwards)
+			Inwards = Towards(Now - Lane, FMath::Min(Most.X, Most.Y), FMath::Max(2.0, Fast * FMath::Abs(FMath::Sin(Ship.Course))));
+		else if (bRight)
+			Inwards = Inside;
+		else
+			Inwards = bBetween ? Towards(Now - Door - 2, FMath::Min(Most.X, Most.Y), OnLane) : FMath::Min3(Inside, (Now - Door) / Until, FMath::Sqrt(2 * 0.85 * (FMath::Abs(Angle) < 0.3 ? Most.X : FMath::Min(Most.X, Most.Y)) * (Now - Door)));  // and it could still stop there
+		// it keeps its height until it is in its own lane, below fly those that go
+		const double Down = Towards(LaneZ + (FMath::Abs(Now - Lane) < 25 ? 0 : Higher) - F.Position.Z, Most.Z, OnLane);
+		// what has to brake comes first: into the lane, or before the door
+		const bool bAside = Ship.Stage == EStage::Arriving || -F.Velocity.Y * Side > Inwards;
+		const FVector Speed(Along, -Side * Inwards, Ship.Stage == EStage::Arriving ? Down : Towards(Docked.Z - F.Position.Z, Most.Z, OnLane));
+		F.Step(B, FAutopilot::Keep(B, F, Curved(Speed, bAside), X < Last || Ship.Stage == EStage::Berthing ? Berth.Yaw() : Outwards), Tick);
+		if (Ship.Stage == EStage::Arriving && (bInwards || X < Last))
+			Go(Ship, EStage::Berthing);
+		if (bRight && Out(Ship) <= In)
 			Go(Ship, EStage::Grabbing);
 		return;
 	}
 	case EStage::Grabbing:
+		// the arm is open and takes the ship while it moves
 		F.Step(B, {}, Tick);
 		if (MoveArm(Ship))
 			Go(Ship, EStage::Pulling);
@@ -500,7 +599,7 @@ void FTraffic::Fly(int32 Index)
 	case EStage::Pulling:
 	{
 		MoveArm(Ship);
-		if (ByArm(Ship, Docked, Berth.Yaw()))
+		if (ByArm(Ship, Docked, Berth.Yaw(), false))
 		{
 			// the latches of the port hold it
 			F.Position = Docked;
@@ -537,17 +636,15 @@ FString FTraffic::Tell(const FVoyage& Ship) const
 	case EStage::Waiting: return TEXT("Ready to leave");
 	case EStage::Held: return TEXT("The arm takes the ship");
 	case EStage::Pushing: return TEXT("The arm pushes the ship out   ") + Moving;
-	case EStage::Letting: return TEXT("The arm lets go");
-	case EStage::Grabbing: return TEXT("The arm reaches for the ship");
+	case EStage::Letting: return TEXT("The arm lets go   ") + Moving;
+	case EStage::Grabbing: return TEXT("The arm takes the ship   ") + Moving;
 	case EStage::Pulling: return TEXT("The arm pulls the ship in   ") + Moving;
-	case EStage::Backing: return TEXT("Undocked, thrusters   ") + Moving;
-	case EStage::Turning:
-	case EStage::TurningIn: return FString::Printf(TEXT("Turning, %.1f degrees per second"), FMath::RadiansToDegrees(FMath::Abs(Ship.Flight.Spin)));
+	case EStage::Backing: return TEXT("Curve into the lane   ") + Moving;
 	case EStage::Leaving: return Ship.Reactor > 0 ? FString::Printf(TEXT("Reactors start, %.0f %%   "), Ship.Reactor * 100) + Moving : TEXT("Leaving   ") + Moving;
 	case EStage::Burning:
 	case EStage::Braking: return FString::Printf(TEXT("%s, %.2f m/s2   "), Ship.Stage == EStage::Burning ? TEXT("Main drive") : TEXT("Main drive brakes"), Ship.Flight.Acceleration.Size()) + Moving;
 	case EStage::Arriving: return TEXT("Arriving   ") + Moving;
-	case EStage::Berthing: return FString::Printf(TEXT("Docking, %.0f m left   "), FVector::Dist(Ship.Flight.Position, HoldCentre(Ship))) + Moving;
+	case EStage::Berthing: return FString::Printf(TEXT("Curve to the dock, %.0f m left   "), FVector::Dist(Ship.Flight.Position, HoldCentre(Ship))) + Moving;
 	default: return TEXT("Far away");
 	}
 }
