@@ -160,6 +160,20 @@ private:
 	void DrawMap();
 	/** The asteroids and everything that floats around them. */
 	void PutStones(TArray<FStone> Stones, TConstArrayView<FBox> Around);
+	/** Stones turn and drift. The ones towards the sun fade when they are in front of what the camera looks at, their shadows stay. */
+	void DrawStones();
+	/** One for every shape, first those below the stations, then those towards the sun. */
+	struct FHeap
+	{
+		TObjectPtr<UInstancedStaticMeshComponent> Drawn;
+		TArray<FStone> Stones;
+		TArray<float> Seen;
+		TArray<FTransform> Places;
+		bool bUpper = false;
+	};
+	TArray<FHeap> Heaps;
+	UPROPERTY()
+	TObjectPtr<AActor> Upper;
 	UPROPERTY()
 	TObjectPtr<class AMercatorMap> Map;
 	/** What nobody can see from very far away, so it is not drawn. */

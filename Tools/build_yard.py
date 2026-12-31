@@ -376,17 +376,39 @@ float s1 = smoothstep(0.035, 0.008, length(fwidth(p1))), s2 = smoothstep(0.035, 
 
 
 def rock_look():
+    """One material for the asteroids and all stones, and the same for stones towards the sun: they fade out in front of the camera, but their shadow stays, see FDebris::Seen."""
+    rock("M_RockFading", fading=True)
+    look = rock("M_Rock")  # the last one, the engine forgets materials that nobody holds
+    for name in ["asteroid"] + ["rock_%d" % i for i in range(1, 8)]:
+        mesh = level.load_mesh(name)
+        mesh.set_material(0, look)
+        nanite = mesh.get_editor_property("nanite_settings")
+        if not nanite.get_editor_property("enabled"):
+            nanite.set_editor_property("enabled", True)
+            mesh.set_editor_property("nanite_settings", nanite)
+        EAL.save_loaded_asset(mesh)
+
+
+def rock(name, fading=False):
     """One material for the asteroids and all stones. Every copy brings its scale and its colour. See AMercatorYard::PutStones."""
     pictures = {}
-    for key, name in (("Colour", "rock_colour"), ("Bump", "rock_normal"), ("Rough", "rock_rough")):
-        t = level.load_file(name + ".png", "/Game/Textures")[0]
+    for key, picture in (("Colour", "rock_colour"), ("Bump", "rock_normal"), ("Rough", "rock_rough")):
+        t = level.load_file(picture + ".png", "/Game/Textures")[0]
         if t.get_editor_property("srgb"):
             t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
             t.set_editor_property("srgb", False)
             t.set_editor_property("virtual_texture_streaming", False)
             EAL.save_loaded_asset(t)
         pictures[key] = t
-    m = fresh("M_Rock", tangent_space_normal=False)
+    m = fresh(name, tangent_space_normal=False, **({"blend_mode": unreal.BlendMode.BLEND_MASKED} if fading else {}))
+    if fading:
+        shadow = level.node(m, "ShadowReplace")
+        level.wire(level.custom(m, """
+float2 p = Parameters.SvPosition.xy + 5.588238 * (View.StateFrameIndexMod8);
+return Seen - 0.001 > frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))) ? 1 : 0;
+""", {"Seen": (level.node(m, "PerInstanceCustomData", data_index=4, const_default_value=1), "")}, "FLOAT1"), shadow, "Default")
+        level.wire(level.node(m, "Constant", r=1.0), shadow, "Shadow")
+        level.end(shadow, "OPACITY_MASK")
     source, target = unreal.MaterialVectorCoordTransformSource, unreal.MaterialVectorCoordTransform
     normal = level.node(m, "Transform", transform_source_type=source.TRANSFORMSOURCE_WORLD, transform_type=target.TRANSFORM_INSTANCE)
     level.wire(level.node(m, "VertexNormalWS"), normal)
@@ -405,15 +427,7 @@ float3 b2 = K::B(Bump, BumpSampler, p2, w), b3 = K::B(Bump, BumpSampler, p3, w);
 return normalize(n + K::B(Bump, BumpSampler, p1, w) * 0.9 * s1 + float3(0.8 * b2.x - 0.6 * b2.y, 0.6 * b2.x + 0.8 * b2.y, b2.z) * s2 + float3(b3.x, 0.77 * b3.y - 0.64 * b3.z, 0.64 * b3.y + 0.77 * b3.z) * 0.9);""", {**base, **feed("Bump")}), back)
     level.end(back, "NORMAL")
     constant(m, .25, "SPECULAR")
-    look = level.finish(m)
-    for name in ["asteroid"] + ["rock_%d" % i for i in range(1, 8)]:
-        mesh = level.load_mesh(name)
-        mesh.set_material(0, look)
-        nanite = mesh.get_editor_property("nanite_settings")
-        if not nanite.get_editor_property("enabled"):
-            nanite.set_editor_property("enabled", True)
-            mesh.set_editor_property("nanite_settings", nanite)
-        EAL.save_loaded_asset(mesh)
+    return level.finish(m)
 
 
 def path_looks():

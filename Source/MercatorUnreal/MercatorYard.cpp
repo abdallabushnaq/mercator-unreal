@@ -6,6 +6,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Engine/DirectionalLight.h"
 #include "Components/SpotLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Canvas.h"
@@ -788,32 +789,92 @@ void AMercatorYard::BeginPlay()
 	UE_LOG(LogMercatorYard, Display, TEXT("YARD has %d ships and %d stations"), Designs.Ships.Num(), Designs.Stations.Num());
 }
 
-void AMercatorYard::PutStones(TArray<FStone> Stones, TConstArrayView<FBox> Around)
+/** The model of the asteroid is 1000 m large, the others 1 m. */
+static double Scale(const FStone& S) { return S.Shape == 0 ? S.Size / 1000 : S.Size; }
+
+void AMercatorYard::PutStones(TArray<FStone> Asteroids, TConstArrayView<FBox> Around)
 {
-	Stones.Append(FDebris::Scatter(TArray<FStone>(Stones), Around, FStrategyCamera::Plane / 100, FDebris::Many, 7));
-	AActor* Field = GetWorld()->SpawnActor<AActor>();
-	Scenery.Add(Field);
-	USceneComponent* Root = NewObject<USceneComponent>(Field);
-	Field->SetRootComponent(Root);
-	Root->RegisterComponent();
-	TArray<UInstancedStaticMeshComponent*> Shapes;
-	for (int32 I = 0; I <= FDebris::Shapes; ++I)
+	const double Top = FStrategyCamera::Plane / 100;
+	TArray<FStone> Below = FDebris::Scatter(Asteroids, Around, Top, FDebris::Many, 7), Above;
+	FDebris::Stir(Below, Asteroids, Around, Top, 7);
+	for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)
+		Above = FDebris::Sunward(Asteroids, Around, -Sun->GetActorForwardVector(), Top, 9);
+	Below.Append(Asteroids);
+	UMaterialInterface* Fading = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_RockFading"));
+	ensureMsgf(Fading, TEXT("no M_RockFading, run Tools/build.sh yard"));
+	for (const bool bUpper : {false, true})
 	{
-		const FString Name = I == 0 ? FString(TEXT("asteroid")) : FString::Printf(TEXT("rock_%d"), I);
-		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Field);
-		C->SetupAttachment(Root);
-		C->SetStaticMesh(Shape(Name));
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetNumCustomDataFloats(4);
-		C->RegisterComponent();
-		Shapes.Add(C);
+		AActor* Field = GetWorld()->SpawnActor<AActor>();
+		(bUpper ? Upper : Scenery.Add_GetRef(Field)) = Field;
+		USceneComponent* Root = NewObject<USceneComponent>(Field);
+		Field->SetRootComponent(Root);
+		Root->RegisterComponent();
+		for (int32 I = 0; I <= FDebris::Shapes; ++I)
+		{
+			FHeap Heap;
+			Heap.bUpper = bUpper;
+			for (const FStone& S : bUpper ? Above : Below)
+				if (S.Shape == I)
+					Heap.Stones.Add(S);
+			if (Heap.Stones.IsEmpty())
+				continue;
+			const FString Name = I == 0 ? FString(TEXT("asteroid")) : FString::Printf(TEXT("rock_%d"), I);
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Field);
+			C->SetupAttachment(Root);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetStaticMesh(Shape(Name));
+			if (bUpper && Fading)
+				C->SetMaterial(0, Fading);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetNumCustomDataFloats(5);
+			C->bAffectDistanceFieldLighting = I == 0;  // thousands of moving ones would cost a lot, and nobody sees a difference
+			for (const FStone& S : Heap.Stones)
+				Heap.Places.Add(FTransform(S.Faces(0), S.At * 100, FVector(Scale(S))));
+			C->AddInstances(Heap.Places, false);
+			for (int32 N = 0; N < Heap.Stones.Num(); ++N)
+			{
+				const FStone& S = Heap.Stones[N];
+				const float Data[] = {(float)Scale(S), S.Colour.R, S.Colour.G, S.Colour.B, 1.0f};
+				C->SetCustomData(N, Data);
+			}
+			Heap.Seen.Init(1.0f, Heap.Stones.Num());
+			C->RegisterComponent();
+			Heap.Drawn = C;
+			Heaps.Add(MoveTemp(Heap));
+		}
 	}
-	for (const FStone& S : Stones)
+}
+
+static TAutoConsoleVariable<float> CVarStones(TEXT("mercator.Stones"), 1.0f, TEXT("How fast stones turn and drift, 0 is not at all"));
+
+void AMercatorYard::DrawStones()
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
+	if (!Pawn || bFar)
+		return;
+	const bool bMap = Pawn->View.Distance > FStrategyCamera::Map;
+	if (Upper && Upper->IsHidden() != bMap)
+		Upper->SetActorHiddenInGame(bMap);
+	const double Now = GetWorld()->GetTimeSeconds() * CVarStones.GetValueOnGameThread();
+	const FVector Eye = Pawn->View.Eye() / 100, Focus = Pawn->View.Focus / 100;
+	for (FHeap& Heap : Heaps)
 	{
-		// the model of the asteroid is 1000 m large, the others 1 m
-		const float Scale = S.Shape == 0 ? S.Size / 1000 : S.Size, Data[] = {Scale, S.Colour.R, S.Colour.G, S.Colour.B};
-		const int32 I = Shapes[S.Shape]->AddInstance(FTransform(S.Turn, S.At * 100, FVector(Scale)));
-		Shapes[S.Shape]->SetCustomData(I, Data);
+		if (Heap.Stones[0].Shape == 0 || (Heap.bUpper && bMap))
+			continue;
+		for (int32 N = 0; N < Heap.Stones.Num(); ++N)
+		{
+			const FStone& S = Heap.Stones[N];
+			const FVector At = S.Where(Now);
+			Heap.Places[N].SetLocation(At * 100);
+			Heap.Places[N].SetRotation(S.Faces(Now));
+			if (!Heap.bUpper)
+				continue;
+			const float Seen = FDebris::Seen(At, S.Size, Eye, Focus);
+			if (FMath::Abs(Seen - Heap.Seen[N]) > 0.01f || (Seen != Heap.Seen[N] && (Seen == 0 || Seen == 1)))
+				Heap.Drawn->SetCustomDataValue(N, 4, Heap.Seen[N] = Seen);
+		}
+		Heap.Drawn->BatchUpdateInstancesTransforms(0, Heap.Places, false, true, false);
 	}
 }
 
@@ -901,6 +962,7 @@ void AMercatorYard::Tick(float DeltaSeconds)
 		const FString News = Stations[I]->Keeper.Tell();
 		Stations[I]->Facts = News.IsEmpty() ? Plain[I] : News;
 	}
+	DrawStones();
 	Draw();
 }
 
@@ -1352,6 +1414,9 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("Asteroids"), TEXT("r4-stones"), FVector(-60000, 60000, Z - 30000), 40000, 60, 25, TEXT("Town")},
 		{TEXT("Asteroids"), TEXT("r5-outpost"), FVector(0, -260000, Z), 90000, 60, 40, TEXT("Outpost")},
 		{TEXT("Asteroids"), TEXT("r6-ground"), FVector(0, 0, Z - 50000), 30000, 60, 35, TEXT("Town")},
+		// shadows of stones wander over the station
+		{TEXT("Light"), TEXT("s1-shadows"), FVector(0, 0, Z), 70000, 60, 52, TEXT("Town")},
+		{TEXT("Light"), TEXT("s2-towards-sun"), FVector(0, 0, Z), 120000, 255, 26, TEXT("Town")},
 		// farther and farther away: the map
 		{TEXT("TacticalMap"), TEXT("t1-near"), FVector(-60000, 0, Z), 250000, 60, 45, TEXT("Hauler 1")},
 		{TEXT("TacticalMap"), TEXT("t2-map"), FVector(-60000, 30000, Z), 900000, 60, 50, TEXT("Hauler 1")},
