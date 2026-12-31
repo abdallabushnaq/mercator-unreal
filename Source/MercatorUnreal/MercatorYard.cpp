@@ -1,6 +1,8 @@
 #include "MercatorYard.h"
 
 #include "Factory.h"
+#include "Async/Async.h"
+#include "MercatorPath.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -19,6 +21,8 @@
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
 #include "Styling/CoreStyle.h"
+#include "Thrusters.h"
+#include "GameFramework/WorldSettings.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMercatorYard, Log, All);
 
@@ -124,6 +128,58 @@ namespace
 	constexpr bool bLabels = false;
 
 	UMaterialInterface* BlockMaterial() { return LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Block")); }
+
+	UInstancedStaticMeshComponent* Copies(AActor* Owner, USceneComponent* On, UStaticMesh* Mesh)
+	{
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Owner);
+		C->SetupAttachment(On);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->bAffectDistanceFieldLighting = false;
+		return C;
+	}
+
+	/** A container has a frame and a coloured part, and one for liquids looks different. */
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> MakeBoxes(AActor* Owner, USceneComponent* On)
+	{
+		TArray<TObjectPtr<UInstancedStaticMeshComponent>> Result;
+		for (const TCHAR* Name : {TEXT("base_container"), TEXT("base_container_light"), TEXT("base_container_tank"), TEXT("base_container_tank_light")})
+		{
+			UInstancedStaticMeshComponent* C = Copies(Owner, On, Shape(Name));
+			if (Result.Num() % 2)
+			{
+				for (int32 M = 0; M < C->GetNumMaterials(); ++M)
+					C->SetMaterial(M, BlockMaterial());
+				C->SetNumCustomDataFloats(4);
+			}
+			C->RegisterComponent();
+			Owner->AddInstanceComponent(C);
+			Result.Add(C);
+		}
+		return Result;
+	}
+
+	/** Where it flies, not where its nose is. */
+	double Heading(const FVoyage& V)
+	{
+		const FVector Speed = V.Flight.Velocity;
+		return Speed.Size2D() > 0.15 ? FMath::RadiansToDegrees(FMath::Atan2(Speed.Y, Speed.X)) : FMath::RadiansToDegrees(V.Flight.Yaw) + (V.Leg % 2 ? 180 : 0);
+	}
+
+	void ShowBoxes(const FCatalogue& Catalogue, TArray<TObjectPtr<UInstancedStaticMeshComponent>>& Boxes, const TArray<TPair<int32, FTransform>>& What)
+	{
+		for (UInstancedStaticMeshComponent* C : Boxes)
+			C->ClearInstances();
+		for (const TPair<int32, FTransform>& W : What)
+		{
+			const FGoodType& Good = Catalogue.Goods[W.Key];
+			const int32 Kind = Good.bTank ? 2 : 0;
+			const FLinearColor Color = Good.Color.CopyWithNewOpacity(0);
+			Boxes[Kind]->AddInstance(W.Value);
+			Boxes[Kind + 1]->SetCustomData(Boxes[Kind + 1]->AddInstance(W.Value), MakeArrayView(&Color.R, 4), true);
+		}
+	}
 }
 
 AMercatorBlocks::AMercatorBlocks()
@@ -132,7 +188,7 @@ AMercatorBlocks::AMercatorBlocks()
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
 }
 
-void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
+void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, bool bTrades)
 {
 	Assembly = What;
 	Bounds = Assembly.Bounds();
@@ -181,10 +237,13 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 	for (int32 I = 0; I < Assembly.Parts.Num(); ++I)
 	{
 		const FPart& P = Assembly.Parts[I];
-		const bool bWedge = P.Type == Connector;
-		UStaticMesh* const Mesh = Shapes[P.Type];
-		UStaticMesh* const Light = Lights[P.Type];
-		const bool bModel = Mesh || Light || !Catalogue.Types[P.Type].Look.IsEmpty();
+		const bool bWedge = P.Type == Connector, bLoose = bTrades && P.IsCargo() && (!Assembly.bStation || P.Berth != INDEX_NONE);
+		if (bLoose)
+			Loose.Add(I);
+		// the arms of a harbour move, AMercatorYard draws them
+		UStaticMesh* const Mesh = bLoose || P.bGone || (bTrades && Catalogue.Types[P.Type].Id == TEXT("berthing_arm")) ? nullptr : Shapes[P.Type];
+		UStaticMesh* const Light = bLoose || P.bGone ? nullptr : Lights[P.Type];
+		const bool bModel = P.IsCargo() || Catalogue.Types[P.Type].Id == TEXT("berthing_arm") || Mesh || Light || !Catalogue.Types[P.Type].Look.IsEmpty();
 		int32& Group = Known.FindOrAdd(FIntPoint(P.Frame, bWedge ? 10 + P.At.Z : bModel ? 2 : 0), INDEX_NONE);
 		if (Group == INDEX_NONE)
 		{
@@ -213,7 +272,7 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 		if (bModel)
 		{
 			// what is the same from all sides is not turned
-			const bool bTurn = P.Good == INDEX_NONE;
+			const bool bTurn = !P.IsCargo();
 			// in a room people stand upright, everything else stands on what holds it
 			const bool bBridge = Catalogue.Types[P.Type].Look == TEXT("bridge");
 			FTransform At = bBridge ? Assembly.Upright(P, Stands[I]) : bTurn ? Assembly.Place(P, Stands[I]) : FTransform::Identity;
@@ -281,7 +340,7 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 			}
 		}
 		// a small gap shows where one block ends; the cube of the engine is 1 m
-		T.SetScale3D(bWedge ? FVector::OneVector : T.GetScale3D() * MercatorGrid::Metres - FVector(Gap));
+		T.SetScale3D(P.bGone ? FVector(0.001) : bWedge ? FVector::OneVector : T.GetScale3D() * MercatorGrid::Metres - FVector(Gap));
 		Where[I] = FIntPoint(Group, Groups[Group].Places.Add(T));
 		Groups[Group].Colors.Add(Look(Catalogue, Assembly, P, ++InFrame[P.Frame]));
 		if (Catalogue.Types[P.Type].Id == TEXT("flood_light"))
@@ -335,7 +394,7 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(Key.Value);
 		// indirect light: for a ring that turns the engine needs 8 ms to update it, and in empty space nobody sees a difference
-		C->bAffectDistanceFieldLighting = Key.Key == 0;
+		C->bAffectDistanceFieldLighting = Key.Key == 0 && (Assembly.bStation || !bTrades);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		if (Key.Value->GetName().StartsWith(TEXT("piece_grow_")))
 			C->SetCastShadow(false);  // the sun shines through glass, and the shadows of a thousand beds of plants cost too much
@@ -345,6 +404,13 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 	for (const TPair<FKey, TArray<FTransform>>& L : Lying)
 	{
 		UInstancedStaticMeshComponent* C = Model(L.Key);
+		if (bTrades && !Assembly.bStation && L.Key.Value->GetName().StartsWith(TEXT("piece_radiator_")))
+			for (int32 M = 0; M < C->GetNumMaterials(); ++M)
+			{
+				UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(C->GetMaterial(M), this);
+				C->SetMaterial(M, Own);
+				Radiators.Add(Own);
+			}
 		C->RegisterComponent();
 		AddInstanceComponent(C);
 		C->AddInstances(L.Value, false);
@@ -374,6 +440,132 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What)
 		for (int32 I = 0; I < L.Value.Colors.Num(); ++I)
 			C->SetCustomData(I, MakeArrayView(&L.Value.Colors[I].R, 4), false);
 		C->MarkRenderStateDirty();
+	}
+}
+
+void AMercatorBlocks::SetCargo(const FCatalogue& Catalogue, int32 Part, int32 Good)
+{
+	FPart& P = Assembly.Parts[Part];
+	if (P.Good == Good && P.bGone == (Good == INDEX_NONE))
+		return;
+	P.Good = Good;
+	P.bGone = Good == INDEX_NONE;
+	P.Type = Catalogue.Find(Good != INDEX_NONE && Catalogue.Goods[Good].bTank ? TEXT("container_tank") : TEXT("container"));
+	// its block, which is seen when a line is shown
+	FTransform T = Assembly.Place(P);
+	T.SetLocation(T.GetLocation() * Unit);
+	T.SetScale3D(P.bGone ? FVector(0.001) : T.GetScale3D() * MercatorGrid::Metres - FVector(Gap));
+	Drawn[Where[Part].X]->UpdateInstanceTransform(Where[Part].Y, T, false, true, true);
+	bNewCargo = true;
+}
+
+void AMercatorBlocks::ShowCargo(const FCatalogue& Catalogue)
+{
+	if (Boxes.IsEmpty() && !Loose.IsEmpty())
+	{
+		Boxes = MakeBoxes(this, Pivots[0]);
+		Models.Append(Boxes);
+		bNewCargo = true;
+	}
+	if (!bNewCargo)
+		return;
+	bNewCargo = false;
+	TArray<TPair<int32, FTransform>> What;
+	for (int32 I : Loose)
+		if (const FPart& P = Assembly.Parts[I]; !P.bGone)
+			What.Add({P.Good, FTransform(Assembly.Place(P).GetLocation() * Unit)});
+	ShowBoxes(Catalogue, Boxes, What);
+}
+
+void AMercatorBlocks::Burn(const FShipBody& Body, TConstArrayView<double> Power, double Reactor, double Fade)
+{
+	if (!Flames)
+	{
+		Flames = Copies(this, RootComponent, Shape(TEXT("flame")));
+		Flames->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Flame")));
+		Flames->SetCastShadow(false);
+		Flames->SetNumCustomDataFloats(1);
+		Flames->RegisterComponent();
+		AddInstanceComponent(Flames);
+		TArray<FTransform> Places;
+		Places.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector(0.001)), Body.Jets.Num());
+		Flames->AddInstances(Places, false);
+		// one light for the main drive and one for every thruster block
+		for (int32 I = 0; I < 5; ++I)
+		{
+			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+			L->SetupAttachment(RootComponent);
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetAttenuationRadius(I ? 3000.0f : 12000.0f);
+			L->SetSourceRadius(I ? 60.0f : 400.0f);
+			L->SetLightColor(FLinearColor(0.42f, 0.66f, 1.0f));
+			L->SetCastShadows(I == 0);
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			AddInstanceComponent(L);
+			FlameLights.Add(L);
+		}
+	}
+	TArray<FTransform> Places;
+	double Sum[5] = {}, Mains = 0;
+	FVector At[5] = {FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector};
+	int32 Small = 0;
+	for (int32 I = 0; I < Body.Jets.Num(); ++I)
+	{
+		const FJet& J = Body.Jets[I];
+		const double P = (Power.IsValidIndex(I) ? Power[I] : 0.0) * Fade;
+		FTransform T = FFlame::Place({J.At * 100, J.Out, J.Radius * 100 * (J.bMain ? 0.92 : 1.0)}, P);
+		if (J.bMain && P > 0.01)
+			T.SetScale3D(T.GetScale3D() * FVector(2.4, 1, 1));  // faster gas, longer flame
+		Places.Add(T);
+		const float Value = J.bMain ? P * 0.3 : P;  // twelve flames lie behind each other
+		Flames->SetCustomData(I, MakeArrayView(&Value, 1), false);
+		const int32 Light = J.bMain ? 0 : 1 + FMath::Min(3, Small++ / 5);
+		Sum[Light] += P;
+		Mains += J.bMain;
+		At[Light] += (J.At + J.Out * (J.bMain ? 9.0 : 2.5)) * 100 * P;
+	}
+	Flames->BatchUpdateInstancesTransforms(0, Places, false, true, true);
+	for (int32 I = 0; I < 5; ++I)
+	{
+		FlameLights[I]->SetVisibility(Sum[I] > 0.01);
+		if (Sum[I] <= 0.01)
+			continue;
+		FlameLights[I]->SetRelativeLocation(At[I] / Sum[I]);
+		FlameLights[I]->SetIntensity(I ? 700.0 * Sum[I] : 60000.0 * Sum[I] / FMath::Max(1.0, Mains));
+	}
+	if (FMath::Abs(Reactor - Hot) > 0.004)
+	{
+		Hot = Reactor;
+		if (!HotLight)
+		{
+			HotLight = NewObject<UPointLightComponent>(this);
+			HotLight->SetupAttachment(RootComponent);
+			HotLight->SetMobility(EComponentMobility::Movable);
+			HotLight->SetIntensityUnits(ELightUnits::Candelas);
+			HotLight->SetAttenuationRadius(4500.0f);
+			HotLight->SetSourceRadius(500.0f);
+			HotLight->SetLightColor(FLinearColor(1.0f, 0.22f, 0.05f));
+			HotLight->SetCastShadows(false);
+			FVector Middle = FVector::ZeroVector;
+			int32 Num = 0;
+			for (const FPart& P : Assembly.Parts)
+				if (P.Size == FIntVector(4, 4, 1) && Assembly.Place(P).GetLocation().Size2D() > 0 && ++Num)
+					Middle += Assembly.Place(P).GetLocation() * Unit;
+			HotLight->SetRelativeLocation(Middle / FMath::Max(1, Num) + FVector(0, 0, 900));
+			HotLight->RegisterComponent();
+			AddInstanceComponent(HotLight);
+		}
+		HotLight->SetVisibility(Reactor > 0.02);
+		HotLight->SetIntensity(1500.0 * Reactor * Reactor);
+		for (UMaterialInstanceDynamic* M : Radiators)
+		{
+			M->SetScalarParameterValue(TEXT("Glow"), 0.9 * Reactor * Reactor);
+			FLinearColor Cold;
+			M->Parent->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Colour")), Cold);
+			M->SetVectorParameterValue(TEXT("Colour"), FMath::Lerp(Cold, FLinearColor(1.0f, 0.10f, 0.015f), 0.95f * (float)Reactor));  // about 900 degrees
+		}
 	}
 }
 
@@ -441,6 +633,7 @@ int32 AMercatorBlocks::Hit(const FVector& From, const FVector& Direction, double
 AMercatorYard::AMercatorYard()
 {
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
+	PrimaryActorTick.bCanEverTick = true;
 }
 
 void AMercatorYard::BeginPlay()
@@ -451,10 +644,12 @@ void AMercatorYard::BeginPlay()
 	const FFactory Factory{Catalogue};
 	const double Unit = AMercatorBlocks::Unit;
 
-	auto Put = [&](const FAssembly& A, const FVector& At, double Yaw, const FString& Facts)
+	auto Put = [&](const FAssembly& A, const FVector& At, double Yaw, const FString& Facts, bool bTrades = false)
 	{
 		AMercatorBlocks* B = GetWorld()->SpawnActor<AMercatorBlocks>(At, FRotator(0, Yaw, 0));
-		B->Build(Catalogue, A);
+		B->Build(Catalogue, A, bTrades);
+		if (!bTrades || A.bStation)
+			Scenery.Add(B);
 		B->Facts = Facts;
 		for (const FString& Problem : A.Check(Catalogue))
 			UE_LOG(LogMercatorYard, Error, TEXT("%s: %s"), *A.Name, *Problem);
@@ -463,30 +658,33 @@ void AMercatorYard::BeginPlay()
 
 	// one of every ship, side by side
 	TMap<FString, FAssembly> Ships;
-	double X = -Designs.Ships.Num() / 2.0 * 9000;
+	double X = -Designs.Ships.Num() / 2.0 * 9000, Longest = 0;
 	for (const FShipPlan& Plan : Designs.Ships)
 	{
 		const FAssembly& A = Ships.Add(Plan.Name, Factory.Ship(Plan));
-		Put(A, FVector(X += 9000, -100000, FStrategyCamera::Plane), 90, FString::Printf(TEXT("%d blocks   %d containers   %d engines"), A.Parts.Num(), Plan.Containers, A.Count(Catalogue, TEXT("drive_engine"))));
+		Longest = FMath::Max(Longest, A.Bounds().GetSize().X * MercatorGrid::Metres);
+		Put(A, FVector(X += 9000, -170000, FStrategyCamera::Plane), 90, FString::Printf(TEXT("%d blocks   %d containers   %d engines"), A.Parts.Num(), Plan.Containers, A.Count(Catalogue, TEXT("drive_engine"))));
 	}
 
-	// the middle station lies in the middle of the picture
-	const double Rows[] = {-62000, 0, 90000};
+	Traffic.Catalogue = &Catalogue;
 	for (int32 I = 0; I < Designs.Stations.Num(); ++I)
 	{
 		const FStationPlan& Plan = Designs.Stations[I];
 		const FAssembly A = Factory.Station(Plan);
-		const FVector At(-A.Bounds().GetCenter().X * Unit, I < UE_ARRAY_COUNT(Rows) ? Rows[I] : Rows[2] + (I - 2) * 90000.0, FStrategyCamera::Plane);
+		const FVector At = FTraffic::Place(I, A) * 100;
+		const int32 Port = Traffic.AddPort(Plan, A, At / 100, Longest, FTraffic::Rock(Plan));
 		const FAssemblyFrame& Ring = A.Frames[1];
 		AMercatorBlocks* Built = Put(A, At, 0, FString::Printf(TEXT("%d people   %d blocks   %s, one turn in %.0f seconds   makes %s"), Plan.People, A.Parts.Num(),
-			A.Frames.Num() == 2 ? TEXT("1 ring") : *FString::Printf(TEXT("%d rings"), A.Frames.Num() - 1), 60.0 / FMath::Abs(Ring.TurnsPerMinute), *FString::Join(Plan.Makes, TEXT(", "))));
+			A.Frames.Num() == 2 ? TEXT("1 ring") : *FString::Printf(TEXT("%d rings"), A.Frames.Num() - 1), 60.0 / FMath::Abs(Ring.TurnsPerMinute), *FString::Join(Plan.Makes, TEXT(", "))), true);
+		Stations.Add(Built);
 
 		Built->Dust = Plan.Dust;
 		Built->Thick = Plan.Thick;
 
 		// its asteroid is not a component, only a stone for now
-		const double Radius = 40 + 0.6 * FMath::Sqrt((double)Plan.People);
+		const double Radius = FTraffic::Rock(Plan);
 		AStaticMeshActor* Stone = GetWorld()->SpawnActor<AStaticMeshActor>(At - FVector(Radius * 98, 0, 0), FRotator::ZeroRotator);
+		Scenery.Add(Stone);
 		Stone->SetMobility(EComponentMobility::Movable);
 		Stone->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere")));
 		Stone->GetStaticMeshComponent()->SetMaterial(0, BlockMaterial());
@@ -494,20 +692,252 @@ void AMercatorYard::BeginPlay()
 
 		for (int32 S = 0; S < FMath::Min(Plan.Docked.Num(), A.Berths.Num()); ++S)
 			if (const FAssembly* Ship = Ships.Find(Plan.Docked[S]))
-				Put(*Ship, At + FVector(A.Berths[S].Nose) * Unit, A.Berths[S].Side > 0 ? -90 : 90, FString());
+			{
+				const FVoyage& V = Traffic.Ships[Traffic.AddShip(*Ship, Port, S, 4 + 7 * S)];
+				FAssembly Named = *Ship;
+				Named.Name = V.Name;
+				Flying.Add(Put(Named, At + FVector(A.Berths[S].Nose) * Unit, A.Berths[S].Side > 0 ? -90 : 90, FString(), true));
+			}
 	}
+	Draw();
 	UE_LOG(LogMercatorYard, Display, TEXT("YARD has %d ships and %d stations"), Designs.Ships.Num(), Designs.Stations.Num());
+}
+
+AMercatorBlocks* AMercatorYard::OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const
+{
+	AMercatorBlocks* Best = nullptr;
+	auto Try = [&](AMercatorBlocks* B, FVector At)
+	{
+		FVector2D P;
+		At.Z = FStrategyCamera::Plane - AMercatorPath::Below;
+		if (Player.ProjectWorldLocationToScreen(At, P) && FVector2D::Distance(P, Mouse) < Near)
+		{
+			Near = FVector2D::Distance(P, Mouse);
+			Best = B;
+		}
+	};
+	for (int32 I = 0; I < Traffic.Ships.Num(); ++I)
+		if (Traffic.Ships[I].Stage != EStage::Trading && !Traffic.Ships[I].IsAway())
+			Try(Flying[I], Traffic.Ships[I].Flight.Position * 100);
+	if (!Best)  // ships are smaller, so they come first
+		for (AMercatorBlocks* S : Stations)
+			Try(S, S->GetActorTransform().TransformPosition(FVector(S->Bounds.GetCenter().X, 0, 0) * AMercatorBlocks::Unit));
+	return Best;
+}
+
+void AMercatorYard::DrawMap()
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
+	if (!Pawn)
+		return;
+	if (!Map)
+		Map = GetWorld()->SpawnActor<AMercatorMap>();
+	// everything is black there and smaller than a pixel
+	if (const bool bNow = Pawn->View.Distance > 1000000.0; bNow != bFar)
+	{
+		bFar = bNow;
+		for (AActor* A : Scenery)
+			A->SetActorHiddenInGame(bFar);
+		for (UInstancedStaticMeshComponent* A : Arms)
+			A->SetVisibility(!bFar);
+		for (USceneComponent* C : Carriers)
+			C->SetHiddenInGame(bFar, true);
+	}
+	TArray<AMercatorMap::FThing> Things;
+	for (int32 I = 0; I < Stations.Num(); ++I)
+	{
+		int32 Docked = 0;
+		for (const FVoyage& V : Traffic.Ships)
+			Docked += V.Port == I && (V.Stage == EStage::Trading || V.Stage == EStage::Waiting);
+		const AMercatorBlocks* S = Stations[I];
+		Things.Add({S->Assembly.Name, Docked ? FString::Printf(TEXT("%d docked"), Docked) : FString(),
+			S->GetActorTransform().TransformPosition(FVector(S->Bounds.GetCenter().X, 0, 0) * AMercatorBlocks::Unit), 0, true, Chosen == S});
+	}
+	for (int32 I = 0; I < Traffic.Ships.Num(); ++I)
+		if (const FVoyage& V = Traffic.Ships[I]; V.Stage != EStage::Trading && V.Stage != EStage::Waiting && !V.IsAway())
+			Things.Add({V.Name, FString(), (V.Flight.Position + V.Flight.Velocity * Traffic.Rest) * 100, Heading(V), false, Chosen == Flying[I]});
+	Map->Show(Things, Pawn->View);
+}
+
+AMercatorBlocks* AMercatorYard::Skip(const FString& Ship, EStage Stage, double More)
+{
+	const int32 I = Traffic.Ships.IndexOfByPredicate([&](const FVoyage& V) { return V.Name == Ship; });
+	if (I == INDEX_NONE || !Traffic.Skip(I, Stage, More))
+	{
+		UE_LOG(LogMercatorYard, Error, TEXT("%s never comes to stage %d"), *Ship, int32(Stage));
+		return nullptr;
+	}
+	Draw();
+	return Flying[I];
+}
+
+void AMercatorYard::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Traffic.Advance(DeltaSeconds);
+	Draw();
+}
+
+void AMercatorYard::DrawArms()
+{
+	static const TCHAR* Names[] = {TEXT("piece_arm_carriage"), TEXT("piece_arm_upper"), TEXT("piece_arm_fore")};
+	int32 Next = 0;
+	auto Place = [&](const FVector& At, const FVector& Along)
+	{
+		if (!Arms.IsValidIndex(Next))
+		{
+			UInstancedStaticMeshComponent* C = Copies(this, RootComponent, Shape(Names[Next % 3]));
+			C->RegisterComponent();
+			AddInstanceComponent(C);
+			C->AddInstance(FTransform::Identity);
+			Arms.Add(C);
+		}
+		Arms[Next++]->SetWorldLocationAndRotation(At * 100, FRotationMatrix::MakeFromZX(FVector::UpVector, Along).ToQuat());
+	};
+	for (int32 I = 0; I < Traffic.Ports.Num(); ++I)
+		for (int32 K = 0; K < Traffic.Ports[I].Berths.Num(); ++K)
+		{
+			const FPortBerth& B = Traffic.Ports[I].Berths[K];
+			// two parts of 14 m: folded they lie side by side along the pier, unfolded they reach the ship
+			const FVoyage* Held = B.ArmOut > 0 ? Traffic.Ships.FindByPredicate([&](const FVoyage& V) { return V.Port == I && V.Berth == K; }) : nullptr;
+			const FVector Base(B.ArmX, B.ArmBase, B.Nose.Z);
+			const double Reach = Held ? B.ArmX - FTraffic::GripAt(*Held).X : 25.0, Soft = FMath::SmoothStep(0.0, 1.0, B.ArmOut);
+			const double Long = 14, D = FMath::Min(2 * Long - 0.1, FMath::Lerp(1.6, Reach, Soft)), H = FMath::Sqrt(Long * Long - D * D / 4);
+			const FVector Elbow = Base + FVector(-D / 2, B.Side * H, 0), End = Base + FVector(-D, 0, 0);
+			Place(Base, FVector::RightVector);
+			Place(Base, (Elbow - Base).GetSafeNormal());
+			Place(Elbow, (End - Elbow).GetSafeNormal());
+		}
+}
+
+void AMercatorYard::DrawPath(int32 I)
+{
+	const FVoyage& V = Traffic.Ships[I];
+	if (!Ways.IsValidIndex(I))
+	{
+		Ways.Add(GetWorld()->SpawnActor<AMercatorPath>());
+		ShownLeg.Add(0);
+		AskedLeg.Add(0);
+		Asked.AddDefaulted();
+	}
+	const bool bFlies = V.Stage != EStage::Trading && !V.IsAway();
+	if (bFlies && AskedLeg[I] != V.Leg && !Asked[I].IsValid())
+	{
+		AskedLeg[I] = V.Leg;
+		// a copy, so the game goes on while it is calculated
+		Asked[I] = Async(EAsyncExecution::ThreadPool, [World = MakeShared<FTraffic>(Traffic), I]() { return World->Predict(I); });
+	}
+	if (Asked[I].IsValid() && Asked[I].IsReady())
+	{
+		const FVector Size = V.Assembly.Bounds().GetSize() * MercatorGrid::Metres;
+		Ways[I]->Show(Asked[I].Get(), Size.X, Size.Y);
+		Asked[I].Reset();
+		ShownLeg[I] = AskedLeg[I];
+	}
+	const bool bChosen = Chosen == Flying[I], bShow = bFlies && ShownLeg[I] == V.Leg && (Paths == 2 || (Paths == 1 && bChosen));
+	Ways[I]->SetActorHiddenInGame(!bShow);
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
+	if (bShow && Pawn)
+	{
+		Ways[I]->Move(V.Flown, bChosen, (V.Flight.Position + V.Flight.Velocity * Traffic.Rest) * 100, Heading(V), Pawn->View);
+	}
+}
+
+void AMercatorYard::Draw()
+{
+	DrawArms();
+	for (int32 I = 0; I < Traffic.Ships.Num() && I < Flying.Num(); ++I)
+		DrawPath(I);
+	DrawMap();
+	for (int32 I = 0; I < Traffic.Ports.Num(); ++I)
+	{
+		for (const FPortBerth& B : Traffic.Ports[I].Berths)
+			for (int32 K = 0; K < B.Parts.Num(); ++K)
+				Stations[I]->SetCargo(Catalogue, B.Parts[K], B.Goods[K]);
+		Stations[I]->ShowCargo(Catalogue);
+	}
+	for (int32 I = 0; I < Traffic.Ships.Num(); ++I)
+	{
+		const FVoyage& V = Traffic.Ships[I];
+		AMercatorBlocks* B = Flying[I];
+		B->SetActorHiddenInGame(V.IsAway() || bFar);
+		if (V.IsAway())
+			continue;
+		FFlight Now = V.Flight;  // a little farther than the last step
+		Now.Position += Now.Velocity * Traffic.Rest;
+		Now.Yaw += Now.Spin * Traffic.Rest;
+		B->SetActorLocationAndRotation(Now.Nose(V.Body) * 100, FRotator(0, FMath::RadiansToDegrees(Now.Yaw), 0));
+		for (int32 K = 0; K < V.Holds.Num(); ++K)
+			B->SetCargo(Catalogue, V.Holds[K], V.Goods[K]);
+		B->ShowCargo(Catalogue);
+		B->Burn(V.Body, V.Flight.Power, V.Reactor, 1 - FMath::SmoothStep(0.72, 0.98, Traffic.Away(V) / 9000));
+		B->Facts = Traffic.Tell(V);
+	}
+	// Everything that is carried hangs on a pivot of its own, so the engine knows how it moves and draws it sharp.
+	for (int32 I = 0; I < Carriers.Num(); ++I)
+		if (Carried[I] && !Traffic.Moves.ContainsByPredicate([&](const FMove& M) { return M.Number == Carried[I]; }))
+		{
+			Carried[I] = 0;
+			Carriers[I]->SetVisibility(false, true);
+		}
+	for (const FMove& M : Traffic.Moves)
+	{
+		int32 I = Carried.Find(M.Number);
+		const bool bNew = I == INDEX_NONE;
+		if (bNew && (I = Carried.Find(0)) == INDEX_NONE)
+		{
+			USceneComponent* Pivot = NewObject<USceneComponent>(this);
+			Pivot->SetupAttachment(RootComponent);
+			Pivot->SetMobility(EComponentMobility::Movable);
+			Pivot->RegisterComponent();
+			AddInstanceComponent(Pivot);
+			MakeBoxes(this, Pivot);
+			UInstancedStaticMeshComponent* Robot = Copies(this, Pivot, Shape(TEXT("base_repair_robot")));
+			Robot->RegisterComponent();
+			AddInstanceComponent(Robot);
+			Robot->AddInstance(FTransform(FVector(0, 0, MercatorGrid::Cell * MercatorGrid::Metres * 50)));
+			I = Carriers.Add(Pivot);
+			Carried.Add(0);
+		}
+		Carriers[I]->SetWorldLocation(M.Where() * 100, false, nullptr, bNew ? ETeleportType::ResetPhysics : ETeleportType::None);
+		if (!bNew)
+			continue;
+		Carried[I] = M.Number;
+		Carriers[I]->SetVisibility(true, true);
+		TArray<TObjectPtr<UInstancedStaticMeshComponent>> Boxes;
+		for (USceneComponent* C : Carriers[I]->GetAttachChildren())
+			if (Boxes.Num() < 4)  // the last one is the robot
+				Boxes.Add(CastChecked<UInstancedStaticMeshComponent>(C));
+		ShowBoxes(Catalogue, Boxes, {{M.Good, FTransform::Identity}});
+	}
 }
 
 FString AMercatorYardHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    mouse shows the component    click lists all of them    Pause stops time    L shows the lines    F dust    Home start    H hide");
+	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
+	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
+		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships"), AMercatorMap::Square(Seen->View) / 1000);
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    F dust    Home start    H hide");
 }
 
 void AMercatorYardHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	const TActorIterator<AMercatorYard> Yard(GetWorld());
+	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::T))
+	{
+		const float Now = GetWorldSettings()->TimeDilation;
+		GetWorldSettings()->SetTimeDilation(Now < 2 ? 5 : Now < 10 ? 20 : 1);
+	}
+	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::P))
+		Yard->Paths = (Yard->Paths + 2) % 3;
+	if (Yard)
+		Yard->Chosen = Selected;
+	AMercatorPawn* const Pawn = Cast<AMercatorPawn>(GetOwningPawn());
+	if (const AMercatorBlocks* Ship = Pawn ? Cast<AMercatorBlocks>(Pawn->Followed) : nullptr; Ship && Yard && Yard->IsAway(Ship))
+		Pawn->Followed = nullptr;  // too far away to see
 	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::L))
 	{
 		Line = Line + 1 < MercatorLines::Num ? Line + 1 : INDEX_NONE;
@@ -516,6 +946,19 @@ void AMercatorYardHUD::DrawHUD()
 	}
 	if (!bShow || !Canvas || !PlayerOwner || !Yard)
 		return;
+	if (Pawn && Pawn->View.Distance > FStrategyCamera::Map)
+	{
+		// the map has its own names, no labels and no list
+		FVector2D At;
+		if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton) && PlayerOwner->GetMousePosition(At.X, At.Y))
+			if (AMercatorBlocks* Hit = Yard->OnMap(*PlayerOwner, At, 0.02 * Canvas->ClipX))
+			{
+				Selected = Hit;
+				if (!Hit->Assembly.bStation)
+					Pawn->Follow(Hit, Hit->Bounds.GetCenter() * AMercatorBlocks::Unit);
+			}
+		return;
+	}
 	const FCatalogue& Catalogue = Yard->Catalogue;
 	const float Scale = FMath::Max(0.8f, Canvas->ClipY / 1080.0f);
 	const FSlateFontInfo Small = FCoreStyle::GetDefaultFontStyle("Regular", FMath::RoundToInt(10 * Scale));
@@ -537,6 +980,8 @@ void AMercatorYardHUD::DrawHUD()
 	TArray<FBox2D> Wanted;
 	for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
 	{
+		if (B->IsHidden())
+			continue;
 		if (!Selected && B->Assembly.bStation)
 			Selected = *B;
 		// the text of a station is above its rings, there it covers no dock
@@ -672,7 +1117,11 @@ void AMercatorYardHUD::DrawHUD()
 		}
 	}
 	if (Under && PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
 		Selected = Under;
+		if (Pawn && !Under->Assembly.bStation)
+			Pawn->Follow(Under, Under->Bounds.GetCenter() * AMercatorBlocks::Unit);
+	}
 }
 
 AMercatorYardMode::AMercatorYardMode()
@@ -684,18 +1133,23 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 {
 	const double Z = FStrategyCamera::Plane;
 	return {
+		// farther and farther away: the map
+		{TEXT("t1-near"), FVector(-60000, 0, Z), 250000, 60, 45, TEXT("Hauler 1")},
+		{TEXT("t2-map"), FVector(-60000, 0, Z), 520000, 60, 50, TEXT("Hauler 1")},
+		{TEXT("t3-farther"), FVector(-900000, 0, Z), 2500000, 60, 55, TEXT("Hauler 1")},
+		{TEXT("t4-farthest"), FVector(-1800000, 0, Z), 9000000, 60, 60, TEXT("Hauler 1")},
 		{TEXT("y1-all"), FVector(0, 15000, Z), 330000, 90, 52, TEXT("City")},
 		{TEXT("y2-town"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town")},
 		{TEXT("y3-town-side"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town")},
-		{TEXT("y4-town-docks"), FVector(-14000, 0, Z), 38000, 70, 45, TEXT("Hauler")},
+		{TEXT("y4-town-docks"), FVector(-14000, 0, Z), 38000, 70, 45, TEXT("Hauler 1")},
 		{TEXT("y4b-town-stores"), FVector(6000, 0, Z - 2500), 42000, 60, 22, TEXT("Town")},
 		{TEXT("y5-city"), FVector(0, 90000, Z), 190000, 90, 52, TEXT("City")},
-		{TEXT("y6-outpost"), FVector(0, -62000, Z), 80000, 60, 45, TEXT("Outpost")},
-		{TEXT("y7-ships"), FVector(4500, -106000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
-		{TEXT("y8-hauler"), FVector(0, -105000, Z), 20000, 50, 38, TEXT("Hauler")},
-		{TEXT("y8f-nose"), FVector(0, -100500, Z), 5000, 235, 30, TEXT("Hauler")},
-		{TEXT("y8g-hull"), FVector(-600, -100800, Z), 4200, 50, 32, TEXT("Hauler")},
-		{TEXT("y8h-passengers"), FVector(9000, -101400, Z), 5800, 235, 34, TEXT("Passenger ship")},
+		{TEXT("y6-outpost"), FVector(0, -90000, Z), 80000, 60, 45, TEXT("Outpost")},
+		{TEXT("y7-ships"), FVector(4500, -176000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
+		{TEXT("y8-hauler"), FVector(0, -175000, Z), 20000, 50, 38, TEXT("Hauler")},
+		{TEXT("y8f-nose"), FVector(0, -170500, Z), 5000, 235, 30, TEXT("Hauler")},
+		{TEXT("y8g-hull"), FVector(-600, -170800, Z), 4200, 50, 32, TEXT("Hauler")},
+		{TEXT("y8h-passengers"), FVector(9000, -171400, Z), 5800, 235, 34, TEXT("Passenger ship")},
 		{TEXT("y8b-ring"), FVector::ZeroVector, 17000, 200, 26, TEXT("Town"), TEXT("Pause")},
 		{TEXT("y8i-farm"), FVector::ZeroVector, 6500, 70, 30, TEXT("Town"), TEXT("Pause")},
 		{TEXT("y8j-ring-floor"), FVector::ZeroVector, 14000, 65, 30, TEXT("Town"), TEXT("Pause")},
@@ -706,15 +1160,44 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("y12-far"), FVector(0, 0, Z), 250000, 60, 40, TEXT("Town")},
 		{TEXT("y13-farther"), FVector(0, 0, Z), 500000, 60, 40, TEXT("Town")},
 		{TEXT("y9-dark-side"), FVector(0, 0, Z), 110000, 250, 35, TEXT("Town")},
+		// a voyage: time jumps to the stage in Show
+		{TEXT("v1-unloading"), FVector::ZeroVector, 26000, 40, 35, TEXT("Hauler 1")},
+		{TEXT("v2-arm"), FVector::ZeroVector, 20000, 40, 40, TEXT("Hauler 1")},
+		{TEXT("v2a-grapple"), FVector::ZeroVector, 2600, 130, 40, TEXT("Hauler 1")},
+		{TEXT("v2b-undocked"), FVector::ZeroVector, 60000, 60, 42, TEXT("Hauler 1")},
+		{TEXT("v2c-way"), FVector(-110000, 20000, Z), 250000, 60, 45, TEXT("Hauler 1")},
+		{TEXT("v3-turning"), FVector::ZeroVector, 22000, 60, 40, TEXT("Hauler 1")},
+		{TEXT("v4-reactors"), FVector::ZeroVector, 20000, 30, 30, TEXT("Hauler 1")},
+		{TEXT("v5-drive"), FVector::ZeroVector, 26000, 215, 28, TEXT("Hauler 1")},
+		{TEXT("v6-gone"), FVector(-170000, 20000, Z), 260000, 165, 25, TEXT("")},
+		{TEXT("v7-braking"), FVector::ZeroVector, 30000, 130, 28, TEXT("Hauler 1")},
+		{TEXT("v7b-arriving"), FVector::ZeroVector, 70000, 130, 32, TEXT("Hauler 1")},
+		{TEXT("v8-docking"), FVector::ZeroVector, 24000, 40, 35, TEXT("Hauler 1")},
 		// every one of these presses L once: first power, then water
 		{TEXT("y10-power"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town"), TEXT("L")},
-		{TEXT("y11-water"), FVector(0, -105000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
+		{TEXT("y11-water"), FVector(0, -175000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
+		// the last one, because time stays fast
+		{TEXT("z1-fast"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town"), TEXT("T")},
 	};
 }
 
 void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 {
 	Super::Show(Shot, Pawn);
+	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t3-"), {EStage::Burning, 260}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 25}}, {TEXT("v2c"), {EStage::Turning, 10}}, {TEXT("v3-"), {EStage::Turning, 6}}, {TEXT("v4-"), {EStage::Leaving, 150}},
+		{TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 15}}};
+	if (const TPair<EStage, double>* To = Voyage.Find(Shot.Name.Left(3)))
+		for (TActorIterator<AMercatorYard> Yard(GetWorld()); Yard; ++Yard)
+			if (AMercatorBlocks* Ship = Yard->Skip(TEXT("Hauler 1"), To->Key, To->Value); Ship && !Shot.Follow.IsEmpty())
+			{
+				FVector Middle = Ship->Bounds.GetCenter() * AMercatorBlocks::Unit;
+				if (Shot.Name == TEXT("v2a-grapple"))
+					Middle = Yard->Traffic.Ships[Yard->Traffic.Ships.IndexOfByPredicate([](const FVoyage& V) { return V.Name == TEXT("Hauler 1"); })].Grip * 100;
+				if (!Shot.Focus.IsZero())
+					continue;
+				Pawn.View.Set(Ship->GetActorTransform().TransformPosition(Middle), Shot.Distance, Shot.Yaw, Shot.Pitch);
+				Pawn.Follow(Ship, Middle);
+			}
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (AMercatorYardHUD* HUD = Player ? Cast<AMercatorYardHUD>(Player->GetHUD()) : nullptr)
 		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)

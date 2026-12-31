@@ -180,7 +180,7 @@ TArray<FAssembly::FPiece> FAssembly::Pieces(const FCatalogue& Catalogue) const
 						continue;
 					const int32 O = Sides[I][S].Part;
 					const int32 U = S / 2 == R ? (R + 1) % 3 : R;
-					if (O == INDEX_NONE || Parts[O].Good != INDEX_NONE)
+					if (O == INDEX_NONE || Parts[O].IsCargo())
 					{
 						// the strong strut goes up on one beam and down on the next one
 						if (!bKnot)
@@ -194,7 +194,7 @@ TArray<FAssembly::FPiece> FAssembly::Pieces(const FCatalogue& Catalogue) const
 			// what is inside: a tube to walk in, or the bundle of all lines. Both go wherever a neighbour needs them.
 			TArray<int32> Arms;
 			for (int32 S = 0; S < 6; ++S)
-				if (const int32 O = Sides[I][S].Part; O != INDEX_NONE && (bTube ? Walk(O) : Parts[O].Good == INDEX_NONE && !(Goes(S) && S / 2 != R && Run[O] == R)))
+				if (const int32 O = Sides[I][S].Part; O != INDEX_NONE && (bTube ? Walk(O) : !Parts[O].IsCargo() && !(Goes(S) && S / 2 != R && Run[O] == R)))
 					Arms.Add(S);
 			const FString Kind = bTube ? TEXT("tube") : TEXT("pipe");
 			int32 Straight = INDEX_NONE;

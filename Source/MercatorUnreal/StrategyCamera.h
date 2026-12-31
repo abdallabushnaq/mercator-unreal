@@ -9,12 +9,16 @@
 struct FStrategyCamera
 {
 	double Nearest = 9000.0;
-	static constexpr double Farthest = 900000.0;
+	static constexpr double Farthest = 12000000.0;
 	/** Never flatter than this, so that every place of the picture lies on the plane below. */
 	static constexpr double Flattest = 25.0;
 	static constexpr double Steepest = 88.0;
 	/** The point the camera looks at stays this close to the station. */
-	static constexpr double Border = 500000.0;
+	static constexpr double Border = 6000000.0;
+	/** Farther away than this the game becomes a map: names lie on the plane, the labels are gone. */
+	static constexpr double Map = 400000.0;
+	/** Metres of one pixel in the middle of a picture 1920 pixels wide, with the 40 degrees of the camera. */
+	double Pixel() const { return Distance / 100 * 0.728 / 1920; }
 	/** One click of the wheel. */
 	static constexpr double Step = 1.2;
 	/** Height of the plane the camera moves on: the docks. */

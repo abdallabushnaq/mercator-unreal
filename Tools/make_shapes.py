@@ -746,6 +746,24 @@ def antenna(h):
         s.tube((x, y, .9), (x, y, end), .02, "steel", 6)
 
 
+@shape("grapple_fixture")
+def grapple_fixture(h):
+    """Where an arm holds a ship: a strong plate, a pin with a head between three guides, and a yellow ring to aim at."""
+    slab(0, 0, 2.5, 2.5, 0, .22)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            slab(x * 1.05, y * 1.05, .3, .3, .2, .34, "steel", .03)
+    drum(0, 0, 1.0, .2, .36, DEEP)
+    s.lathe(frame(Vector((0, 0, .3)), X, Y, Z), [(.95, 0), (.95, .13), (.7, .13), (.7, 0)], "paint_yellow", 32, .5)
+    drum(0, 0, .34, .34, .6, "steel", 24)
+    drum(0, 0, .15, .55, 1.1, "steel", 16, .02)
+    drum(0, 0, .28, 1.05, 1.27, "steel", 24, .05)
+    for k in range(3):
+        a = k * math.tau / 3
+        c, n = math.cos(a), math.sin(a)
+        strut((c * .95, n * .95, .3), (c * .6, n * .6, .75), .14, .14, SHELL)
+
+
 @shape("position_lamp")
 def position_lamp(h):
     slab(0, 0, .6, .6, 0, .15)
@@ -947,6 +965,34 @@ def berthing_arm(h):
     drum(0, 0, .8, .9, h - .15)
     slab(4.2, 0, 7.4, .65, 1.35, 2.05)
     slab(8.5, 0, 1.6, 2.3, .8, 2.5)
+
+
+# the same arm in three parts that move, see AMercatorYard::Draw. X runs along a part, from the joint at 0 to the next one at 14 m
+@piece("arm_carriage")
+def arm_carriage():
+    slab(0, 0, 3.0, 2.6, -1.3, -.55)
+    for x in (-1.2, 1.2):
+        slab(x, 0, .5, 3.0, -1.5, -.9, DEEP)
+    drum(0, 0, 1.0, -.55, -.1, "steel")
+
+
+@piece("arm_upper")
+def arm_upper():
+    drum(0, 0, 1.0, -.1, .75)
+    slab(7, 0, 12.6, .85, 0, .65)
+    slab(7, 0, 9.0, .95, .2, .45, DEEP, .02)
+    drum(14, 0, .9, -.1, .75)
+
+
+@piece("arm_fore")
+def arm_fore():
+    drum(0, 0, .85, .8, 1.6)
+    slab(6.4, 0, 11.6, .7, .9, 1.5)
+    slab(6.4, 0, 8.0, .8, 1.08, 1.32, DEEP, .02)
+    drum(12.6, 0, .7, -.5, 1.6)
+    slab(13.3, 0, .7, 2.6, -.6, .6, "steel")
+    for y in (-1.15, 1.15):  # the claws around a beam
+        slab(14.1, y, 1.5, .35, -.45, .45, "rust")
 
 
 @shape("transfer_cabin")

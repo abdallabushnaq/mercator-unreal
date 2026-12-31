@@ -31,9 +31,16 @@ When a ship lands, its hydraulic legs catch it: `LandingGear` has the numbers of
 | ![Stores below the spine](docs/yard-stores.jpg) | ![The power lines](docs/yard-power.jpg) | |
 
 The level `Content/Maps/Yard` shows the next step: ships and stations that a factory builds from common components, whose shape depends on their neighbours: homes side by side become one long home.
-Point at a block to see what it is, click a ship or station to list all of its components, press L to see how power, water and air run through the beams, F for the station's own dust, twice as much, or none.
+Point at a block to see what it is, click a ship or station to list its components, press L to see how power, water and air run through the beams, F for the station's own dust, twice as much, or none.
 The Pause key stops time, here and at the first station; the camera still moves. `Data/designs.json` says what each one must be able to do; change
 a number and press Play again. [COMPONENTS.md](COMPONENTS.md) explains the components, [AXIOMS.md](AXIOMS.md) the rules of the world, [DESIGN.md](DESIGN.md) how everything looks.
+
+Ships come and go there: they unload, load, undock, leave on their thrusters, start their reactors and then the main drive. Only burning jets move them (`Flight`),
+and `Traffic` decides who flies where. Click a ship to follow it; T makes time 5 or 20 times faster. The thin lines on the plane below show the way it will fly, calculated in advance: a dash is 10 seconds, teal are thrusters, orange is the main drive. P shows all of them, only one, or none. Zoom out farther than 4 km and the game becomes a map with a grid, names and arrows, up to 120 km. What is far away turns grey and then black.
+
+| ![The map](docs/yard-map.jpg) | ![The arm of a pier](docs/yard-arm.jpg) |
+|---|---|
+| ![Unloading](docs/yard-unloading.jpg) | ![Main drive](docs/yard-drive.jpg) |
 
 ## Get it
 

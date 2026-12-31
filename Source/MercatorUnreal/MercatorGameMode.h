@@ -28,7 +28,10 @@ public:
 	FStrategyCamera View;
 
 	UPROPERTY(BlueprintReadWrite, Category = "Camera")
-	TObjectPtr<AMercatorShip> Followed;
+	TObjectPtr<AActor> Followed;
+	/** The place of it that stays in the middle of the picture. */
+	FVector FollowedAt = FVector::ZeroVector;
+	void Follow(AActor* Who, const FVector& At) { Followed = Who; FollowedAt = At; }
 
 	/** For tests: the same as a real key. */
 	UFUNCTION(BlueprintCallable, Category = "Test")

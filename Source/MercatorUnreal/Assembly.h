@@ -90,6 +90,12 @@ struct FPart
 	bool bInRing = false;
 	/** What is in a container, INDEX_NONE for everything else. */
 	int32 Good = INDEX_NONE;
+	/** A place for a container on the pier of this berth. Ships bring and take what is there. */
+	int32 Berth = INDEX_NONE;
+	/** The place is empty now: it has no mass and nobody sees anything. */
+	bool bGone = false;
+	/** A container, or the free place for one. */
+	bool IsCargo() const { return Good != INDEX_NONE || bGone; }
 	/** What a factory makes, INDEX_NONE for everything else. */
 	int32 Makes = INDEX_NONE;
 	/** Where a lamp shines, in the grid of the station. Zero for everything else. */

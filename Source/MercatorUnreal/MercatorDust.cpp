@@ -88,7 +88,7 @@ void AMercatorDust::Tick(float DeltaSeconds)
 		const FVector At = Fade * 100.0 * Far;
 		Distance->SetVectorParameterValue(TEXT("Fade"), FLinearColor(At.X, At.Y, At.Z));
 	}
-	const double Away = Pawn->View.Distance, Much = CVarDust.GetValueOnGameThread() * Thick * (Step == 1 ? 2.0 : 1.0);
+	const double Away = Pawn->View.Distance, Much = CVarDust.GetValueOnGameThread() * Thick * (Step == 1 ? 2.0 : 1.0) * (1 - FMath::SmoothStep(FStrategyCamera::Map, 2 * FStrategyCamera::Map, Away));
 	if (FMath::Abs(Away - Set) < Set * 0.01 && FMath::Abs(Much - SetMuch) < 0.005)
 		return;
 	Set = Away;

@@ -143,7 +143,7 @@ int32 FAssembly::Count(const FCatalogue& Catalogue, const TCHAR* Id) const
 	const int32 Type = Catalogue.Find(Id);
 	int32 N = 0;
 	for (const FPart& P : Parts)
-		N += P.Type == Type;
+		N += P.Type == Type && !P.bGone;
 	return N;
 }
 
@@ -152,7 +152,7 @@ TArray<int32> FAssembly::Counts(const FCatalogue& Catalogue) const
 	TArray<int32> N;
 	N.SetNumZeroed(Catalogue.Types.Num());
 	for (const FPart& P : Parts)
-		++N[P.Type];
+		N[P.Type] += !P.bGone;
 	return N;
 }
 
@@ -271,7 +271,7 @@ TArray<FAssembly::FStand> FAssembly::Stands(const FCatalogue& Catalogue) const
 						At[A] += U;
 						At[B] += V;
 						const int32* Found = Grid[P.Frame].Find(At);
-						if (!Found || Parts[*Found].Good != INDEX_NONE)  // goods hold nothing
+						if (!Found || Parts[*Found].IsCargo())  // goods hold nothing
 							continue;
 						const FComponentType& O = Catalogue.Types[Parts[*Found].Type];
 						const int32 Holder = Parts[*Found].Type == Beam ? 4 : FMath::CountBits(O.Leads) == MercatorLines::Num ? 3 : O.Leads ? 2 : 1;
@@ -366,6 +366,8 @@ FBox FAssembly::Bounds() const
 
 double FAssembly::PartMass(const FCatalogue& Catalogue, const FPart& P, bool bFull, int32 Tanks) const
 {
+	if (P.bGone)
+		return 0;
 	const FComponentType& T = Catalogue.Types[P.Type];
 	double M = T.Mass + P.Ballast;
 	if (bFull && P.Good != INDEX_NONE)
@@ -380,7 +382,7 @@ double FAssembly::Mass(const FCatalogue& Catalogue, bool bFull) const
 	const int32 Tanks = Count(Catalogue, TEXT("water_tank"));
 	double Sum = 0;
 	for (const FPart& P : Parts)
-		if (bFull || P.Good == INDEX_NONE)
+		if (bFull || !P.IsCargo())
 			Sum += PartMass(Catalogue, P, bFull, Tanks);
 	return Sum;
 }
@@ -391,7 +393,7 @@ FVector FAssembly::Balance(const FCatalogue& Catalogue, int32 Frame, bool bFull)
 	FVector Sum = FVector::ZeroVector;
 	double All = 0;
 	for (const FPart& P : Parts)
-		if (P.Frame == Frame && (bFull || P.Good == INDEX_NONE))
+		if (P.Frame == Frame && (bFull || !P.IsCargo()))
 		{
 			const double M = PartMass(Catalogue, P, bFull, Tanks);
 			Sum += Place(P).GetLocation() * M;
@@ -407,6 +409,8 @@ int32 FAssembly::Hit(const FVector& From, const FVector& Direction, TConstArrayV
 	for (int32 I = 0; I < Parts.Num(); ++I)
 	{
 		const FPart& P = Parts[I];
+		if (P.bGone)
+			continue;
 		const FTransform Frame(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angles.IsValidIndex(P.Frame) ? Angles[P.Frame] : 0.0)), FVector(Frames[P.Frame].X, 0, 0));
 		const FTransform At = Place(P);
 		const FVector Half = At.GetScale3D() / 2;

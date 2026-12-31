@@ -4,7 +4,9 @@
 #include "Factory.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/Actor.h"
+#include "Async/Future.h"
 #include "MercatorGameMode.h"
+#include "Traffic.h"
 #include "MercatorYard.generated.h"
 
 /** Copies that never move against each other. The engine measures all of them again whenever a ring turns, this one remembers how large they are together. */
@@ -39,7 +41,13 @@ public:
 	AMercatorBlocks();
 	virtual void Tick(float DeltaSeconds) override;
 
-	void Build(const FCatalogue& Catalogue, const FAssembly& What);
+	/** With bTrades the containers that ships bring and take can be changed later, and a ship gets flames. */
+	void Build(const FCatalogue& Catalogue, const FAssembly& What, bool bTrades = false);
+	/** What is at this place now, INDEX_NONE for nothing. Call ShowCargo after all changes. */
+	void SetCargo(const FCatalogue& Catalogue, int32 Part, int32 Good);
+	void ShowCargo(const FCatalogue& Catalogue);
+	/** Jets burn, and radiators glow while the reactors run. Fade makes flames smaller, very far away. */
+	void Burn(const FShipBody& Body, TConstArrayView<double> Power, double Reactor, double Fade);
 	/** The part under a ray of the world, INDEX_NONE if it hits nothing. */
 	int32 Hit(const FVector& From, const FVector& Direction, double& Distance) const;
 
@@ -85,6 +93,20 @@ private:
 	TArray<TObjectPtr<class UMaterialInstanceDynamic>> Beacons;
 	UPROPERTY()
 	TArray<TObjectPtr<class UPointLightComponent>> Flashes;
+	/** Containers that are changed while the game runs. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Boxes;
+	TArray<int32> Loose;
+	bool bNewCargo = false;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Flames;
+	UPROPERTY()
+	TArray<TObjectPtr<class UPointLightComponent>> FlameLights;
+	UPROPERTY()
+	TArray<TObjectPtr<class UMaterialInstanceDynamic>> Radiators;
+	UPROPERTY()
+	TObjectPtr<class UPointLightComponent> HotLight;
+	double Hot = -1;
 	double Late = 0;
 	int32 Lit = -1;
 };
@@ -97,10 +119,53 @@ class MERCATORUNREAL_API AMercatorYard : public AActor
 
 public:
 	AMercatorYard();
+	virtual void Tick(float DeltaSeconds) override;
 	FCatalogue Catalogue;
+	/** Where ships are and what they do; this actor only draws it. */
+	FTraffic Traffic;
+	/** For pictures: goes on until a ship is in this stage. */
+	/** Whose way is shown strongly, with texts. */
+	TWeakObjectPtr<AMercatorBlocks> Chosen;
+	/** The ship is too far away to be anywhere. */
+	bool IsAway(const AMercatorBlocks* Ship) const { const int32 I = Flying.IndexOfByKey(Ship); return I != INDEX_NONE && Traffic.Ships[I].IsAway(); }
+	/** On the map: the ship or station whose sign is near this place of the picture. */
+	AMercatorBlocks* OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const;
+	/** Which ways are drawn: 2 all, 1 only the one of the chosen ship, 0 none. */
+	int32 Paths = 2;
+	AMercatorBlocks* Skip(const FString& Ship, EStage Stage, double More);
 
 protected:
 	virtual void BeginPlay() override;
+
+private:
+	void Draw();
+	void DrawArms();
+	void DrawMap();
+	UPROPERTY()
+	TObjectPtr<class AMercatorMap> Map;
+	/** What nobody can see from very far away, so it is not drawn. */
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> Scenery;
+	bool bFar = false;
+	void DrawPath(int32 Ship);
+	UPROPERTY()
+	TArray<TObjectPtr<class AMercatorPath>> Ways;
+	/** The way that is drawn, and the one that is being calculated beside the game. */
+	TArray<int32> ShownLeg, AskedLeg;
+	TArray<TFuture<TArray<FPathPoint>>> Asked;
+	/** Carriage, upper arm and fore arm for every berth of every station. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Arms;
+	/** The same order as the ships and ports of the traffic. */
+	UPROPERTY()
+	TArray<TObjectPtr<AMercatorBlocks>> Flying;
+	UPROPERTY()
+	TArray<TObjectPtr<AMercatorBlocks>> Stations;
+	/** Containers between a ship and a pier, and the robots that carry them. */
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Carriers;
+	/** Which move every one of them does, 0 for none. */
+	TArray<int32> Carried;
 };
 
 /** Texts of ships and stations, the name of the component under the mouse, and a list of all components of what was clicked. */

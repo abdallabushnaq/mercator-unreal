@@ -175,6 +175,24 @@ namespace
 				P.Type = Tank;
 	}
 
+	/** A place left and right where the arm of a station can hold the ship: on the passages, as far back as possible, and nothing may be in the way of the arm. */
+	void Grapples(FAssembly& A, const FCatalogue& Catalogue)
+	{
+		const int32 Passage = Catalogue.Find(TEXT("passage"));
+		for (const int32 Way : {1, -1})
+		{
+			const FPart* Best = nullptr;
+			for (const FPart& P : A.Parts)
+				if (P.Type == Passage && P.At.Z == -2 && (!Best || P.At.X < Best->At.X)
+					&& !A.Parts.ContainsByPredicate([&](const FPart& O) { return O.At.X < P.At.X + 4 && O.At.X + O.Size.X > P.At.X && O.At.Z < 2 && O.At.Z + O.Size.Z > -2 && (Way > 0 ? O.At.Y >= P.At.Y + 4 : O.At.Y + O.Size.Y <= P.At.Y); }))
+					Best = &P;
+			if (!Best)
+				continue;  // no free place, and the check of the least numbers says so
+			const FIntVector At(Best->At.X + 1, Way > 0 ? Best->At.Y + 4 : Best->At.Y - 1, -1);
+			A.Add(Catalogue, TEXT("grapple_fixture"), At, FIntVector(2, 1, 2));
+		}
+	}
+
 	int32 Even(int32 N) { return N + N % 2; }
 
 	/** The part of number I when All are shared by Num. */
@@ -419,6 +437,7 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 				if (Engines->Has(Y, Z))
 					A.Add(Catalogue, TEXT("drive_engine"), At - FIntVector(6, 0, 0));
 			}
+		Grapples(A, Catalogue);
 		LeaveOut(A, Catalogue);
 
 		// is it enough?
@@ -617,10 +636,14 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			Put(TEXT("cargo_rail"), Pier - 2, Y, 2, FIntVector(4, 4, 1));
 			// containers beside and below the pier; the first places stay free as a way to the spine
 			for (int32 Low = 0; Low < 2; ++Low)
-				if (I >= 2 && Stored < Stock.Num() && Stored * Plan.Berths < Stock.Num() * (B + 1))
+				if (I >= 2)
 				{
+					const bool bFull = Stored < Stock.Num() && Stored * Plan.Berths < Stock.Num() * (B + 1);  // the others are free for what ships bring
 					Put(TEXT("container_clamp"), Low ? Pier - 2 : Pier + 2, Y, Low ? -3 : -2, Low ? FIntVector(4, 4, 1) : FIntVector(1, 4, 4));
-					Put(TEXT("container"), Low ? Pier - 2 : Pier + 2 + Clamped, Y, Low ? -6 - Clamped : -2, FIntVector(4)).Good = Stock[Stored++];
+					Put(TEXT("container"), Low ? Pier - 2 : Pier + 2 + Clamped, Y, Low ? -6 - Clamped : -2, FIntVector(4));
+					A.Parts.Last().Berth = B;
+					A.Parts.Last().bGone = !bFull;
+					A.Parts.Last().Good = bFull ? Stock[Stored++] : INDEX_NONE;
 				}
 		}
 		Put(TEXT("crane"), Pier - 2, Edge + 7 * Cell, 3, FIntVector(4));

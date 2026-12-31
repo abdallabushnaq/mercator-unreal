@@ -238,12 +238,111 @@ def distance_look():
     fade = level.node(m, "VectorParameter", parameter_name="Fade", default_value=unreal.LinearColor(120000, 400000, 800000))
     level.end(level.custom(m, """
 float away = Depth.r;
-if (away > 1e7) return Scene.rgb;  // the sky
+if (away > 2.2e7) return Scene.rgb;  // the sky
 float grey = smoothstep(Fade.r, Fade.g, away), dark = smoothstep(Fade.r, Fade.b, away);
 float light = dot(Scene.rgb, float3(0.3, 0.59, 0.11));
 return lerp(Scene.rgb, light * float3(0.86, 0.95, 1.05), grey) * (1 - dark) * (1 - 0.4 * dark);
 """, {"Scene": (scene, "Color"), "Depth": (depth, "Color"), "Fade": (fade, "")}), "EMISSIVE_COLOR")
     return level.finish(m)
+
+
+PATH = """
+// every piece is a flat square: T.x to T.y are its seconds, T.z what it is; S.x and S.y its length and width in metres
+float along = UV.x * S.x, across = (UV.y - 0.5) * S.y;
+float px = max(length(float2(ddx(across), ddy(across))), 1e-4), pa = max(length(float2(ddx(along), ddy(along))), 1e-4);
+#define LINE(d, w, p) saturate((max(w, 0.8 * (p)) - abs(d)) / (p) + 0.5)
+float3 teal = float3(0.16, 0.85, 0.72), orange = float3(1.0, 0.36, 0.12), white = float3(0.65, 0.85, 1.0);
+float3 colour = T.z > 29.5 ? float3(0.75, 0.27, 0.3) : T.z % 5 < 0.5 ? teal : T.z % 5 < 1.5 ? orange : white;
+float a = 0;
+if (T.z < 4.5)
+{
+    float speed = S.x / max(T.y - T.x, 0.01), t = lerp(T.x, T.y, UV.x);
+    float unit = 10 * speed / pa > 9 ? 10 : 60;                                            // one dash is 10 seconds, on the map a minute
+    float dash = saturate((0.3 - abs(frac(t / unit) - 0.5)) * unit * speed / pa + 0.5);
+    dash = lerp(dash, 0.6, saturate(1.5 - unit * speed / pa / 6));                        // too short to see
+    float minute = (frac(t / 60 + 0.5) - 0.5) * 60 * speed;
+    // one thin line, brighter where a dash is, and small marks for the minutes
+    // on the map it is one thin pale line, as far as the colours mean something they are for the near view
+    colour = lerp(float3(0.36, 0.72, 0.95), colour, Near);
+    dash = lerp(0.62, dash, Near);
+    a = (0.08 + 0.86 * dash) * LINE(across, 0.22, px) + 0.5 * LINE(minute, 0.25, pa) * step(abs(across), max(1.6, 4 * px)) * Near;
+    a *= t < Now ? 0.16 : 1;
+}
+else
+{
+    float2 p = (UV - 0.5) * S.x;
+    float r = length(p), pr = max(px, pa);
+    if (T.z < 9.5)        // a place where something happens
+        a = 0.6 * LINE(r - S.x / 2 + 4 * pr, 0.2, pr);
+    else if (T.z < 14.5)  // around a ship, with an arrow to where it flies
+        a = 0.4 * LINE(r - S.x * 0.38, 0.2, pr) * Near + 0.9 * LINE((p.x + abs(p.y) * 0.8 - S.x * 0.47) * 0.75, 0.5, pr) * step(abs(p.y), S.x * 0.04) * Near;
+    else if (T.z > 29.5)  // the grid of the map on dark blue, T.x is its width in metres
+    {
+        float2 small = abs(frac(p / T.x + 0.5) - 0.5) * T.x, big = abs(frac(p / T.x / 5 + 0.5) - 0.5) * T.x * 5;
+        float2 w = max(fwidth(p), 1e-3);
+        a = max(0.012 * max(LINE(small.x, 0.1, w.x), LINE(small.y, 0.1, w.y)), 0.032 * max(LINE(big.x, 0.1, w.x), LINE(big.y, 0.1, w.y)));
+        a *= saturate(2 - r / S.x * 4.4);
+        colour = lerp(float3(0.0004, 0.002, 0.009), float3(0.25, 0.5, 0.7), a / (a + 0.7));
+        a = a + 0.7;
+    }
+    else if (T.z > 24.5)  // a station: a soft light in a dashed ring, and from far away a white disc with a cyan edge
+    {
+        float ring = S.x / 2 - 3 * pr, angle = atan2(p.y, p.x) / 6.2831853, disc = ring * 0.42, far = saturate((130 - S.x / pr) / 60);
+        bool chosen = T.z > 26.5;
+        float light = pow(saturate(1 - r / ring), 1.6) * (chosen ? 0.6 : 0.2) + (chosen ? 0.12 : 0.05) * step(r, ring);
+        float edge = 0.6 * LINE(r - ring, 0.1, pr) * step(0.4, frac(angle * 36));
+        float core = saturate((disc - r) / pr + 0.5) * far;
+        float white = saturate((disc * 0.8 - length(p - float2(disc * 0.12, disc * 0.12))) / pr + 0.5);
+        float3 glow = chosen ? float3(0.12, 0.62, 0.6) : float3(0.2, 0.36, 0.5);
+        a = max(light, edge);
+        colour = lerp(glow, float3(0.6, 0.75, 0.8), saturate(edge / max(a, 0.01)));
+        colour = lerp(colour, lerp(float3(0.3, 0.95, 0.95), float3(1, 1, 1), white), core);
+        a = max(a, core);
+    }
+    else if (T.z > 19.5)  // a ship on the map: an arrow head
+    {
+        colour = T.z > 21.5 ? float3(1, 1, 1) : float3(0.55, 0.8, 0.9);
+        float side = abs(p.y) - (S.x * 0.42 - p.x) * 0.42, back = -p.x - S.x * 0.38 + (S.x * 0.33 - abs(p.y)) * 0.55;
+        a = saturate(-side / pr + 0.5) * saturate(-back / pr + 0.5);
+    }
+    else                  // the height of a ship above the plane
+        a = 0.6 * LINE(across, 0.2, px) * step(0.45, frac(along / 12));
+}
+return float4(colour * 1.3, saturate(a) * Strong);
+"""
+
+
+def path_looks():
+    """The ways of the ships on a plane below them, and the text that lies on it. See AMercatorPath."""
+    flat = {"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "two_sided": True, "use_translucency_vertex_fog": False}
+    m = level.new_material("M_Path", used_with_instanced_static_meshes=True, **flat)
+    def data(*indices):
+        parts = [level.node(m, "PerInstanceCustomData", data_index=i) for i in indices]
+        whole = parts[0]
+        for p in parts[1:]:
+            both = level.node(m, "AppendVector")
+            level.wire(whole, both, "A"), level.wire(p, both, "B")
+            whole = both
+        return whole
+    c = level.custom(m, PATH, {"UV": (level.node(m, "TextureCoordinate"), ""), "T": (data(0, 1, 2), ""), "S": (data(3, 4), ""),
+                               "Now": (level.node(m, "ScalarParameter", parameter_name="Now", default_value=0), ""), "Strong": (level.node(m, "ScalarParameter", parameter_name="Strong", default_value=1), ""), "Near": (level.node(m, "ScalarParameter", parameter_name="Near", default_value=1), "")}, "FLOAT4")
+    for prop, channels in (("EMISSIVE_COLOR", "rgb"), ("OPACITY", "a")):
+        mask = level.node(m, "ComponentMask", **{k: k in channels for k in "rgba"})
+        level.wire(c, mask)
+        level.end(mask, prop)
+    level.finish(m)
+
+    for name, over in (("M_PathText", False), ("M_MapText", True)):  # nothing hides the names on the map
+        text_look(name, disable_depth_test=over, **flat)
+
+
+def text_look(name, **flat):
+    m = level.new_material(name, **flat)
+    font = level.node(m, "FontSampleParameter", font=existing("/Engine/EngineFonts/RobotoDistanceField"), font_texture_page=0, parameter_name="Font")
+    colour = level.node(m, "VertexColor")
+    level.end(colour, "EMISSIVE_COLOR")
+    level.end(level.custom(m, "float w = max(fwidth(D), 0.02); return smoothstep(0.5 - w, 0.5 + w, D) * A;", {"D": (font, "A"), "A": (colour, "A")}, "FLOAT1"), "OPACITY")
+    level.finish(m)
 
 
 def empty_level(path):
@@ -305,6 +404,7 @@ def main():
     block_material()
     beacon()
     distance_look()
+    path_looks()
     components(FINISHED + shapes())
     level.load_mesh("container")
     put = empty_level(LEVEL)

@@ -8,10 +8,10 @@ Every decision about look and feel goes into the table of `DESIGN.md` at once, w
 
 ## Work
 
-- `Tools/build.sh components|shapes|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|all` in Git Bash. `studio` is the level with a sheet of all components; the game builds the blocks at Play, the editor alone shows only names. `closeups` takes a picture of every single one, `python Tools/component_pictures.py` cuts them for the document. `shapes` makes their base shapes (`Tools/make_shapes.py`), `components` the finished ones. `yard` is the level with ships and stations from the factory, its pictures are in `Saved/YardShots`; `yardshots y3 y8c` takes only some of them. Close the editor before `code`; `level` rebuilds the level and the materials, so
+- `Tools/build.sh components|shapes|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|all` in Git Bash. `studio` is the level with a sheet of all components; the game builds the blocks at Play, the editor alone shows only names. `closeups` takes a picture of every single one, `python Tools/component_pictures.py` cuts them for the document. `shapes` makes their base shapes (`Tools/make_shapes.py`), `components` the finished ones. `yard` is the level with ships and stations from the factory, its pictures are in `Saved/YardShots`; `yardshots y3 y8c` takes only some of them, `v1` to `v8` are a voyage of a hauler, `t1` to `t4` zoom out to the map. `test Flight Traffic` runs only some tests. Close the editor before `code`; `level` rebuilds the level and the materials, so
   changes made by hand in the editor are lost. `python Tools/camera_test.py` needs the open editor.
 - After a change: compile, run `test`, run `shots`, and look at the pictures in `Saved/Shots` critically.
-- Rules of the game are plain C++ without the engine where possible (`ShipRoute.h`, `LandingGear.h`, `Thrusters.h`, `StrategyCamera.h`, `Cargo.h`, `Assembly.h` with `Pieces.cpp`, `Factory.h`), with a test beside them.
+- Rules of the game are plain C++ without the engine where possible (`ShipRoute.h`, `LandingGear.h`, `Thrusters.h`, `StrategyCamera.h`, `Cargo.h`, `Assembly.h` with `Pieces.cpp`, `Factory.h`, `Flight.h`, `Traffic.h`), with a test beside them.
 - A question that comes up twice gets a tool with a test, not a throwaway script.
 - The hauler's shape comes from its design page, `Design/` holds the exported files. `Tools/hauler_design.py` and `Tools/make_hauler.py` turn them into models.
 
@@ -19,6 +19,6 @@ Every decision about look and feel goes into the table of `DESIGN.md` at once, w
 
 - What you see is true: a ship shows exactly the containers that it carries, and containers look the same on ship and dock. There is one container size, about three people high: a cube of 5.5 m.
 - Every movement of a ship has a drive or thruster that explains it. The main drive, several equal engines on bigger ships, burns only between stations: the ship turns around to brake, as hard as it speeds up. Near stations only thrusters burn.
-- The camera looks from above like in a strategy game, and the texts of the ships are readable at every distance.
+- The camera looks from above like in a strategy game, and the texts of the ships are readable at every distance up to 4 km. Farther away the game is a map: no labels, the names lie on the plane and get smaller.
 - Frames per second are visible. It must not look like graphics of the nineties.
 - Commit and push only when the user asks. The repository is public: no private data.

@@ -324,7 +324,7 @@ bool FFactoryTest::RunTest(const FString&)
 				TestTrue("two directions", S.Out != S.Run);
 				if (T.Id == TEXT("ring_connector"))  // a wedge, it has its own shape
 					continue;
-				if (S.Holder == 0 && P.Good == INDEX_NONE)
+				if (S.Holder == 0 && !P.IsCargo())
 					++Loose.FindOrAdd(T.Id);
 				// the shape fits into the box: turned to its place it has the size of the box
 				TArray<int32> Side = {P.Size.X, P.Size.Y, P.Size.Z};

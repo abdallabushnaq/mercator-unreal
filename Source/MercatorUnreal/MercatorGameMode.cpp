@@ -11,6 +11,8 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
+#include "Misc/App.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
 #include "MercatorShip.h"
@@ -127,7 +129,7 @@ void AMercatorPawn::Input(APlayerController& Player, float DeltaSeconds)
 	if (bMouse && Player.WasInputKeyJustPressed(EKeys::LeftMouseButton))
 		if (const AMercatorHUD* HUD = Cast<AMercatorHUD>(Player.GetHUD()))
 			if (AMercatorShip* Ship = HUD->ShipAt(Mouse))
-				Followed = Ship;
+				Follow(Ship, FVector(0, 0, 1200));
 	LastMouse = Mouse;
 	bHadMouse = bMouse;
 }
@@ -135,9 +137,10 @@ void AMercatorPawn::Input(APlayerController& Player, float DeltaSeconds)
 void AMercatorPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	DeltaSeconds = FApp::GetDeltaTime();  // the camera is as fast as always when time runs faster
 	if (APlayerController* Player = Cast<APlayerController>(GetController()))
 		Input(*Player, DeltaSeconds);
-	const FVector Middle = Followed ? Followed->GetActorLocation() + FVector(0, 0, 1200) : FVector::ZeroVector;
+	const FVector Middle = Followed ? Followed->GetActorTransform().TransformPosition(FollowedAt) : FVector::ZeroVector;
 	View.Tick(DeltaSeconds, Followed ? &Middle : nullptr);
 	SetActorLocationAndRotation(View.Eye(), View.Rotation());
 }
@@ -205,7 +208,8 @@ void AMercatorHUD::DrawHUD()
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 10 * Scale, Y - 3 * Scale, Size.X + 12 * Scale, Size.Y + 6 * Scale);
 		Write(Text, Small, FVector2D(16 * Scale, Y), FLinearColor(0.75f, 1.0f, 0.75f));
 	};
-	Line(PlayerOwner->IsPaused() ? Speed + TEXT("   TIME STANDS STILL") : Speed, 14 * Scale);
+	const float Faster = GetWorldSettings()->TimeDilation;
+	Line(Speed + (PlayerOwner->IsPaused() ? FString(TEXT("   TIME STANDS STILL")) : Faster > 1 ? FString::Printf(TEXT("   TIME x%.0f"), Faster) : FString()), 14 * Scale);
 	Line(Help(), Canvas->ClipY - 32 * Scale);
 
 	FVector Eye;
@@ -315,7 +319,7 @@ void AMercatorGameMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	Pawn.Followed = nullptr;
 	for (TActorIterator<AMercatorShip> Ship(GetWorld()); Ship; ++Ship)
 		if (!Shot.Follow.IsEmpty() && Ship->TraderName == Shot.Follow)
-			Pawn.Followed = *Ship;
+			Pawn.Follow(*Ship, FVector(0, 0, 1200));
 	if (!Shot.Press.IsEmpty())
 	{
 		Pawn.PressKey(Shot.Press, true);
@@ -326,7 +330,7 @@ void AMercatorGameMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 void AMercatorGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Next && (Wait -= DeltaSeconds) <= 0)
+	if (Next && (Wait -= FApp::GetDeltaTime()) <= 0)
 	{
 		auto Now = Next;
 		Next = nullptr;

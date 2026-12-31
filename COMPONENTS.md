@@ -22,6 +22,7 @@ dock. Large things consist of several equal components: a bigger ship has more e
 **Why not start the drive after 1 km?** The jet of a hauler carries 12 GW. At 1 km it would still hit with about 120 kW/m², 90 times the sunlight at Earth.
 Radiation also goes to the sides: next to the jet, a person without protection would get a deadly dose within minutes. At 10 km both are 100
 times weaker. The ship also never points the jet at a station, and people go inside while a drive starts.
+*Open:* in the level Yard the drive already burns 1 km beyond the asteroid, because nobody could see it at 10 km.
 
 | A hauler with 20 containers | Full | Empty |
 |---|---|---|
@@ -56,7 +57,8 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 - **Docks sit left and right of the spine** (*decided*), so that everything is visible from above. A ship lies at right angles to the spine, the nose at the
   station and the drive away from it. Beside every ship is a pier with a rail, a crane and containers. More berths make the spine longer.
 - **The rings stand at the far end** (*decided*), behind a gap of 0.8 times their radius. So the wheel never hides a dock in the normal view from above.
-- **Berthing.** The ship stops about 50 m before its berth, and an arm of the station pulls it in. No thruster burns close to the dock.
+- **Berthing.** The ship stops about 50 m before its berth, and an arm of the station pulls it in, and pushes it out later. No thruster burns close to the dock. In the level
+  Yard it is 30 m, because the piers are short. The arm holds the ship at its **grapple fixture** (56), one on each side behind the nose; its carriage runs along the pier.
 - **Cargo stays weightless.** Containers are heavy to push but need no lifting. They travel on rails along the spine and are always locked.
 - **The ring turns around the spine** on a magnetic bearing. The rings give half of the weight of Earth (*decided*), so they turn slowly: with a
   radius of 208 m one turn takes 41 seconds, with 164 m 36 seconds.
@@ -80,7 +82,7 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 |---|---|---|
 | **A** | what we design and build first | all others, antenna, position lamp |
 | **B** | not needed, but probably important soon | battery, power distributor, pump, sickbay, shelter, workshop and spare parts, airlock with suits, rescue capsule, water splitter, air cleaner, water recycler, heating and cooling, fire protection, computer, sensors, container clamp, mine (it will be on the asteroid, not in the station), ice melter, crane, transfer cabin, cargo rail |
-| **C** | not known when it becomes important | solar panel, repair robot, berthing arm, school, shop, meeting room |
+| **C** | not known when it becomes important | solar panel, repair robot, school, shop, meeting room |
 
 `category` in `Data/components.json` says it for every component, and `build` in the same file which categories the factory uses: `A` now, `ABC` for everything.
 The factory test checks both, so the waiting components still work when they come back. A line that only waiting components give, like air now, is not missed.
@@ -224,6 +226,7 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | **Tank container** | holds water or gas under high pressure, as large as a container | S T | leaks slowly | its content is lost |
 | **Container clamp** | holds one container | S T | opens late | the container is stuck |
 | **Docking port** | holds ship and station together, people and pipes go through | S T | several attempts | use another berth |
+| **Grapple fixture** | a pin on each side of a ship, there the arm of a station holds it | S | the arm needs several attempts | dock with the other side, or with weak thrusters |
 | **Computer** | navigates, controls the others | S T | restarts | steer by hand, no main drive |
 | **Antenna** | prices, news, emergency calls | S T | old prices | nobody hears the ship |
 | **Sensors** | see distance, speed, obstacles | S T | docking takes longer | docking only with help |
