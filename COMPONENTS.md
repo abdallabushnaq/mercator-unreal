@@ -269,13 +269,13 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | Component | Function | Where | Damaged | Broken |
 |---|---|---|---|---|
 | **Drive engine** | pushes the ship between stations | S, 1 to many | goes out during a burn | the others burn longer; with none left the ship needs rescue |
-| **Fuel tank** | stores deuterium for drive and reactor, a few kilograms | S T | loses fuel | its engines stay off |
+| **Fuel tank** | stores deuterium for drive and reactor, a few kilograms; ²H is painted on top | S T | loses fuel | its engines stay off |
 | **Water tank** | propellant, drink, air, radiation protection | S T | a trail of ice | its water is lost |
 | **Pump** | moves water, fuel and coolant | S T | flow stutters | what hangs on it stops, unless there is a second one |
 | **Thruster block** | five thrusters: turn and dock. Two at the nose, two at the engines, always left and right, as far from the middle as possible. A heavy ship has eight, a cross of four at each end | S T | one flame stutters | the other blocks take over, slowly |
-| **Air tank** (58) | oxygen and nitrogen for the rings, and for docks and bridge | T | loses air | the ring lives from what is in the rooms |
+| **Air tank** (58) | oxygen and nitrogen for the rings, and for docks and bridge; O₂ is painted on top | T | loses air | the ring lives from what is in the rooms |
 | **Thruster mast** (57) | holds a thruster below the rim of a ring, away from the tanks | T | one flame stutters | this spoke cannot help to brake |
-| **Gas bottles** | hydrogen and oxygen for thrusters | S T | lose gas | less reserve for docking |
+| **Gas bottles** | hydrogen (three bottles, H₂) and oxygen (one, O₂) for thrusters | S T | lose gas | less reserve for docking |
 
 ### Energy and heat
 
@@ -321,6 +321,7 @@ are much brighter, because they are beautiful. Greenhouses are of glass, but lam
 | **Sensors** | see distance, speed, obstacles | S T | docking takes longer | docking only with help |
 | **Position lamps** | others see the ship and which way it points: red left, green right, white in the middle | S T | blink | hard to see, waits for a free way |
 | **Flood light** | light for docks and spine | T | flickers | that place is dark |
+| **Searchlight** (61) | two at the nose light the port when a ship docks or leaves; its head turns 12 degrees in a second (`Searchlight.h`). Cargo tugs have two small ones | S | flickers | docks with the light of the station |
 | **Repair robot** | works outside without a person | S T | slow | somebody has to go out |
 
 ### Only on stations

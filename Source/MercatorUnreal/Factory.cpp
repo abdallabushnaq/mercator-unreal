@@ -350,7 +350,7 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 
 		// Thrusters turn the ship, so they are as far from the middle as possible: two at the nose and two at the engines, left and right, where the player sees them.
 		// Their arms reach past everything, no jet may hit the ship.
-		auto Thrusters = [&](int32 AtX, int32 From, int32 Past)
+		auto Thrusters = [&](int32 AtX, int32 From, int32 Past, bool bNose)
 		{
 			int32 Arm = From;
 			for (; Arm < Past; Arm += Cell)
@@ -360,6 +360,8 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 			{
 				A.Add(Catalogue, TEXT("thruster_block"), FIntVector(AtX, At, -2));
 				A.Add(Catalogue, TEXT("position_lamp"), FIntVector(AtX + 1, At > 0 ? Arm - 2 : 1 - Arm, 2));
+				if (bNose)  // it lights the port when the ship docks
+					A.Add(Catalogue, TEXT("searchlight"), FIntVector(AtX + 3, At > 0 ? Arm - 2 : 1 - Arm, 2));
 			}
 			return Arm;
 		};
@@ -374,7 +376,7 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 			for (const int32 At : {High, -High - Cell})
 				A.Add(Catalogue, TEXT("thruster_block"), FIntVector(AtX, -2, At));
 		};
-		const int32 Arm = Thrusters(Front, 2, FMath::Max(CargoEdge, 2 + CrewSide * Cell) + 1);
+		const int32 Arm = Thrusters(Front, 2, FMath::Max(CargoEdge, 2 + CrewSide * Cell) + 1, true);
 		A.Add(Catalogue, TEXT("antenna"), FIntVector(Front + 1, -5, 2));  // beside the bridge, on the arm of the thrusters
 
 		if (bCross)
@@ -470,7 +472,7 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 		// the other two thrusters, wider than shield, cargo and engines, and as wide as those at the nose, so their jets pass the radiators
 		X -= Cell;
 		A.Add(Catalogue, TEXT("beam"), FIntVector(X, -2, -2));
-		const int32 Last = Thrusters(X, 2, FMath::Max(Arm, FMath::Max3(Wide * Cell + 2, CargoEdge, Engines->Side * Cell / 2) - 1));
+		const int32 Last = Thrusters(X, 2, FMath::Max(Arm, FMath::Max3(Wide * Cell + 2, CargoEdge, Engines->Side * Cell / 2) - 1), false);
 		if (bCross)
 			Upright(X, Last);
 		else

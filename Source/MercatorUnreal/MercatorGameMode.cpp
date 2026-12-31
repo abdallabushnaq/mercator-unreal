@@ -393,7 +393,7 @@ void AMercatorGameMode::BeginPlay()
 	{
 		TArray<FString> Names;
 		Only.ParseIntoArray(Names, TEXT("+"));
-		auto Wanted = [&](const FString& Shot, const FString& Of) { return Names.ContainsByPredicate([&](const FString& Name) { return Shot.StartsWith(Name + TEXT("-")) || Of == Name; }); };
+		auto Wanted = [&](const FString& Shot, const FString& Of) { return Names.ContainsByPredicate([&](const FString& Name) { return Shot.StartsWith(Name + TEXT("-")) || Shot == Name || Of == Name; }); };
 		Shots.RemoveAll([&](const auto& Shot) { return !Wanted(Shot.Name, Shot.Topic); });
 		Cameras.RemoveAll([&](const auto& Camera) { return !Wanted(Camera->Tags.Last().ToString(), CameraTopic(Camera->Tags.Last().ToString())); });
 	}

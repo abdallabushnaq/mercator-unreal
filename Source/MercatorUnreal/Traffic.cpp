@@ -152,6 +152,19 @@ FVector FTraffic::DockedCentre(const FVoyage& Ship) const
 	return B.Nose + Docked.Turned(Ship.Body.Centre);
 }
 
+bool FTraffic::Lights(const FVoyage& Ship, FVector& At) const
+{
+	At = Ports[Ship.Port].Berths[Ship.Berth].Nose;
+	switch (Ship.Stage)
+	{
+	case EStage::Held: case EStage::Pushing: case EStage::Letting: case EStage::Backing:
+	case EStage::Arriving: case EStage::Berthing: case EStage::Grabbing: case EStage::Pulling:
+		return FVector::Dist(At, Ship.Flight.Nose(Ship.Body)) < 600;
+	default:
+		return false;
+	}
+}
+
 FVector FTraffic::Gate(const FVoyage& Ship) const
 {
 	const FPort& Port = Ports[Ship.Port];

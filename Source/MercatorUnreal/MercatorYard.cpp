@@ -196,6 +196,7 @@ AMercatorBlocks::AMercatorBlocks()
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
 }
 
+TAutoConsoleVariable<float> CVarBeams(TEXT("mercator.Beams"), 10.0f, TEXT("How bright the dust is in the light of searchlights. 1 is what the other lamps have."));
 static TAutoConsoleVariable<float> CVarHeat(TEXT("mercator.Heat"), 14.0f, TEXT("Light of a hot radiator in candela for every square metre"));
 
 void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, bool bTrades)
@@ -358,6 +359,13 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, 
 		T.SetScale3D(P.bGone ? FVector(0.001) : bWedge ? FVector::OneVector : T.GetScale3D() * MercatorGrid::Metres - FVector(Gap));
 		Where[I] = FIntPoint(Group, Groups[Group].Places.Add(T));
 		Groups[Group].Colors.Add(Look(Catalogue, Assembly, P, ++InFrame[P.Frame]));
+		if (Catalogue.Types[P.Type].Id == TEXT("searchlight"))
+		{
+			FBeam& B = Beams.AddDefaulted_GetRef();
+			B.Make(this, Pivots[P.Frame], T.GetLocation() + FVector(0, 0, 6), 1, 26000, 500, 9);
+			B.Search.Set(FVector::ForwardVector, 80, 12);
+			B.Show(false, FVector::ForwardVector, 0);
+		}
 		if (Catalogue.Types[P.Type].Id == TEXT("flood_light"))
 		{
 			// it stands on a mast, and its head is turned to what it has to light
@@ -595,6 +603,54 @@ void AMercatorBlocks::Burn(const FShipBody& Body, TConstArrayView<double> Power,
 			M->SetVectorParameterValue(TEXT("Colour"), FMath::Lerp(Cold, FLinearColor(1.0f, 0.10f, 0.015f), 0.95f * (float)Reactor));  // about 900 degrees
 		}
 	}
+}
+
+void FBeam::Make(AActor* Owner, USceneComponent* On, const FVector& At, double Scale, double Candela, double Metres, double Cone)
+{
+	Head = Copies(Owner, On, Shape(TEXT("piece_searchlight_head")));
+	Head->SetRelativeLocation(At);
+	Head->SetRelativeScale3D(FVector(Scale));
+	Glass = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/MI_component_glow")), Owner);
+	Glass->SetVectorParameterValue(TEXT("Colour"), FLinearColor(0.80f, 0.92f, 1.0f));
+	Head->SetMaterial(Head->GetMaterialIndex(TEXT("glow")), Glass);
+	Head->RegisterComponent();
+	Owner->AddInstanceComponent(Head);
+	Head->AddInstance(FTransform::Identity);
+	Lamp = NewObject<USpotLightComponent>(Owner);
+	Lamp->SetupAttachment(Head);
+	Lamp->SetMobility(EComponentMobility::Movable);
+	Lamp->SetIntensityUnits(ELightUnits::Candelas);
+	Lamp->SetIntensity(Candela);
+	Lamp->SetAttenuationRadius(Metres * 100);
+	Lamp->SetInnerConeAngle(Cone * 0.6);
+	Lamp->SetOuterConeAngle(Cone);
+	Lamp->SetSourceRadius(35 * Scale);
+	Lamp->SetLightColor(FLinearColor(0.80f, 0.92f, 1.0f));  // colder than the lamps of a station, so one sees whose light it is
+	Lamp->SetCastShadows(true);
+	Lamp->SetRelativeLocationAndRotation(FVector(0, 0, 45), FRotator(90, 0, 0));
+	Lamp->RegisterComponent();
+	Owner->AddInstanceComponent(Lamp);
+}
+
+void FBeam::Show(bool bOn, const FVector& Wanted, double Seconds)
+{
+	if (const float Dust = CVarBeams.GetValueOnGameThread(); Lamp->VolumetricScatteringIntensity != Dust)
+		Lamp->SetVolumetricScatteringIntensity(Dust);
+	const FVector Before = Search.Aim;
+	Search.Turn(bOn ? Wanted : Search.Axis, Seconds);
+	if (Seconds <= 0 || !Search.Aim.Equals(Before, 1e-5))
+		Head->SetRelativeRotation(FRotationMatrix::MakeFromZ(Search.Aim).ToQuat());
+	if (Seconds <= 0 || bOn != Search.bOn)
+		Glass->SetScalarParameterValue(TEXT("Glow"), bOn ? 30 : 0);
+	Search.bOn = bOn;
+	if (Lamp->IsVisible() != bOn)
+		Lamp->SetVisibility(bOn);
+}
+
+void AMercatorBlocks::Search(bool bOn, const FVector& At, double Seconds)
+{
+	for (FBeam& B : Beams)
+		B.Show(bOn, GetActorTransform().InverseTransformVector(At - B.Head->GetComponentLocation()), Seconds);
 }
 
 void AMercatorBlocks::Keep(double Seconds, const FVector& Push)
@@ -1244,6 +1300,9 @@ void AMercatorYard::Draw()
 			B->SetCargo(Catalogue, V.Holds[K], V.Goods[K]);
 		B->ShowCargo(Catalogue);
 		B->Burn(V.Body, V.Flight.Power, V.Reactor, 1 - FMath::SmoothStep(0.72, 0.98, Traffic.Away(V) / 9000));
+		FVector Port;
+		const bool bSearches = Traffic.Lights(V, Port);
+		B->Search(bSearches, Port * 100, GetWorld()->GetDeltaSeconds());
 		B->Facts = Traffic.Tell(V);
 	}
 	DrawTugs();
@@ -1256,6 +1315,10 @@ void AMercatorYard::DrawTugs()
 	static const FLinearColor Hues[] = {FLinearColor(1.0f, 0.95f, 0.85f), FLinearColor(0.02f, 1.0f, 0.12f), FLinearColor(1.0f, 0.02f, 0.01f)};
 	static const FVector Lamps[] = {FVector(0, 0, 220), FVector(0, 230, 105), FVector(0, -230, 105)};
 	const FTransform Body(FVector(0, 0, MercatorGrid::Metres * 100));  // a shape has its origin in the middle of its box
+	// two searchlights beside the container; each looks past it on its own side
+	constexpr double EyeScale = 0.72;
+	auto Eye = [](int32 Side) { return FVector(0, Side * 310, 85); };
+	auto Down = [](int32 Side) { return FVector(0, Side * 0.35, -1).GetSafeNormal(); };
 	auto Add = [this](USceneComponent* On, UStaticMesh* Mesh)
 	{
 		UInstancedStaticMeshComponent* C = Copies(this, On, Mesh);
@@ -1273,6 +1336,10 @@ void AMercatorYard::DrawTugs()
 			TugLamps.Add(M);
 			Resting.Add_GetRef(Add(RootComponent, Shape(TEXT("piece_tug_lamp"))))->SetMaterial(0, M);
 		}
+		UMaterialInstanceDynamic* Dark = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/MI_component_glow")), this);
+		Dark->SetScalarParameterValue(TEXT("Glow"), 0);
+		UInstancedStaticMeshComponent* Heads = Resting.Add_GetRef(Add(RootComponent, Shape(TEXT("piece_searchlight_head"))));
+		Heads->SetMaterial(Heads->GetMaterialIndex(TEXT("glow")), Dark);
 	}
 	const bool bOn = FMath::Frac(GetWorld()->GetTimeSeconds() / 1.5) < 0.2;
 	for (UMaterialInstanceDynamic* M : TugLamps)
@@ -1289,7 +1356,14 @@ void AMercatorYard::DrawTugs()
 		{
 			TArray<FTransform> Places;
 			for (int32 I : AtHome)
-				Places.Add((K ? FTransform(Lamps[K - 1]) : Body) * FTransform(Traffic.Tugs[I].Facing(), Traffic.Tugs[I].Lid() * 100));
+			{
+				const FTransform On(Traffic.Tugs[I].Facing(), Traffic.Tugs[I].Lid() * 100);
+				if (K < 4)
+					Places.Add((K ? FTransform(Lamps[K - 1]) : Body) * On);
+				else
+					for (int32 Side : {-1, 1})
+						Places.Add(FTransform(FRotationMatrix::MakeFromZ(Down(Side)).ToQuat(), Eye(Side), FVector(EyeScale)) * On);
+			}
 			Resting[K]->ClearInstances();
 			Resting[K]->AddInstances(Places, false, true);
 		}
@@ -1341,6 +1415,12 @@ void AMercatorYard::DrawTugs()
 				Lamp->SetMaterial(0, TugLamps[K]);
 				Lamp->AddInstance(FTransform(Lamps[K]));
 			}
+			TStaticArray<FBeam, 2>& Eyes = TugBeams.AddDefaulted_GetRef();
+			for (int32 K = 0; K < 2; ++K)
+			{
+				Eyes[K].Make(this, Pivot, Eye(K * 2 - 1), EyeScale, 3500, 90, 13);
+				Eyes[K].Search.Set(Down(K * 2 - 1), 75, 35);
+			}
 			I = Carriers.Add(Pivot);
 			Carried.Add(INDEX_NONE);
 			Loads.Add(INDEX_NONE);
@@ -1351,6 +1431,8 @@ void AMercatorYard::DrawTugs()
 		{
 			Carried[I] = N;
 			Carriers[I]->SetVisibility(true, true);
+			for (FBeam& B : TugBeams[I])
+				B.Show(false, B.Search.Axis, 0);
 		}
 		if (bNew || Tug.Flies() || Carriers[I]->GetComponentLocation() != Tug.Lid() * 100)
 		{
@@ -1360,6 +1442,19 @@ void AMercatorYard::DrawTugs()
 			Carriers[I]->SetWorldLocationAndRotation(At * 100, Facing, false, nullptr, bNew ? ETeleportType::ResetPhysics : ETeleportType::None);
 		}
 		CastChecked<UPointLightComponent>(On[5])->SetVisibility(bOn);
+		// they look at the lid that it goes to, or at the place where its container has to stand; at its place at the container that it holds
+		const FVector Goal = Tug.Spot.At - (Tug.Good != INDEX_NONE ? Tug.Spot.Out * 2 * FTug::Half : FVector::ZeroVector);
+		for (int32 K = 0; K < 2; ++K)
+		{
+			FBeam& B = TugBeams[I][K];
+			FVector Wanted = Tug.Flies() ? Tug.Facing().UnrotateVector(Goal * 100 - B.Head->GetComponentLocation()).GetSafeNormal() : B.Search.Axis;
+			if (const double Past = 0.3; Tug.Good != INDEX_NONE && Wanted.Y * (K * 2 - 1) < Past)  // it must not blind the crew with the light on its own container
+			{
+				Wanted.Y = 0;
+				Wanted = Wanted.GetSafeNormal(UE_SMALL_NUMBER, FVector(0, 0, -1)) * FMath::Sqrt(1 - Past * Past) + FVector(0, (K * 2 - 1) * Past, 0);
+			}
+			B.Show(true, Wanted, GetWorld()->GetDeltaSeconds());
+		}
 		if (Loads[I] != Tug.Good)
 		{
 			Loads[I] = Tug.Good;
@@ -1673,6 +1768,10 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("Light"), TEXT("y12-far"), FVector(0, 0, Z), 250000, 60, 40, TEXT("Town")},
 		{TEXT("Light"), TEXT("y13-farther"), FVector(0, 0, Z), 500000, 60, 40, TEXT("Town")},
 		{TEXT("Light"), TEXT("y9-dark-side"), FVector(0, 0, Z), 110000, 250, 35, TEXT("Town")},
+		// searchlights: a ship on its last curve, one that the arm pulls in, and a tug
+		{TEXT("Light"), TEXT("u1-curve"), FVector::ZeroVector, 17000, 60, 40, TEXT("Hauler 1")},
+		{TEXT("Light"), TEXT("u2-port"), FVector::ZeroVector, 8000, 75, 28, TEXT("Hauler 1")},
+		{TEXT("Light"), TEXT("u3-tug"), FVector::ZeroVector, 3000, 40, 30, TEXT("Hauler 1")},
 		// a voyage: time jumps to the stage in Show
 		{TEXT("CargoTugs"), TEXT("v1-unloading"), FVector::ZeroVector, 26000, 40, 35, TEXT("Hauler 1")},
 		{TEXT("CargoTugs"), TEXT("v1b-tug"), FVector::ZeroVector, 3200, 40, 30, TEXT("Hauler 1")},
@@ -1708,7 +1807,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	const TActorIterator<AMercatorYard> Known(GetWorld());
 	if (!Known)
 		return;
-	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 30}}, {TEXT("t5-"), {EStage::Leaving, 30}}, {TEXT("t6-"), {EStage::Leaving, 40}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 60}}, {TEXT("v1b"), {EStage::Trading, 46}}, {TEXT("v1c"), {EStage::Trading, 75}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 15}}, {TEXT("v2c"), {EStage::Backing, 50}}, {TEXT("v3-"), {EStage::Backing, 60}}, {TEXT("v4-"), {EStage::Leaving, 40}},
+	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 30}}, {TEXT("t5-"), {EStage::Leaving, 30}}, {TEXT("t6-"), {EStage::Leaving, 40}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 60}}, {TEXT("v1b"), {EStage::Trading, 46}}, {TEXT("v1c"), {EStage::Trading, 75}}, {TEXT("u1-"), {EStage::Berthing, 40}}, {TEXT("u2-"), {EStage::Pulling, 4}}, {TEXT("u3-"), {EStage::Trading, 46}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 15}}, {TEXT("v2c"), {EStage::Backing, 50}}, {TEXT("v3-"), {EStage::Backing, 60}}, {TEXT("v4-"), {EStage::Leaving, 40}},
 		{TEXT("v9-"), {EStage::Backing, 50}}, {TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 8}}};
 	if (const TPair<EStage, double>* To = Voyage.Find(Shot.Name.Left(3)))
 		for (TActorIterator<AMercatorYard> Yard(GetWorld()); Yard; ++Yard)
@@ -1717,13 +1816,16 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				FVector Middle = Ship->Bounds.GetCenter() * AMercatorBlocks::Unit;
 				if (Shot.Name == TEXT("v2a-grapple"))
 					Middle = Yard->Traffic.Ships[Yard->Traffic.Ships.IndexOfByPredicate([](const FVoyage& V) { return V.Name == TEXT("Hauler 1"); })].Grip * 100;
+				if (Shot.Name.StartsWith(TEXT("u")))
+					Middle = FVector(Shot.Name.StartsWith(TEXT("u1")) ? 1500 : 0, 0, 0);  // before its nose
 				if (!Shot.Focus.IsZero())
 					continue;
 				Pawn.View.Set(Ship->GetActorTransform().TransformPosition(Middle), Shot.Distance, Shot.Yaw, Shot.Pitch);
 				Pawn.Follow(Ship, Middle);
 			}
 	// a tug that carries something, nearly standing still
-	GetWorldSettings()->SetTimeDilation(Shot.Name.StartsWith(TEXT("v1b")) || Shot.Name.StartsWith(TEXT("v1c")) ? 0.001f : 1.0f);
+	const bool bClose = Shot.Name.StartsWith(TEXT("v1b")) || Shot.Name.StartsWith(TEXT("u3-"));
+	GetWorldSettings()->SetTimeDilation(bClose || Shot.Name.StartsWith(TEXT("v1c")) ? 0.001f : 1.0f);
 	// the user: the close picture of a tug shows more without shadows; the game itself keeps them
 	static const int32 Shadows = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ShadowQuality"))->GetInt();
 	IConsoleManager::Get().FindConsoleVariable(TEXT("r.ShadowQuality"))->Set(Shot.Name.StartsWith(TEXT("v1b")) ? 0 : Shadows, ECVF_SetByConsole);
@@ -1743,7 +1845,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				Sum += P;
 			return Sum < 1 ? -1.0 : 2 * FMath::Max(0.0, T.Facing().GetAxisZ() | ToSun) + FMath::Min(Sum, 3.0) / 3;
 		};
-		if (Shot.Name.StartsWith(TEXT("v1b")))
+		if (bClose)
 		{
 			FTraffic Ahead = Known->Traffic;
 			double Best = 0, When = 0;
@@ -1770,7 +1872,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 		for (const FTug& T : Known->Traffic.Tugs)
 			if (T.Good != INDEX_NONE && T.Flies() && Known->Traffic.Ships[T.Ship].Name == TEXT("Hauler 1"))
 			{
-				double Sum = Shot.Name.StartsWith(TEXT("v1b")) ? 100 * Worth(Known->Traffic, T) : 0;
+				double Sum = bClose ? 100 * Worth(Known->Traffic, T) : 0;
 				for (double P : T.Power)
 					Sum += P;
 				if (Sum > Most)
@@ -1783,7 +1885,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 		{
 			// the ship stands still, so the camera follows it beside the tug; and it looks at the side with the tanks
 			const FVector At = Best->Lid() * 100, Out = Best->Facing().GetAxisZ();
-			const bool bSide = Shot.Name.StartsWith(TEXT("v1b")) && Out.Z < 0.8;
+			const bool bSide = bClose && Out.Z < 0.8;
 			Pawn.View.Set(At, Shot.Distance, bSide ? FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)) + 30 : Shot.Yaw, Shot.Pitch);
 			if (AActor* const Beside = Pawn.Followed)
 				Pawn.Follow(Beside, Beside->GetActorTransform().InverseTransformPosition(At));

@@ -42,12 +42,14 @@ shots() { some shots Station "$@"; }
 yardshots() { some yardshots Yard "$@"; }
 studioshots() { rm -rf Screenshots/Studio/Rows; take studioshots Studio; }
 # a close picture of every component, two runs side by side; they say nothing about the frames per second
-closeups() { rm -rf Screenshots/Studio/Components
-          take closeups0 Studio -Close=0 & local one=$!; take closeups1 Studio -Close=1; local two=$?; wait $one && [ $two = 0 ]; }
+# or only some: closeups air_tank fuel_tank
+closeups() { local only=""; if [ $# = 0 ]; then rm -rf Screenshots/Studio/Components; else only="-Only=$(printf "+c-%s" "$@")"; only="${only/=+/=}"; fi
+          take closeups0 Studio -Close=0 $only & local one=$!; take closeups1 Studio -Close=1 $only; local two=$?; wait $one && [ $two = 0 ]; }
+# the dust is calculated for pieces of 8 pixels, in 4K they are 16, or the beams of searchlights get grainy
 # the most beautiful ones in 4K without texts: Screenshots/Best, and small ones for the README in docs/. The list is in Tools/best_pictures.py
 best()  { local level ok=0; rm -rf Saved/Best
           for level in $(python Tools/best_pictures.py levels | tr -d '\r'); do
-            SIZE=3840x2160 INTO="$ROOT/Saved/Best/$level" take "best$level" "$level" "-Only=$(python Tools/best_pictures.py names "$level" | tr -d '\r')" -Clean -Settle=2 || ok=1
+            SIZE=3840x2160 INTO="$ROOT/Saved/Best/$level" MORE="${MORE:--dpcvars=r.VolumetricFog.GridPixelSize=16}" take "best$level" "$level" "-Only=$(python Tools/best_pictures.py names "$level" | tr -d '\r')" -Clean -Settle=2 || ok=1
           done; python Tools/best_pictures.py save && return $ok; }
 # where the time of a frame goes in some pictures of the yard: speed y3 t3; DO="mercator.Still 3" first runs a console command
 speed() { local name before="${MORE:-}"; mkdir -p Saved/Speed
@@ -56,6 +58,6 @@ speed() { local name before="${MORE:-}"; mkdir -p Saved/Speed
               -ExecCmds="csvprofile start, r.GPUCsvStatsEnabled 1, t.MaxFPS 0, r.VSync 0${DO:+, $DO}" $FAST -nosound -abslog="$ROOT/Saved/Logs/speed.txt" > /dev/null 2>&1; python Tools/speed.py "$name"
           done; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups;; best) best;; speed) speed "${@:2}";; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; speed) speed "${@:2}";; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac

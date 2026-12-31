@@ -15,6 +15,9 @@ for row in rows[1:]:
         pass
 size = len(head) - 2
 body = [b for b in body if len(b) >= size - 1][-330:-30]
+# the frame in which a picture jumps to a stage of a voyage calculates minutes of traffic, the game never does that
+times = [head[2:].index(n) for n in ("FrameTime", "GameThreadTime")]
+body = [b for b in body if max(b[i] for i in times) < 500]
 if not body:
     sys.exit("no frames in " + path)
 mean = {name: sum(b[i] for b in body if i < len(b)) / len(body) for i, name in enumerate(head[2:])}
