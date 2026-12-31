@@ -40,11 +40,13 @@ struct FStores
 {
 	/** For sale on the piers, near the ships. */
 	TArray<int32> Sale;
-	/** For its own people, and what refineries and factories work with. In the racks below the spine. */
+	/** For its own people. On the outer rim of the rings, because nothing but power gets over the bearing. */
 	TArray<int32> Own;
-	/** Water tanks for the people and for the ships. */
+	/** What refineries and factories work with. They stand still, so it is in the racks below the spine. */
+	TArray<int32> Work;
+	/** Water tanks for the people, on the rings, and for the ships, on the spine. */
 	int32 PeopleTanks = 0, ShipTanks = 0;
-	int32 Containers() const { int32 N = 0; for (int32 I : Sale) N += I; for (int32 I : Own) N += I; return N; }
+	int32 Containers() const { int32 N = 0; for (int32 I : Sale) N += I; for (int32 I : Own) N += I; for (int32 I : Work) N += I; return N; }
 };
 
 struct FDesigns
@@ -85,11 +87,19 @@ struct FFactory
 	/** Water for speeding up and braking, for every ton that arrives: 10 km/s twice with 50 km/s exhaust. */
 	static double WaterPerTon() { return FMath::Exp(0.4) - 1.0; }
 	static constexpr double WaterInTank = 130.0;
+	/** How full the tanks of a ring are. The rest is space to pump water around. */
+	static constexpr double RingFill = 0.85;
+	/** Tons of hydrogen and oxygen in one block of bottles, at 300 bar. */
+	static constexpr double GasInBottles = 12.0;
+	/** So many people breathe for 90 days from one air tank, and there is some more for leaks. */
+	static constexpr int32 PeoplePerAirTank = 200;
 	static constexpr double ThrustPerEngine = 40.0;  // kN: 1 GW at 50 km/s
 	/** Weight in the living rings, 1 is Earth. */
 	static constexpr double RingWeight = 0.5;
 	/** Turns per minute. */
 	static constexpr double FastestRing = 1.7;
+	/** The rings hang so many units below their lowest floor: stores, and thrusters on masts below them. */
+	static constexpr int32 RingStores = 9;
 	/** Cells in a straight part of a ring. Odd, so that a spoke stands on the middle of a part. */
 	static constexpr int32 RingCells = 1;
 	/** Floors in a ring, each has two storeys. A ring is five blocks wide: home, street, garden, street, home. */

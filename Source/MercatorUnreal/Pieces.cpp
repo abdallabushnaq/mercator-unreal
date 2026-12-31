@@ -239,7 +239,7 @@ TArray<FAssembly::FPiece> FAssembly::Pieces(const FCatalogue& Catalogue) const
 				To = (Thin + 1) % 3 * 2;
 			const FVector Z = Axis(P, Thin), Away = -Out(To);
 			Put(TEXT("radiator_panel"), Z, Away);
-			if (!Same(Sides[I][To].Part))
+			if (!P.bInRing && !Same(Sides[I][To].Part))
 				Put(TEXT("radiator_root"), Z, Away);
 			for (int32 S = 0; S < 6; ++S)
 				if (S != To && S / 2 != Thin && !Same(Sides[I][S].Part))
@@ -266,7 +266,7 @@ TArray<FAssembly::FPiece> FAssembly::Pieces(const FCatalogue& Catalogue) const
 		if (T.Look == TEXT("truss"))  // below the lowest floor of a ring: a flat lattice with the lines, and a strong rim where the ring ends
 		{
 			const FVector Outwards = Axis(P, 2), Around = Axis(P, 1);
-			// What it is made of depends on what stands above it: water below the farms, closed plates below homes, and in between open lattice and machines.
+			// What it is made of depends on what stands above it: more lattice below the farms, more closed plates below homes, and machines. Where stores hang it is open.
 			// Patches of a few blocks, so it is neither the same everywhere nor noise. A strong rib every tenth block gives the large rhythm.
 			const TCHAR* Kind = TEXT("truss_mid");
 			if (P.bInRing)
@@ -275,10 +275,13 @@ TArray<FAssembly::FPiece> FAssembly::Pieces(const FCatalogue& Catalogue) const
 				const bool bRim = P.At.X == -10 || P.At.X == 6, bFarm = Sides[I][4].Part != INDEX_NONE && Look(Sides[I][4].Part) != TEXT("home") && !Near.Covered(I);
 				const uint32 Patch = GetTypeHash(FIntVector(Along / 3, bRim ? 1 + (P.At.X > 0) : 0, P.Frame)) / 5 % 6;
 				if (bFarm)
-					Kind = P.At.X == -2 || Patch == 1 ? TEXT("truss_tank") : Patch < 4 ? TEXT("truss_mid") : TEXT("truss_plate");
+					Kind = Patch < 4 ? TEXT("truss_mid") : TEXT("truss_plate");
 				else
 					Kind = bRim ? Patch < 4 ? TEXT("truss_plate") : TEXT("truss_mid") : Patch < 2 ? TEXT("truss_box") : Patch < 4 ? TEXT("truss_mid") : TEXT("truss_plate");
-				if (Along % 10 == 0)
+				const bool bStores = Sides[I][5].Part != INDEX_NONE;
+				if (bStores)
+					Kind = TEXT("truss_mid");
+				if (Along % 10 == 0 && !bStores)
 					Put(TEXT("truss_rib"), Outwards, Around);
 			}
 			Put(Kind, Outwards, Around);

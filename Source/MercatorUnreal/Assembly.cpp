@@ -79,11 +79,11 @@ FCatalogue FCatalogue::FromJson(const FString& Text)
 	return Result;
 }
 
-uint8 FCatalogue::Waiting() const
+uint8 FCatalogue::Waiting(bool bStation) const
 {
 	uint8 Given = 0;
 	for (int32 I = 0; I < Types.Num(); ++I)
-		if (Builds(I))
+		if (Builds(I) && (bStation || Types[I].OnShip > 0))
 			Given |= Types[I].Gives;
 	return ((1 << MercatorLines::Num) - 1) & ~Given;
 }
@@ -231,12 +231,12 @@ TArray<FAssembly::FStand> FAssembly::Stands(const FCatalogue& Catalogue) const
 	const int32 Beam = Catalogue.Find(TEXT("beam"));
 	const TArray<int32> BeamRuns = Runs(Catalogue);
 	TArray<TMap<FIntVector, int32>> Grid;
-	Grid.SetNum(Frames.Num());
+	Grid.SetNum(Frames.Num() * 2);  // the straight one and the one that is bent around the axis
 	for (int32 I = 0; I < Parts.Num(); ++I)
 		for (int32 X = 0; X < Parts[I].Size.X; ++X)
 			for (int32 Y = 0; Y < Parts[I].Size.Y; ++Y)
 				for (int32 Z = 0; Z < Parts[I].Size.Z; ++Z)
-					Grid[Parts[I].Frame].Add(Parts[I].At + FIntVector(X, Y, Z), I);
+					Grid[Parts[I].Frame * 2 + Parts[I].bInRing].Add(Parts[I].At + FIntVector(X, Y, Z), I);
 
 	TArray<FStand> Result;
 	Result.SetNum(Parts.Num());
@@ -270,7 +270,7 @@ TArray<FAssembly::FStand> FAssembly::Stands(const FCatalogue& Catalogue) const
 						At[Axis] += Way > 0 ? -1 : P.Size[Axis];
 						At[A] += U;
 						At[B] += V;
-						const int32* Found = Grid[P.Frame].Find(At);
+						const int32* Found = Grid[P.Frame * 2 + P.bInRing].Find(At);
 						if (!Found || Parts[*Found].IsCargo())  // goods hold nothing
 							continue;
 						const FComponentType& O = Catalogue.Types[Parts[*Found].Type];
@@ -289,7 +289,7 @@ TArray<FAssembly::FStand> FAssembly::Stands(const FCatalogue& Catalogue) const
 		}
 		if (S.Holder == 0)
 		{
-			S.Out = bTall ? High : bThin && !T.bEdge ? Low : S.Out;
+			S.Out = bTall ? High : bThin && !T.bEdge ? Low : bThin && S.Out == Low ? (Low + 1) % 3 : S.Out;
 			S.Holder = Beside;
 		}
 		// along the longer side, otherwise along the beam
@@ -519,9 +519,6 @@ TArray<uint8> FAssembly::Served(const FCatalogue& Catalogue) const
 	for (int32 Line = 0; Line < MercatorLines::Num; ++Line)
 	{
 		const uint8 Bit = 1 << Line;
-		const int32 First = Parts.IndexOfByPredicate([&](const FPart& P) { return (Catalogue.Types[P.Type].Gives & Bit) != 0; });
-		if (First == INDEX_NONE)
-			continue;
 		TArray<int32> Next;
 		auto Reach = [&](int32 I)
 		{
@@ -532,21 +529,28 @@ TArray<uint8> FAssembly::Served(const FCatalogue& Catalogue) const
 					Next.Add(I);
 			}
 		};
-		for (const int32 I : Together(First))
+		const bool bCrosses = (MercatorLines::Crossing & Bit) != 0;
+		for (int32 F = 0; F < Frames.Num(); ++F)
 		{
-			Reach(I);
-			for (const int32 Other : Touch[I])
-				if (Catalogue.Types[Parts[Other].Type].Leads & Bit)
-					Reach(Other);
-		}
-		while (!Next.IsEmpty())
-		{
-			const int32 From = Next.Pop();
-			const bool bLeads = (Catalogue.Types[Parts[From].Type].Leads & Bit) != 0;
-			for (const int32 Other : Touch[From])
-				if (bLeads || Catalogue.Types[Parts[Other].Type].bJoins)  // small ones pass it on only to each other
-					for (const int32 Mate : Together(Other))
-						Reach(Mate);
+			const int32 First = Parts.IndexOfByPredicate([&](const FPart& P) { return P.Frame == F && (Catalogue.Types[P.Type].Gives & Bit) != 0; });
+			if (First == INDEX_NONE || (bCrosses && Result[First] & Bit))
+				continue;
+			for (const int32 I : Together(First))
+			{
+				Reach(I);
+				for (const int32 Other : Touch[I])
+					if (Catalogue.Types[Parts[Other].Type].Leads & Bit)
+						Reach(Other);
+			}
+			while (!Next.IsEmpty())
+			{
+				const int32 From = Next.Pop();
+				const bool bLeads = (Catalogue.Types[Parts[From].Type].Leads & Bit) != 0;
+				for (const int32 Other : Touch[From])
+					if ((bCrosses || Parts[From].Frame == Parts[Other].Frame) && (bLeads || Catalogue.Types[Parts[Other].Type].bJoins))  // small ones pass it on only to each other
+						for (const int32 Mate : Together(Other))
+							Reach(Mate);
+			}
 		}
 	}
 	return Result;
@@ -643,7 +647,7 @@ TArray<FString> FAssembly::Check(const FCatalogue& Catalogue) const
 	for (int32 I = 0; I < Parts.Num(); ++I)
 	{
 		const FComponentType& T = Catalogue.Types[Parts[I].Type];
-		if (const uint8 Missing = (T.Needs | T.Gives) & ~Lines[I] & ~Catalogue.Waiting())
+		if (const uint8 Missing = (T.Needs | T.Gives) & ~Lines[I] & ~Catalogue.Waiting(bStation))
 			Problems.Add(Say(Parts[I]) + TEXT(" has no line for ") + MercatorLines::List(Missing));
 	}
 
@@ -652,8 +656,10 @@ TArray<FString> FAssembly::Check(const FCatalogue& Catalogue) const
 		if (!bStation || F > 0)
 			for (const bool bFull : {false, true})
 			{
+				if (bStation && !bFull)
+					continue;  // the stores of a ring are a part of its balance
 				const FVector Middle = Balance(Catalogue, F, bFull);
-				if (FVector2D(Middle.Y, Middle.Z).Size() > 0.75)
+				if (FVector2D(Middle.Y, Middle.Z).Size() > (bStation ? 0.02 : 0.75))
 					Problems.Add(FString::Printf(TEXT("frame %d is not in balance: %.2f, %.2f units beside the axis"), F, Middle.Y, Middle.Z));
 			}
 	return Problems;

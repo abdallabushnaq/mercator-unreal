@@ -185,11 +185,31 @@ bool FFactoryTest::RunTest(const FString&)
 			const FStores Stores = Factory.Stores(Plan);
 			FString List;
 			for (int32 G = 0; G < Catalogue.Goods.Num(); ++G)
-				if (Stores.Sale[G] + Stores.Own[G] > 0)
-					List += FString::Printf(TEXT("  %s %d + %d"), *Catalogue.Goods[G].Name, Stores.Sale[G], Stores.Own[G]);
-			AddInfo(FString::Printf(TEXT("STORES %s: %d containers (for sale + own):%s; %d + %d water tanks, %d places"), *A.Name, Stores.Containers(), *List, Stores.PeopleTanks, Stores.ShipTanks, A.Count(Catalogue, TEXT("container_clamp"))));
+				if (Stores.Sale[G] + Stores.Own[G] + Stores.Work[G] > 0)
+					List += FString::Printf(TEXT("  %s %d + %d + %d"), *Catalogue.Goods[G].Name, Stores.Sale[G], Stores.Own[G], Stores.Work[G]);
+			AddInfo(FString::Printf(TEXT("STORES %s: %d containers (for sale + people + industry):%s; %d + %d water tanks, %d places"), *A.Name, Stores.Containers(), *List, Stores.PeopleTanks, Stores.ShipTanks, A.Count(Catalogue, TEXT("container_clamp"))));
 			TestEqual("every container of the stores is there", A.Count(Catalogue, TEXT("container")) + A.Count(Catalogue, TEXT("container_tank")), Stores.Containers());
-			TestEqual("all water tanks", A.Count(Catalogue, TEXT("water_tank")), Stores.PeopleTanks + Stores.ShipTanks);
+			{
+				int32 Up = 0, OnSpine = 0, Fed = 0, Industry = 0;
+				for (const FPart& P : A.Parts)
+				{
+					const bool bTank = P.Type == Catalogue.Find(TEXT("water_tank"));
+					Up += bTank && P.Frame > 0;
+					OnSpine += bTank && P.Frame == 0;
+					Fed += P.Good != INDEX_NONE && P.Frame > 0;
+					Industry += P.Good != INDEX_NONE && P.Frame == 0 && P.Berth == INDEX_NONE;
+				}
+				int32 Own = 0, Work = 0;
+				for (int32 G = 0; G < Catalogue.Goods.Num(); ++G)
+				{
+					Own += Stores.Own[G];
+					Work += Stores.Work[G];
+				}
+				TestTrue("all water for the people is on the rings", Up >= Stores.PeopleTanks);
+				TestEqual("all water for the ships is on the spine", OnSpine, Stores.ShipTanks);
+				TestEqual("all stores for the people are on the rings", Fed, Own);
+				TestEqual("what the industry needs stands still", Industry, Work);
+			}
 			TestTrue("food for 90 days at 2 kg a day", Stores.Own[0] * 45000.0 >= Plan.People * 2.0 * FFactory::Reserve);
 			TestTrue("a hauler can fill its tanks at every berth", FFactory::TanksPerBerth * FFactory::WaterInTank >= Ships.FindChecked(TEXT("Hauler")).Water);
 			TestTrue("space for deliveries", !bClamps || A.Count(Catalogue, TEXT("container_clamp")) >= Stores.Containers() + 1);
@@ -488,7 +508,7 @@ bool FFactoryTest::RunTest(const FString&)
 		const int32 First = Right.Hit(FVector(100, 0, 0), FVector(-1, 0, 0), {});
 		TestEqual("from the front it is the docking port", First, 0);
 		const FAssembly Town = Factory.Station(Designs.Stations[0]);
-		const int32 InRing = Town.Parts.IndexOfByPredicate([&](const FPart& P) { return P.Type == Catalogue.Find(TEXT("ring_floor")) && P.At.X == -2; });
+		const int32 InRing = Town.Parts.IndexOfByPredicate([&](const FPart& P) { return P.Type == Catalogue.Find(TEXT("thruster_block")) && P.bInRing; });  // the outermost
 		const FTransform At = Town.Place(Town.Parts[InRing]);
 		const FQuat Quarter(FVector::ForwardVector, UE_DOUBLE_HALF_PI);
 		const FVector Outside = Quarter.RotateVector(At.GetLocation() + At.GetLocation().GetSafeNormal() * 0 + FVector(0, At.GetLocation().Y, At.GetLocation().Z).GetSafeNormal() * 400) + FVector(Town.Frames[1].X, 0, 0);

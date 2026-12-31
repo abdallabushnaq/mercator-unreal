@@ -190,6 +190,16 @@ def balance_tank(h):
     tank(0, 0, 2.45, 2.92, 2.25, "water", SHELL)
 
 
+@shape("air_tank")
+def air_tank(h):
+    """Oxygen and nitrogen under high pressure: a ball with two more bands than a water tank."""
+    slab(0, 0, 4.9, 4.9, 0, .22, DEEP)
+    tank(0, 0, 2.45, 2.92, 2.25, "air", SHELL)
+    for z in (-1.1, 1.1):
+        r = math.sqrt(2.45 ** 2 - z * z)
+        s.lathe(frame(Vector((0, 0, 2.92 + z)), X, Y, Z), [(r - .05, -.14), (r + .09, -.1), (r + .09, .1), (r - .05, .14)], SHELL, 40, .5)
+
+
 @shape("fuel_tank")
 def fuel_tank(h):
     slab(0, 0, 4.9, 4.9, 0, .22, DEEP)
@@ -263,6 +273,24 @@ def thruster_block(h):
         s.box(frame(n * 1.36 + Z * 1.15, u, Z, n), (.7, .16, .06), "paint_yellow", .01, .5)
     s.lathe(frame(Vector((0, 0, 3.85)), X, Y, Z), [(.74, 0), (.74, .2), (.6, .26)], "steel", 24, .5)
     engine_bell(Vector((0, 0, 3.95)), Z)
+
+
+@shape("thruster_mast")
+def thruster_mast(h):
+    """Holds a thruster so far below the rim of a ring that its jets pass all stores: four legs, a ring in the middle, and the pipes for its gas."""
+    slab(0, 0, 5.1, 5.1, 0, .25, DEEP)
+    slab(0, 0, 3.5, 3.5, h - .3, h, SHELL)
+    for i in (-1, 1):
+        for j in (-1, 1):
+            slab(i * 2.1, j * 2.1, .8, .8, .2, .5, "steel")
+            strut((i * 2.1, j * 2.1, .3), (i * 1.35, j * 1.35, h - .25), .34, .34, SHELL)
+            drum(i * .55, j * .55, .16, .2, h - .3, "gas" if i > 0 else "steel", 14, .02)
+        strut((i * 2.0, -2.0, .5), (i * 1.45, 1.45, h - .6), .14, .14, "steel")
+        strut((-2.0, i * 2.0, .5), (1.45, i * 1.45, h - .6), .14, .14, "steel")
+    for a in (-1, 1):
+        slab(a * 1.72, 0, .2, 3.6, 2.6, 2.9, DEEP)
+        slab(0, a * 1.72, 3.6, .2, 2.6, 2.9, DEEP)
+        slab(a * 1.78, 0, .06, 1.2, h - .22, h - .08, "paint_yellow", .01)
 
 
 @shape("pump")

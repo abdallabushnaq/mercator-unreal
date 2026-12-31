@@ -26,6 +26,7 @@ SURFACES = {
     "shell": ((.56, .54, .52), .05, .48, 0, .18, .35), "rust": ((.30, .075, .028), .05, .46, 0, .25, .4), "slate": ((.045, .052, .070), .4, .5, 0, .2, .4), "glow": ((1, .60, .22), 0, .5, 7, 0, 0),
     # what a tank holds, the same colours as the lines of the key L; and what is in the glass room of the bridge
     "water": ((.028, .085, .23), .05, .36, 0, .12, .25), "fuel": ((.34, .028, .014), .05, .38, 0, .12, .25), "gas": ((.105, .060, .19), .05, .36, 0, .12, .25),
+    "air": ((.36, .52, .50), .05, .36, 0, .12, .25),
     # bells of engines: bare metal, blue-brown where it gets hot
     "nozzle": ((.30, .29, .28), .9, .34, 0, .2, .5), "nozzle_hot": ((.115, .085, .080), .9, .30, 0, .1, .8),
     "gold": ((.98, .62, .20), .45, .36, 0, .1, .25),

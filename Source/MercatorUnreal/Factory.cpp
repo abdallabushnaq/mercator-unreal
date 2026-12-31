@@ -1,4 +1,5 @@
 #include "Factory.h"
+#include "RingKeeper.h"
 
 #include "Algo/StableSort.h"
 #include "Dom/JsonObject.h"
@@ -463,6 +464,9 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 
 namespace
 {
+	/** Blocks from one side of a ring to the other. */
+	constexpr int32 RingWide = 5;
+
 	/** Rings come in two sizes: cells from the hub to the ceiling, and how many straight parts go around, so that in both only a thin joint of 0.1 m is left between two parts. */
 	struct FRingSize { int32 Spoke, Straight; };
 	const FRingSize RingSizes[] = {{26, 172}, {34, 220}};
@@ -495,6 +499,7 @@ FStores FFactory::Stores(const FStationPlan& Plan) const
 	FStores S;
 	S.Sale.SetNumZeroed(Catalogue.Goods.Num());
 	S.Own.SetNumZeroed(Catalogue.Goods.Num());
+	S.Work.SetNumZeroed(Catalogue.Goods.Num());
 	for (int32 I = 0; I < Plan.Makes.Num(); ++I)
 		S.Sale[Catalogue.FindGood(Plan.Makes[I])] += Share(SalePerBerth * Plan.Berths, Plan.Makes.Num(), I);
 	// what people use until the next harvest or the next ship; what is made here comes anyway, except food, because a harvest can fail
@@ -503,14 +508,14 @@ FStores FFactory::Stores(const FStationPlan& Plan) const
 		if (Catalogue.Goods[G].People > 0 && (G == Food || !Plan.Makes.Contains(Catalogue.Goods[G].Name)))
 			S.Own[G] += PerPeople(Plan.People, Catalogue.Goods[G].People);
 	// one container of material for every refinery and factory
-	S.Own[Catalogue.FindGood(TEXT("Ore"))] += Refineries(Plan);
+	S.Work[Catalogue.FindGood(TEXT("Ore"))] += Refineries(Plan);
 	TArray<int32> Material;
 	for (const FString& M : Plan.Makes)
 		Material.Append(Catalogue.Goods[Catalogue.FindGood(M)].From);
 	if (Material.IsEmpty())
 		Material.Add(Catalogue.FindGood(TEXT("Metal")));
 	for (int32 I = 0; I < Material.Num(); ++I)
-		S.Own[Material[I]] += Share(Factories(Plan), Material.Num(), I);
+		S.Work[Material[I]] += Share(Factories(Plan), Material.Num(), I);
 	S.PeopleTanks = Even(PerPeople(Plan.People, 50));
 	S.ShipTanks = TanksPerBerth * Plan.Berths;
 	return S;
@@ -575,6 +580,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 	Machines.Add(TEXT("gas_bottles"), 2 + Plan.Berths);
 	Machines.Add(TEXT("pump"), 2 + Reactors);
 	Machines.Add(TEXT("fuel_tank"), 2);
+	Machines.Add(TEXT("air_tank"), 2);  // for docks and bridge, the rings have their own
 	Machines.Add(TEXT("battery"), 2 + 2 * Reactors);
 	Machines.Add(TEXT("power_distributor"), 2 + Reactors);
 	Machines.Add(TEXT("repair_robot"), 2);
@@ -602,10 +608,6 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 	Wings(TEXT("radiator"), Even(FMath::CeilToInt(Kilowatts / 120.0) + 2 * Reactors));
 	Spine(Cell);
 	Wings(TEXT("solar_panel"), Even(PerPeople(Plan.People, 50, 4)));
-
-	FBill Tanks;
-	Tanks.Add(TEXT("water_tank"), Stores.PeopleTanks);  // the ones for the ships hang below the spine
-	Section(Tanks);
 
 	// Docks: ships lie at right angles to the spine, the nose to it and the drive away from it. Every ship has a pier on its right.
 	const TArray<int32> Stock = Goods(Stores.Sale);
@@ -667,8 +669,8 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			break;
 		}
 
-	// The stores hang below the spine, like the cargo of a ship around its beam: containers and water for the ships. Nothing has weight here.
-	const TArray<int32> Own = Goods(Stores.Own);
+	// What the industry and the ships need hangs below the spine, like the cargo of a ship around its beam. They stand still too, and nothing has weight here.
+	const TArray<int32> Own = Goods(Stores.Work);
 	const int32 Racks = X;
 	int32 Tooth = X + 3 * Cell, Kept = 0, Watered = 0, Places = FMath::CeilToInt(Own.Num() / RackFilled);
 	A.Add(Catalogue, TEXT("crane"), FIntVector(Racks, -2, -7));
@@ -735,13 +737,15 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 		(IsHome(R) ? Homely : Others).Add(R);
 	// An arc is a village around its spoke, two floors high, and low farms on both sides of it.
 	struct FArc { int32 Village = 1, Farms = 0; int32 Parts() const { return Village + Farms; } };
+	constexpr int32 ShortestArc = 9;  // below it there must be space for stores and thrusters, also on the smallest station
 	constexpr int32 InFarm = 3;  // greenhouses in one part of a farm, the other two blocks are the streets
 	auto Needs = [&](int32 Arcs)
 	{
-		const int32 H = FMath::DivideAndRoundUp(Homely.Num(), Arcs), O = FMath::DivideAndRoundUp(Others.Num(), Arcs) + 1;  // one more for the balance tank
+		const int32 H = FMath::DivideAndRoundUp(Homely.Num(), Arcs), O = FMath::DivideAndRoundUp(Others.Num(), Arcs);
 		FArc Result;
 		Result.Village = FMath::DivideAndRoundUp(H, 2 * RingFloors) | 1;  // odd, so that the spoke is in the middle
 		Result.Farms = Even(FMath::DivideAndRoundUp(FMath::Max(0, O - RingFloors * (Result.Village - 1)), InFarm));
+		Result.Farms = FMath::Max(Result.Farms, Even(FMath::Max(0, ShortestArc - Result.Village)));
 		return Result;
 	};
 	FAssemblyFrame Kind;
@@ -869,7 +873,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			M.Sort();
 		return Mine;
 	};
-	const int32 AtSides = 2 * RingFloors * Arc.Village, Everything = AtSides + RingFloors * (Arc.Village - 1) + InFarm * Arc.Farms - 1;  // without the balance tank
+	const int32 AtSides = 2 * RingFloors * Arc.Village, Everything = AtSides + RingFloors * (Arc.Village - 1) + InFarm * Arc.Farms;
 	TArray<int32> Most;
 	Most.Init(AtSides, Arcs);
 	const TArray<TArray<int32>> HomesIn = Deal(Homely, Most);
@@ -880,7 +884,6 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 	const FRoom Free{{TEXT("free_room")}};
 	for (int32 C = 0; C < Arcs; ++C)
 		Load[C] += (Everything - HomesIn[C].Num() - OthersIn[C].Num()) * Catalogue.Types[Catalogue.Find(TEXT("free_room"))].Mass;
-	const double Heaviest = FMath::Max(Load);
 	for (int32 C = 0; C < Arcs; ++C)
 	{
 		TArray<FIntVector> Sides, Middle;  // the lowest floor first
@@ -894,14 +897,101 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 					Middle.Add(FIntVector(Garden, Y, Floor * Cell));
 			}
 		const int32 Frame = 1 + C % Rings;
-		// the rest of the balance is water, it is pumped around when people and goods move
-		A.Add(Catalogue, TEXT("balance_tank"), Middle[0], Frame, true).Ballast = Heaviest - Load[C];
 		for (int32 I = 0; I < HomesIn[C].Num(); ++I)
 			PutRoom(A, Catalogue, Homely[HomesIn[C][I]], Sides[I], false, true, Frame, true);
 		for (int32 I = HomesIn[C].Num(); I < Sides.Num(); ++I)
 			PutRoom(A, Catalogue, Free, Sides[I], false, true, Frame, true);
-		for (int32 I = 1; I < Middle.Num(); ++I)
-			PutRoom(A, Catalogue, I <= OthersIn[C].Num() ? Others[OthersIn[C][I - 1]] : Free, Middle[I], false, true, Frame, true);
+		for (int32 I = 0; I < Middle.Num(); ++I)
+			PutRoom(A, Catalogue, I < OthersIn[C].Num() ? Others[OthersIn[C][I]] : Free, Middle[I], false, true, Frame, true);
+	}
+
+	// Below the floor of every ring, on its outer rim: all that people need, evenly spread, and at the end of every spoke a thruster with its gas.
+	const TArray<int32> Provisions = Goods(Stores.Own);
+	const int32 Below = RingFloors * Cell + 1, Half = Arc.Parts() / 2;
+	const int32 TanksPerSide = FMath::DivideAndRoundUp(Stores.PeopleTanks, 2 * Arcs);
+	const int32 AirPerSide = FMath::DivideAndRoundUp(PerPeople(Plan.People, PeoplePerAirTank), 2 * Arcs);
+	const int32 PlacesPerSide = FMath::DivideAndRoundUp(FMath::CeilToInt32(Provisions.Num() / RackFilled), 2 * Arcs);
+	// the lamps and the people warm the ring, and no cooling gets over the bearing
+	const int32 WarmRows = FMath::DivideAndRoundUp(FMath::CeilToInt32(Kilowatts / 120.0), 2 * Arcs * RingWide);
+	const TArray<int32> Across[] = {{}, {-2}, {-6, 2}, {-6, -2, 2}, {-10, -6, 2, 6}, {-10, -6, -2, 2, 6}};
+	for (int32 R = 0; R < Rings; ++R)
+	{
+		const int32 Frame = 1 + R;
+		const FAssemblyFrame& F = A.Frames[Frame];
+		// enough gas to stop the ring once and to start it again
+		const double Rim = (F.Ceiling + RingFloors * Cell) * Metres * FMath::Abs(F.TurnsPerMinute) * UE_DOUBLE_TWO_PI / 60;
+		double Tons = 2 * Spokes * (TanksPerSide * (WaterInTank * RingFill + 4) + AirPerSide * Catalogue.Types[Catalogue.Find(TEXT("air_tank"))].Mass + PlacesPerSide * FAssembly::CargoTons + WaterInTank / 2 + 4);
+		for (const FPart& P : A.Parts)
+			Tons += P.Frame == Frame ? Catalogue.Types[P.Type].Mass : 0;
+		const int32 Bottles = FMath::Max(2, Even(FMath::CeilToInt32(2 * Tons * 1.03 * Rim / FRingKeeper::Exhaust / GasInBottles / Spokes)));
+		for (int32 S = 0; S < Spokes; ++S)
+		{
+			auto At = [&](int32 AtX, int32 Row, int32 Z) { return FIntVector(AtX, Turned(S, Row * Step) * Cell, Z); };
+			A.Add(Catalogue, TEXT("thruster_mast"), At(-2, 0, Below), Frame, true);
+			A.Add(Catalogue, TEXT("thruster_block"), At(-2, 0, Below + Cell), Frame, true);
+			int32 Row = 0, Left = Bottles;
+			for (; Left > 0; ++Row)
+				for (const int32 AtX : {-6, 2, -10, 6})
+					for (const int32 Side : {1, -1})
+						if (Left > 0 && (Row > 0 || Side > 0))
+						{
+							A.Add(Catalogue, TEXT("gas_bottles"), At(AtX, Side * Row, Below), Frame, true);
+							--Left;
+						}
+			const int32 Buffer = FMath::Max(1, Row - 1);
+			// what is stored, the same on both sides of the spoke: tanks and containers in turn
+			enum class EStored { Water, Box, Air };
+			struct FStored { EStored What; int32 Number; };
+			TArray<FStored> List;
+			for (int32 W = 0, K = 0, L = 0; W < TanksPerSide || K < PlacesPerSide || L < AirPerSide;)
+			{
+				for (int32 N = 0; N < 2 && W < TanksPerSide; ++N)
+					List.Add({EStored::Water, W++});
+				for (int32 N = 0; N < 3 && K < PlacesPerSide; ++N)
+					List.Add({EStored::Box, K++});
+				if (L < AirPerSide)
+					List.Add({EStored::Air, L++});
+			}
+			const int32 Open = Half - WarmRows - Buffer, Rows = FMath::Min(Open, FMath::DivideAndRoundUp(List.Num(), 3));
+			checkf(Rows > 0 && List.Num() <= Rows * RingWide, TEXT("%s: no space for the stores below the rings"), *Plan.Name);
+			for (const int32 Side : {1, -1})
+			{
+				A.Add(Catalogue, TEXT("balance_tank"), At(-2, Side * Buffer, Below), Frame, true).Ballast = WaterInTank / 2;
+				for (int32 N = 0; N < Rows; ++N)
+				{
+					const int32 First = List.Num() * N / Rows, Last = List.Num() * (N + 1) / Rows, Where = Side * (Buffer + 1 + (2 * N + 1) * Open / (2 * Rows));
+					for (int32 I = First; I < Last; ++I)
+					{
+						const FIntVector Place = At(Across[Last - First][I - First], Where, Below);
+						if (List[I].What == EStored::Air)
+						{
+							A.Add(Catalogue, TEXT("air_tank"), Place, Frame, true);
+							continue;
+						}
+						if (List[I].What == EStored::Water)
+						{
+							A.Add(Catalogue, TEXT("water_tank"), Place, Frame, true).Ballast = WaterInTank * RingFill;
+							continue;
+						}
+						if (Clamped)
+							A.Add(Catalogue, TEXT("container_clamp"), Place, Frame, true).Size = FIntVector(4, 4, 1);
+						// one after the other to the opposite side, then to the next spoke, then to the next ring
+						const int32 Turn = S < Spokes / 2 ? S * 2 : (S - Spokes / 2) * 2 + 1;
+						const int32 Number = (((List[I].Number * 2 + (Side < 0)) * Rings) + R) * Spokes + Turn;
+						if (Number < Provisions.Num())
+							A.Add(Catalogue, TEXT("container"), Place + FIntVector(0, 0, Clamped), Frame, true).Good = Provisions[Number];
+					}
+				}
+				for (int32 N = 0; N < WarmRows; ++N)
+					for (const int32 AtX : Across[RingWide])
+						A.Add(Catalogue, TEXT("radiator"), At(AtX, Side * (Half - N), Below), Frame, true);
+			}
+		}
+		// the same pumps as in the game bring the ring into balance
+		FRingBalance Balance = FRingBalance::Make(Catalogue, A, Frame);
+		Balance.Pump(1e6);
+		for (const FRingTank& T : Balance.Tanks)
+			A.Parts[T.Part].Ballast = T.Water;
 	}
 
 	// the free end of the spine sees and hears best

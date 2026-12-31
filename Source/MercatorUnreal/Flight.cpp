@@ -41,12 +41,7 @@ FShipBody FShipBody::Make(const FCatalogue& Catalogue, const FAssembly& Ship, TC
 		if (M > 0)
 			Lumps.Add({Middle, FVector(P.Size) * MercatorGrid::Metres, M});
 		if (P.Type == Block)
-		{
-			// the shape stands on its foot: four bells around it and one on top, see Tools/make_shapes.py
-			const FQuat Turn = Ship.Place(P, Stands[I]).GetRotation();
-			for (const FVector& Out : {FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0), FVector(0, 0, 1)})
-				B.Jets.Add({Middle + Turn.RotateVector(Out.Z > 0 ? FVector(0, 0, 2.4) : Out * 2.6 + FVector(0, 0, -0.35)), Turn.RotateVector(Out), 0.8, ThrusterForce, false});
-		}
+			B.Jets.Append(Bells(Ship, P, Stands[I]));
 		if (P.Type == Engine)
 			B.Jets.Add({Middle - FVector(P.Size.X * MercatorGrid::Metres / 2, 0, 0), FVector(-1, 0, 0), 2.45, 40.0, true});
 	}
@@ -62,6 +57,16 @@ FShipBody FShipBody::Make(const FCatalogue& Catalogue, const FAssembly& Ship, TC
 		B.Inertia += L.Mass * ((L.At - B.Centre).SizeSquared2D() + (L.Size.X * L.Size.X + L.Size.Y * L.Size.Y) / 12);
 	B.Measure();
 	return B;
+}
+
+TArray<FJet> FShipBody::Bells(const FAssembly& Of, const FPart& P, const FAssembly::FStand& Stand)
+{
+	const FTransform At = Of.Place(P, Stand);
+	const FQuat Turn = At.GetRotation();
+	TArray<FJet> Jets;
+	for (const FVector& Out : {FVector(1, 0, 0), FVector(-1, 0, 0), FVector(0, 1, 0), FVector(0, -1, 0), FVector(0, 0, 1)})
+		Jets.Add({At.GetLocation() * MercatorGrid::Metres + Turn.RotateVector(Out.Z > 0 ? FVector(0, 0, 2.4) : Out * 2.6 + FVector(0, 0, -0.35)), Turn.RotateVector(Out), 0.8, ThrusterForce, false});
+	return Jets;
 }
 
 double FShipBody::MainForce() const

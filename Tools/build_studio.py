@@ -19,8 +19,8 @@ CELL = 5.5
 MOST, BETWEEN, ASIDE = 5, 85, 150  # components on one line, and metres between lines and columns
 # what a shape says, and who has it
 ROWS = [
-    ("Carries", "beam passage spoke_lift docking_port grapple_fixture container_clamp ring_floor radiation_shield shield_rods ring_bearing"),
-    ("Liquid and gas", "water_tank balance_tank gas_bottles fuel_tank"),
+    ("Carries", "beam passage spoke_lift docking_port grapple_fixture container_clamp ring_floor radiation_shield shield_rods ring_bearing thruster_mast"),
+    ("Liquid and gas", "water_tank balance_tank air_tank gas_bottles fuel_tank"),
     ("Drive and energy", "drive_engine thruster_block reactor radiator solar_panel battery power_distributor pump"),
     ("People", "quarters bridge common_room workshop greenhouse galley sickbay shelter airlock rescue_capsule"),
     ("Small machines", "water_splitter air_cleaner water_recycler climate fire_protection computer repair_robot sensors antenna flood_light position_lamp"),
