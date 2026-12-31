@@ -8,8 +8,8 @@ class UExponentialHeightFogComponent;
 
 /**
  * Fine dust from the mine around the asteroid. It makes the light of the sun visible, and the shadows of a station become dark beams in it.
- * It is equally thick everywhere, as water is: whatever is farther from the camera is paler, and a ship that leaves disappears in it.
- * The engine divides the near dust into 128 layers with shadows in them. They reach a little farther than the camera looks, behind them the dust is calculated without shadows.
+ * It is always as thick as looks best: a cloud around what the camera looks at, which hides nothing.
+ * What is far away is hidden by M_Distance instead: it loses its colour, then its light, and a ship that leaves becomes black. The stars stay.
  */
 UCLASS()
 class AMercatorDust : public AActor
@@ -19,18 +19,27 @@ class AMercatorDust : public AActor
 public:
 	AMercatorDust();
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void BeginPlay() override;
 
-	/** After so many metres only a third of the light is left. */
+	/** The part of the light that the whole cloud takes. */
 	UPROPERTY(EditAnywhere, Category = "Dust")
-	float Sight = 2600.0f;
+	float Haze = 0.22f;
 
-	/** How much of the stars the dust hides: it is a cloud around the asteroid and ends somewhere behind the station. */
+	/** So far the cloud reaches behind the middle of the picture, in cm. */
 	UPROPERTY(EditAnywhere, Category = "Dust")
-	float Most = 0.85f;
+	float Behind = 35000.0f;
+
+	/** In metres: where things begin to lose their colour, where they are grey, and where they are black. */
+	UPROPERTY(EditAnywhere, Category = "Distance")
+	FVector Fade = FVector(1200, 4000, 8000);
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Dust")
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
+	UPROPERTY(VisibleAnywhere, Category = "Distance")
+	TObjectPtr<class UPostProcessComponent> Picture;
+	UPROPERTY()
+	TObjectPtr<class UMaterialInstanceDynamic> Distance;
 	int32 Step = 0;
 	FLinearColor Shown = FLinearColor::Black;
 	float ShownBright = -1;

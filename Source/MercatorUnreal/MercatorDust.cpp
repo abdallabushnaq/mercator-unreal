@@ -2,15 +2,17 @@
 
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "MercatorGameMode.h"
 #include "MercatorYard.h"
 
 static TAutoConsoleVariable<float> CVarDust(TEXT("mercator.Dust"), 1.0f, TEXT("How thick the dust is, 1 is normal"));
-static TAutoConsoleVariable<float> CVarDustLight(TEXT("mercator.DustLight"), 1.0f, TEXT("How bright the sun shines in the dust, 1 is what is right for stone dust"));
-static TAutoConsoleVariable<float> CVarDustFar(TEXT("mercator.DustFar"), 0.02f, TEXT("Brightness of the dust behind the layers. It must be the same as in them, or there is an edge"));
+static TAutoConsoleVariable<float> CVarDustLight(TEXT("mercator.DustLight"), 1.3f, TEXT("How bright the sun shines in the dust, 1 is what is right for stone dust"));
+static TAutoConsoleVariable<float> CVarDistance(TEXT("mercator.Distance"), 1.0f, TEXT("How far one sees: 2 is twice as far, 0 hides nothing"));
 
 AMercatorDust::AMercatorDust()
 {
@@ -19,11 +21,24 @@ AMercatorDust::AMercatorDust()
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>("Fog");
 	RootComponent = Fog;
 	Fog->FogHeightFalloff = 0.0001f;  // no ground: the same everywhere
-	Fog->FogMaxOpacity = Most;
+	Fog->FogMaxOpacity = 0.001f;  // only the layers of light, nothing behind them; with 0 the engine draws no dust at all
 	Fog->SetFogInscatteringColor(FLinearColor::Black);
 	Fog->bEnableVolumetricFog = true;
-	Fog->VolumetricFogScatteringDistribution = 0.1f;
+	Fog->VolumetricFogScatteringDistribution = 0.35f;  // brighter when one looks towards the sun
 	Fog->VolumetricFogAlbedo = FColor(248, 240, 230);  // grey stone dust
+	Picture = CreateDefaultSubobject<UPostProcessComponent>("Picture");
+	Picture->SetupAttachment(Fog);
+	Picture->bUnbound = true;
+}
+
+void AMercatorDust::BeginPlay()
+{
+	Super::BeginPlay();
+	UMaterialInterface* Look = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Distance"));
+	if (!ensureMsgf(Look, TEXT("no M_Distance, run Tools/build.sh yard")))
+		return;
+	Distance = UMaterialInstanceDynamic::Create(Look, this);
+	Picture->Settings.AddBlendable(Distance, 1.0f);
 }
 
 void AMercatorDust::Tick(float DeltaSeconds)
@@ -59,7 +74,6 @@ void AMercatorDust::Tick(float DeltaSeconds)
 		Shown = Colour;
 		ShownBright = Bright;
 		Fog->SetVolumetricFogAlbedo(Colour.ToFColor(false));
-		Fog->SetFogInscatteringColor(Colour * (CVarDustFar.GetValueOnGameThread() * Bright));
 		for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)
 			if (UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 			{
@@ -68,13 +82,19 @@ void AMercatorDust::Tick(float DeltaSeconds)
 				Light->SetLightColor(FMath::Lerp(FLinearColor(1.0f, 0.97f, 0.93f), Colour, Step < 2 ? 0.45f : 0.0f));
 			}
 	}
-	const double Distance = Pawn->View.Distance, Much = CVarDust.GetValueOnGameThread() * Thick * (Step == 1 ? 2.0 : 1.0);
-	if (FMath::Abs(Distance - Set) < Set * 0.01 && FMath::Abs(Much - SetMuch) < 0.005)
+	if (Distance)
+	{
+		const double Far = CVarDistance.GetValueOnGameThread() > 0 ? CVarDistance.GetValueOnGameThread() : 1e6;
+		const FVector At = Fade * 100.0 * Far;
+		Distance->SetVectorParameterValue(TEXT("Fade"), FLinearColor(At.X, At.Y, At.Z));
+	}
+	const double Away = Pawn->View.Distance, Much = CVarDust.GetValueOnGameThread() * Thick * (Step == 1 ? 2.0 : 1.0);
+	if (FMath::Abs(Away - Set) < Set * 0.01 && FMath::Abs(Much - SetMuch) < 0.005)
 		return;
-	Set = Distance;
+	Set = Away;
 	SetMuch = Much;
-	Fog->SetVolumetricFogDistance(Distance * 1.7 + 6000.0);
-	Fog->SetVolumetricFogStartDistance(Distance * 0.05);
-	// the engine loses half of the light after 1000 / density cm
-	Fog->SetFogDensity(Much * 1000.0 / (Sight * 100.0 * FMath::Loge(2.0)));
+	const double Far = Away * 1.1 + Behind, Near = Away * 0.78;
+	Fog->SetVolumetricFogDistance(Far);
+	Fog->SetVolumetricFogStartDistance(Near);
+	Fog->SetFogDensity(Much * Haze * 2000.0 / (Far - Near));
 }

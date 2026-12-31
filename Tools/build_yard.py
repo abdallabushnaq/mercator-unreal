@@ -230,6 +230,22 @@ def block_material():
     EAL.save_loaded_asset(m)
 
 
+def distance_look():
+    """What is far away is first grey, then black, see AMercatorDust. The sky is behind everything and stays."""
+    m = level.new_material("M_Distance", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM)
+    scene = level.node(m, "SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    depth = level.node(m, "SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH)
+    fade = level.node(m, "VectorParameter", parameter_name="Fade", default_value=unreal.LinearColor(120000, 400000, 800000))
+    level.end(level.custom(m, """
+float away = Depth.r;
+if (away > 1e7) return Scene.rgb;  // the sky
+float grey = smoothstep(Fade.r, Fade.g, away), dark = smoothstep(Fade.r, Fade.b, away);
+float light = dot(Scene.rgb, float3(0.3, 0.59, 0.11));
+return lerp(Scene.rgb, light * float3(0.86, 0.95, 1.05), grey) * (1 - dark) * (1 - 0.4 * dark);
+""", {"Scene": (scene, "Color"), "Depth": (depth, "Color"), "Fade": (fade, "")}), "EMISSIVE_COLOR")
+    return level.finish(m)
+
+
 def empty_level(path):
     """Opens the level without anything in it. Returns a function that puts something there."""
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -288,6 +304,7 @@ def save(mode):
 def main():
     block_material()
     beacon()
+    distance_look()
     components(FINISHED + shapes())
     level.load_mesh("container")
     put = empty_level(LEVEL)
