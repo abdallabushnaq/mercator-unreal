@@ -29,6 +29,8 @@
 #include "GameFramework/WorldSettings.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMercatorYard, Log, All);
+/** To find out what moving things cost: 1 rings stand still for the engine, 2 stones, 3 both. */
+static TAutoConsoleVariable<int32> CVarStill(TEXT("mercator.Still"), 0, TEXT("Tests of speed: 1 rings are not moved, 2 stones, 3 both"));
 /** What our own code costs, for Tools/build.sh speed. */
 CSV_DEFINE_CATEGORY(Mercator, true);
 
@@ -201,6 +203,9 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, 
 	Bounds = Assembly.Bounds();
 	Served = Assembly.Served(Catalogue);
 	Angles.SetNumZeroed(Assembly.Frames.Num());
+	Facing = Radii = Angles;
+	for (const FPart& P : Assembly.Parts)
+		Radii[P.Frame] = FMath::Max(Radii[P.Frame], FVector2D(Assembly.Place(P).GetLocation().Y, Assembly.Place(P).GetLocation().Z).Size() * Unit);
 	Where.SetNum(Assembly.Parts.Num());
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube"));
 	const int32 Connector = Catalogue.Find(TEXT("ring_connector")), Beam = Catalogue.Find(TEXT("beam"));
@@ -683,6 +688,23 @@ void AMercatorBlocks::ShowLine(const FCatalogue& Catalogue, int32 Line)
 		C->SetVisibility(Line != INDEX_NONE);
 }
 
+void AMercatorBlocks::Tell() const
+{
+	for (int32 F = 0; F < Pivots.Num(); ++F)
+	{
+		TArray<USceneComponent*> On;
+		Pivots[F]->GetChildrenComponents(true, On);
+		int32 Seen = 0, Many = 0, Lamps = 0;
+		for (const USceneComponent* C : On)
+		{
+			Lamps += C->IsA<ULightComponent>();
+			if (const UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C))
+				Seen += I->IsVisible(), Many += I->IsVisible() ? I->GetInstanceCount() : 0;
+		}
+		UE_LOG(LogMercatorYard, Display, TEXT("FRAME %s %d: %d components, %d visible with %d copies, %d lamps"), *Assembly.Name, F, On.Num(), Seen, Many, Lamps);
+	}
+}
+
 void AMercatorBlocks::Tick(float DeltaSeconds)
 {
 	CSV_SCOPED_TIMING_STAT(Mercator, Rings);
@@ -698,14 +720,25 @@ void AMercatorBlocks::Tick(float DeltaSeconds)
 	}
 	// thousands of parts hang on a pivot, so it is turned only when somebody sees it
 	Waited += DeltaSeconds;
-	const bool bTurn = !IsHidden() && (!bCoarse || Waited > 0.1);
+	// and only when it moves by half a pixel; a ring beside the picture still throws its shadow into it, so it turns a few times in a second
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
+	const bool bTurn = !(CVarStill.GetValueOnGameThread() & 1) && !IsHidden() && (!bCoarse || Waited > 0.1);
 	if (bTurn)
 		Waited = 0;
 	for (int32 F = 1; F < Pivots.Num(); ++F)
 	{
 		Angles[F] = FMath::Fmod(Angles[F] + Assembly.Frames[F].TurnsPerMinute * (Keeper.Rings.IsValidIndex(F - 1) ? Keeper.Rings[F - 1].Speed : 1.0) * 6.0 * DeltaSeconds, 360.0);
-		if (bTurn)
-			Pivots[F]->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angles[F])));
+		if (!bTurn)
+			continue;
+		const FVector At = Pivots[F]->GetComponentLocation();
+		const double Moved = FMath::DegreesToRadians(FMath::Abs(FMath::FindDeltaAngleDegrees(Facing[F], Angles[F]))) * Radii[F];
+		const double Away = Pawn ? FMath::Max(0.0, FVector::Dist(At, Pawn->View.Eye()) - Radii[F]) : 0;
+		const double Pixel = Pawn ? Pawn->View.PixelAt(Pawn->View.Eye() + FVector(Away, 0, 0)) * 100 : 0;
+		if (Moved < Pixel * (Pawn && !Pawn->View.Sees(At, Radii[F] * 1.2) ? 8 : 0.5))
+			continue;
+		Facing[F] = Angles[F];
+		Pivots[F]->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Angles[F])));
 	}
 }
 
@@ -713,7 +746,7 @@ void AMercatorBlocks::SetRingAngle(double Degrees)
 {
 	for (int32 F = 1; F < Pivots.Num(); ++F)
 	{
-		Angles[F] = Degrees;
+		Angles[F] = Facing[F] = Degrees;
 		Pivots[F]->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Degrees)));
 	}
 }
@@ -803,6 +836,8 @@ void AMercatorYard::BeginPlay()
 	}
 	PutStones(Asteroids, Around);
 	Draw();
+	for (const AMercatorBlocks* S : Stations)
+		S->Tell();
 	UE_LOG(LogMercatorYard, Display, TEXT("YARD has %d ships and %d stations"), Designs.Ships.Num(), Designs.Stations.Num());
 }
 
@@ -837,7 +872,10 @@ void AMercatorYard::PutStones(TArray<FStone> Asteroids, TConstArrayView<FBox> Ar
 			if (Heap.Stones.IsEmpty())
 				continue;
 			const FString Name = I == 0 ? FString(TEXT("asteroid")) : FString::Printf(TEXT("rock_%d"), I);
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Field);
+			UMercatorCopies* C = NewObject<UMercatorCopies>(Field);
+			for (const FStone& S : Heap.Stones)
+				C->Room = FMath::Max(C->Room, 2 * S.Strays() * 100), Heap.Fast.Add(S.Fastest());
+			Heap.Due.Init(0, Heap.Stones.Num());
 			C->SetupAttachment(Root);
 			C->SetMobility(EComponentMobility::Movable);
 			C->SetStaticMesh(Shape(Name));
@@ -881,7 +919,7 @@ void AMercatorYard::DrawStones()
 	CSV_SCOPED_TIMING_STAT(Mercator, Stones);
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
-	if (!Pawn)
+	if (!Pawn || CVarStill.GetValueOnGameThread() & 2)
 		return;
 	const bool bMap = Pawn->View.Distance > FStrategyCamera::Map;
 	if (Upper && Upper->IsHidden() != bMap)
@@ -900,16 +938,23 @@ void AMercatorYard::DrawStones()
 		for (int32 N = 0; N < Heap.Stones.Num(); ++N)
 		{
 			const FStone& S = Heap.Stones[N];
-			const FVector At = S.Where(Now);
-			Heap.Places[N].SetLocation(At * 100);
-			Heap.Places[N].SetRotation(S.Faces(Now));
+			// thousands of stones, but only those move that move by half a pixel; beside the picture only the shadows count
+			if (Now >= Heap.Due[N])
+			{
+				const FVector Old = Heap.Places[N].GetLocation();
+				const double Pixels = Pawn->View.PixelAt(Old) * (Pawn->View.Sees(Old, S.Size * 100) ? 0.5 : 4);
+				Heap.Due[N] = Now + FMath::Min(0.4, Pixels / FMath::Max(Heap.Fast[N], 0.001));  // the camera can come closer
+				Heap.Places[N].SetLocation(S.Where(Now) * 100);
+				Heap.Places[N].SetRotation(S.Faces(Now));
+				Heap.Drawn->UpdateInstanceTransform(N, Heap.Places[N], false, false, false);
+			}
 			if (!Heap.bUpper)
 				continue;
+			const FVector At = Heap.Places[N].GetLocation() / 100;
 			const float Seen = FDebris::Seen(At, S.Size, Eye, Focus);
 			if (FMath::Abs(Seen - Heap.Seen[N]) > 0.01f || (Seen != Heap.Seen[N] && (Seen == 0 || Seen == 1)))
 				Heap.Drawn->SetCustomDataValue(N, 4, Heap.Seen[N] = Seen);
 		}
-		Heap.Drawn->BatchUpdateInstancesTransforms(0, Heap.Places, false, true, false);
 	}
 }
 
@@ -953,7 +998,7 @@ void AMercatorYard::DrawMap()
 	}
 	if (const bool bNow = Pawn->View.Distance > FStrategyCamera::Map * 1.1; bNow != bArrows)
 	{
-		bArrows = bNow;
+		Smooth(bArrows = bNow);
 		for (UInstancedStaticMeshComponent* A : Arms)
 			A->SetVisibility(!bArrows);
 		for (USceneComponent* C : Carriers)
@@ -987,6 +1032,22 @@ AMercatorBlocks* AMercatorYard::Skip(const FString& Ship, EStage Stage, double M
 	}
 	Draw();
 	return Flying[I];
+}
+
+void AMercatorYard::Smooth(bool bCheap)
+{
+	IConsoleVariable* Way = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"));
+	if (!Way || bCheap == (Smoothing != INDEX_NONE))
+		return;
+	const int32 Before = Way->GetInt();
+	Way->Set(bCheap ? 2 : Smoothing, ECVF_SetByCode);
+	Smoothing = bCheap ? Before : INDEX_NONE;
+}
+
+void AMercatorYard::EndPlay(const EEndPlayReason::Type Why)
+{
+	Smooth(false);  // the editor goes on with it
+	Super::EndPlay(Why);
 }
 
 void AMercatorYard::Tick(float DeltaSeconds)
@@ -1168,7 +1229,11 @@ void AMercatorYard::Draw()
 		FFlight Now = V.Flight;  // a little farther than the last step
 		Now.Position += Now.Velocity * Traffic.Rest;
 		Now.Yaw += Now.Spin * Traffic.Rest;
-		B->SetActorLocationAndRotation(Now.Nose(V.Body) * 100, FRotator(0, FMath::RadiansToDegrees(Now.Yaw), 0));
+		// a ship beside the picture throws only its shadow into it, that does not have to be smooth
+		const FVector Nose = Now.Nose(V.Body) * 100;
+		if (Pawn && Pawn->Followed != B && !Pawn->View.Sees(Nose, 25000) && (GFrameCounter + I) % 12)
+			continue;
+		B->SetActorLocationAndRotation(Nose, FRotator(0, FMath::RadiansToDegrees(Now.Yaw), 0));
 		if (bArrows)
 			continue;
 		for (int32 K = 0; K < V.Holds.Num(); ++K)

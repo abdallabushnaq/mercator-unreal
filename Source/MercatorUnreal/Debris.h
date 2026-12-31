@@ -30,6 +30,8 @@ struct FStone
 		return At + Wide * FMath::Cos(A) + Narrow * FMath::Sin(A);
 	}
 	FQuat Faces(double Seconds) const { return FQuat(Axis, FMath::DegreesToRadians(FMath::Fmod(Spin * Seconds, 360.0))) * Turn.Quaternion(); }
+	/** No point of it moves faster, in m/s. */
+	double Fastest() const { return UE_DOUBLE_TWO_PI / Period * FMath::Max(Wide.Size(), Narrow.Size()) * UE_DOUBLE_SQRT_2 + FMath::DegreesToRadians(FMath::Abs(Spin)) * Size * 0.6; }
 	/** It never comes farther from At than this. */
 	double Strays() const { return FMath::Sqrt(Wide.SizeSquared() + Narrow.SizeSquared()); }
 };

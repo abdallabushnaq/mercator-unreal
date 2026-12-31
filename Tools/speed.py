@@ -33,4 +33,5 @@ print("SPEED %s: %.0f frames per second. Milliseconds: game %.1f, drawing %.1f, 
       % (sys.argv[1], 1000 / get("FrameTime"), get("GameThreadTime"), get("RenderThreadTime"), get("GPUTime")))
 print("  our code:      " + best("Mercator/", 12))
 print("  game:          " + best("Exclusive/GameThread/", 6))
-print("  graphics card: " + best("GPU/", 6))
+print("  drawing:       " + best("Exclusive/RenderThread/", 10))
+print("  graphics card: " + best("GPU/", 14))

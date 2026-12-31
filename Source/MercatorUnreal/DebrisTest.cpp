@@ -115,6 +115,12 @@ bool FDebrisTest::RunTest(const FString&)
 	for (int32 I = 0; I < Dark.Num(); ++I)
 		TestTrue(FString::Printf(TEXT("%s gets shadows, %.1f at a time"), *Designs.Stations[I].Name, Dark[I] / 60.0), Dark[I] > 60);
 
+	int32 Faster = 0;
+	for (const FStone& S : Upper)
+		for (int32 T = 0; T < 60; ++T)
+			Faster += FVector::Dist(S.Where(T * 10), S.Where(T * 10 + 0.1)) > S.Fastest() * 0.1;
+	TestEqual("no stone is faster than it says", Faster, 0);
+
 	const FVector Focus(0, 0, Top), Eye = Focus + FVector(-300, -500, 800);
 	TestEqual("a stone in front of a station is hidden", FDebris::Seen((Eye + Focus) / 2, 30, Eye, Focus), 0.0);
 	TestEqual("one behind it is not", FDebris::Seen(Focus * 2 - Eye, 30, Eye, Focus), 1.0);

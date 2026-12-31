@@ -34,6 +34,17 @@ struct FStrategyCamera
 	double WantedYaw = Yaw;
 	double WantedPitch = Pitch;
 
+	/** Metres of one pixel at this place. */
+	double PixelAt(const FVector& At) const { return FMath::Max(100.0, FVector::Dist(At, Eye())) / 100 * 0.728 / 1920; }
+	/** Whether a ball could be in the picture. The picture is measured from its middle to a corner, with some space. */
+	bool Sees(const FVector& Middle, double Radius) const
+	{
+		const FVector To = Middle - Eye();
+		const double Along = To | Rotation().Vector(), Side = FMath::Sqrt(FMath::Max(0.0, To.SizeSquared() - Along * Along));
+		return Along > -Radius && Side * FMath::Cos(Corner) - Along * FMath::Sin(Corner) < Radius;
+	}
+	static constexpr double Corner = 0.45;
+
 	FRotator Rotation() const { return FRotator(-Pitch, Yaw, 0); }
 	FVector Eye() const { return Focus - Rotation().Vector() * Distance; }
 

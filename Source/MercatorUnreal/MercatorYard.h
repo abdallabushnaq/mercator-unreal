@@ -26,8 +26,10 @@ public:
 			Measured = GetInstanceCount();
 			Around = Super::CalcBounds(FTransform::Identity);
 		}
-		return Around.TransformBy(To);
+		return Around.ExpandBy(Room).TransformBy(To);
 	}
+	/** So many cm the copies move against each other. */
+	double Room = 0;
 
 private:
 	mutable int32 Measured = INDEX_NONE;
@@ -61,6 +63,8 @@ public:
 	/** The lines that arrive at every part. */
 	TArray<uint8> Served;
 	/** Shows only one line, or everything with INDEX_NONE. */
+	/** Writes into the log how much hangs on every ring. */
+	void Tell() const;
 	void ShowLine(const FCatalogue& Catalogue, int32 Line);
 	/** On the map: rings turn ten times in a second and not in every frame, nobody sees a difference, and it costs a lot. */
 	bool bCoarse = false;
@@ -121,6 +125,8 @@ private:
 	TArray<TObjectPtr<class URectLightComponent>> HotLights;
 	double Hot = -1;
 	double Late = 0, Waited = 0;
+	/** The angles that the rings are drawn at, and how far the parts of a ring are from its axis. */
+	TArray<double> Facing, Radii;
 	int32 Lit = -1;
 };
 
@@ -156,6 +162,10 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
+	/** On the map there are only lines and letters: the engine smooths them in the cheap way. */
+	void Smooth(bool bCheap);
+	int32 Smoothing = INDEX_NONE;
 
 private:
 	void Draw();
@@ -171,6 +181,8 @@ private:
 		TObjectPtr<UInstancedStaticMeshComponent> Drawn;
 		TArray<FStone> Stones;
 		TArray<float> Seen;
+		/** The time when every stone has to move again, and how fast it is at most. */
+		TArray<double> Due, Fast;
 		TArray<FTransform> Places;
 		bool bUpper = false;
 	};
