@@ -156,13 +156,45 @@ AMercatorGameMode::AMercatorGameMode()
 
 FString AMercatorHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    Home start    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    Home start    V VSync    H hide");
 }
 
 AMercatorHUD::AMercatorHUD()
 {
 	static ConstructorHelpers::FObjectFinder<UFont> Found(TEXT("/Engine/EngineFonts/Roboto"));
 	Letters = Found.Object;
+}
+
+/** The game, the windows of the editor, and the limit of frames. */
+static const TCHAR* const Waiting[] = {TEXT("r.VSync"), TEXT("r.VSyncEditor"), TEXT("t.MaxFPS")};
+
+void AMercatorHUD::BeginPlay()
+{
+	Super::BeginPlay();
+	for (const TCHAR* Name : Waiting)
+		if (const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name))
+			Before.Add(V->GetInt());
+		else
+			Before.Add(0);
+	Wait(false);
+}
+
+void AMercatorHUD::EndPlay(const EEndPlayReason::Type Why)
+{
+	for (int32 I = 0; I < Before.Num(); ++I)
+		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Waiting[I]))
+			V->Set(Before[I], ECVF_SetByCode);
+	Super::EndPlay(Why);
+}
+
+void AMercatorHUD::Wait(bool bForScreen)
+{
+	bWaits = bForScreen;
+	// without a limit of our own the editor never makes more than 120 frames, see UEditorEngine::GetMaxTickRate
+	const int32 Now[] = {bForScreen, bForScreen, 1000};
+	for (int32 I = 0; I < 3; ++I)
+		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Waiting[I]))
+			V->Set(Now[I], ECVF_SetByCode);
 }
 
 void AMercatorHUD::DrawHUD()
@@ -185,6 +217,8 @@ void AMercatorHUD::DrawHUD()
 		bShow = !bShow;
 	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::Pause))
 		PlayerOwner->SetPause(!PlayerOwner->IsPaused());
+	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::V))
+		Wait(!bWaits);
 	Shown.Reset();
 	if (!bShow || !Canvas || !PlayerOwner)
 		return;
@@ -209,7 +243,7 @@ void AMercatorHUD::DrawHUD()
 		Write(Text, Small, FVector2D(16 * Scale, Y), FLinearColor(0.75f, 1.0f, 0.75f));
 	};
 	const float Faster = GetWorldSettings()->TimeDilation;
-	Line(Speed + (PlayerOwner->IsPaused() ? FString(TEXT("   TIME STANDS STILL")) : Faster > 1 ? FString::Printf(TEXT("   TIME x%.0f"), Faster) : FString()), 14 * Scale);
+	Line(Speed + (bWaits ? TEXT("   VSYNC") : TEXT("")) + (PlayerOwner->IsPaused() ? FString(TEXT("   TIME STANDS STILL")) : Faster > 1 ? FString::Printf(TEXT("   TIME x%.0f"), Faster) : FString()), 14 * Scale);
 	Line(Help(), Canvas->ClipY - 32 * Scale);
 
 	FVector Eye;

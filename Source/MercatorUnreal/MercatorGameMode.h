@@ -74,6 +74,8 @@ class MERCATORUNREAL_API AMercatorHUD : public AHUD
 public:
 	AMercatorHUD();
 	virtual void DrawHUD() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 
 	/** The ship at this place of the picture: the ship itself or its text. */
 	AMercatorShip* ShipAt(const FVector2D& Mouse) const;
@@ -94,6 +96,11 @@ protected:
 	TObjectPtr<UFont> Letters;
 
 	bool bShow = true;
+	/** Key V: as many frames as possible, or one for every picture of the screen (VSync). */
+	void Wait(bool bForScreen);
+	bool bWaits = false;
+	/** How the editor had these settings before Play. */
+	TArray<int32> Before;
 	/** Frames and slowest frame of the current half second. */
 	int32 Frames = 0;
 	double Since = 0.0;

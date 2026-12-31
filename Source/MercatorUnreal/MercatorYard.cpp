@@ -1285,8 +1285,8 @@ FString AMercatorYardHUD::Help() const
 {
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
-		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships"), AMercatorMap::Square(Seen->View) / 1000);
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    X hits the ship    F dust    Home start    H hide");
+		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships    V VSync"), AMercatorMap::Square(Seen->View) / 1000);
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    X hits the ship    F dust    Home start    V VSync    H hide");
 }
 
 void AMercatorYardHUD::DrawHUD()

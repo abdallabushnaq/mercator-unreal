@@ -14,6 +14,9 @@ One station, six cargo haulers, a planet, made-up data. The economy stays in Jav
 Open `MercatorUnreal.uproject` with Unreal 5.9 and press Play. You look down at the station like in a strategy game: W A S D or the arrow keys move
 (Shift: faster), the wheel zooms to the mouse, the right button or Q and E turn, the middle button drags. Click on a ship or its text to follow it,
 Home goes back to the start, Esc stops. H hides and shows the texts: frames per second, and the cargo of every ship.
+V switches VSync: off is as many frames as possible, on is one for every picture of the screen.
+
+`Play.bat` starts the game without the editor, `Play.bat Studio` another level. That needs less memory and is faster. Alt+F4 ends it, F11 makes a window of it.
 
 Every container you see is one container of cargo. A ship has 20 places. At a dock it unloads one container after the other onto the stacks and
 loads what it buys; the same model and colour is used on ships and docks: Food is sand (cooled), Medicine red, Media teal, Electronics blue.

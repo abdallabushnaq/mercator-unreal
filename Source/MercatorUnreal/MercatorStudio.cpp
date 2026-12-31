@@ -23,7 +23,7 @@ namespace
 
 FString AMercatorStudioHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    Home start    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    Home start    V VSync    H hide");
 }
 
 void AMercatorStudioHUD::DrawHUD()
