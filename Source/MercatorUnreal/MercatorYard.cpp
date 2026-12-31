@@ -1,5 +1,6 @@
 #include "MercatorYard.h"
 
+#include "Algo/AnyOf.h"
 #include "Factory.h"
 #include "Async/Async.h"
 #include "MercatorPath.h"
@@ -252,10 +253,11 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, 
 		const bool bWedge = P.Type == Connector, bLoose = bTrades && P.IsCargo() && (!Assembly.bStation || P.Berth != INDEX_NONE);
 		if (bLoose)
 			Loose.Add(I);
-		// the arms of a harbour move, AMercatorYard draws them
-		UStaticMesh* const Mesh = bLoose || P.bGone || (bTrades && Catalogue.Types[P.Type].Id == TEXT("berthing_arm")) ? nullptr : Shapes[P.Type];
-		UStaticMesh* const Light = bLoose || P.bGone ? nullptr : Lights[P.Type];
-		const bool bModel = P.IsCargo() || Catalogue.Types[P.Type].Id == TEXT("berthing_arm") || Mesh || Light || !Catalogue.Types[P.Type].Look.IsEmpty();
+		// the arms and tugs of a harbour move, AMercatorYard draws them
+		const bool bTug = Catalogue.Types[P.Type].Id == TEXT("cargo_tug"), bMoves = bTrades && (bTug || Catalogue.Types[P.Type].Id == TEXT("berthing_arm"));
+		UStaticMesh* const Mesh = bLoose || P.bGone || bMoves ? nullptr : Shapes[P.Type];
+		UStaticMesh* const Light = bLoose || P.bGone || bMoves ? nullptr : Lights[P.Type];
+		const bool bModel = P.IsCargo() || bMoves || Mesh || Light || !Catalogue.Types[P.Type].Look.IsEmpty();
 		int32& Group = Known.FindOrAdd(FIntPoint(P.Frame, bWedge ? 10 + P.At.Z : bModel ? 2 : 0), INDEX_NONE);
 		if (Group == INDEX_NONE)
 		{
@@ -514,7 +516,7 @@ void AMercatorBlocks::ShowCargo(const FCatalogue& Catalogue)
 	TArray<TPair<int32, FTransform>> What;
 	for (int32 I : Loose)
 		if (const FPart& P = Assembly.Parts[I]; !P.bGone)
-			What.Add({P.Good, FTransform(Assembly.Place(P).GetLocation() * Unit)});
+			What.Add({P.Good, FTransform(FTraffic::Lid(Assembly, P).Turn(), Assembly.Place(P).GetLocation() * Unit)});
 	ShowBoxes(Catalogue, Boxes, What);
 }
 
@@ -1003,6 +1005,8 @@ void AMercatorYard::DrawMap()
 			A->SetVisibility(!bArrows);
 		for (USceneComponent* C : Carriers)
 			C->SetHiddenInGame(bArrows, true);
+		for (UInstancedStaticMeshComponent* C : Resting)
+			C->SetVisibility(!bArrows);
 	}
 	for (AMercatorBlocks* S : Stations)
 		S->bCoarse = bArrows;
@@ -1242,42 +1246,145 @@ void AMercatorYard::Draw()
 		B->Burn(V.Body, V.Flight.Power, V.Reactor, 1 - FMath::SmoothStep(0.72, 0.98, Traffic.Away(V) / 9000));
 		B->Facts = Traffic.Tell(V);
 	}
-	// Everything that is carried hangs on a pivot of its own, so the engine knows how it moves and draws it sharp.
-	for (int32 I = 0; I < Carriers.Num(); ++I)
-		if (Carried[I] && !Traffic.Moves.ContainsByPredicate([&](const FMove& M) { return M.Number == Carried[I]; }))
+	DrawTugs();
+}
+
+void AMercatorYard::DrawTugs()
+{
+	CSV_SCOPED_TIMING_STAT(Mercator, Tugs);
+	// green is right, red is left, white in the middle, as on the ships
+	static const FLinearColor Hues[] = {FLinearColor(1.0f, 0.95f, 0.85f), FLinearColor(0.02f, 1.0f, 0.12f), FLinearColor(1.0f, 0.02f, 0.01f)};
+	static const FVector Lamps[] = {FVector(0, 0, 220), FVector(0, 230, 105), FVector(0, -230, 105)};
+	const FTransform Body(FVector(0, 0, MercatorGrid::Metres * 100));  // a shape has its origin in the middle of its box
+	auto Add = [this](USceneComponent* On, UStaticMesh* Mesh)
+	{
+		UInstancedStaticMeshComponent* C = Copies(this, On, Mesh);
+		C->RegisterComponent();
+		AddInstanceComponent(C);
+		return C;
+	};
+	if (TugLamps.IsEmpty())
+	{
+		Resting.Add(Add(RootComponent, Shape(TEXT("base_cargo_tug"))));
+		for (const FLinearColor& Hue : Hues)
 		{
-			Carried[I] = 0;
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Beacon")), this);
+			M->SetVectorParameterValue(TEXT("Colour"), Hue);
+			TugLamps.Add(M);
+			Resting.Add_GetRef(Add(RootComponent, Shape(TEXT("piece_tug_lamp"))))->SetMaterial(0, M);
+		}
+	}
+	const bool bOn = FMath::Frac(GetWorld()->GetTimeSeconds() / 1.5) < 0.2;
+	for (UMaterialInstanceDynamic* M : TugLamps)
+		M->SetScalarParameterValue(TEXT("On"), bOn ? 1 : 0);
+	// Those that are at home are one group. Everything that flies hangs on a pivot of its own, so the engine knows how it moves and draws it sharp.
+	TArray<int32> Now;
+	for (int32 I = 0; I < Traffic.Tugs.Num(); ++I)
+		if (Traffic.Tugs[I].bHome)
+			Now.Add(I);
+	if (Now != AtHome)
+	{
+		AtHome = Now;
+		for (int32 K = 0; K < Resting.Num(); ++K)
+		{
+			TArray<FTransform> Places;
+			for (int32 I : AtHome)
+				Places.Add((K ? FTransform(Lamps[K - 1]) : Body) * FTransform(Traffic.Tugs[I].Facing(), Traffic.Tugs[I].Lid() * 100));
+			Resting[K]->ClearInstances();
+			Resting[K]->AddInstances(Places, false, true);
+		}
+	}
+	for (int32 I = 0; I < Carriers.Num(); ++I)
+		if (Carried[I] != INDEX_NONE && Traffic.Tugs[Carried[I]].bHome)
+		{
+			Carried[I] = INDEX_NONE;
 			Carriers[I]->SetVisibility(false, true);
 		}
-	for (const FMove& M : Traffic.Moves)
+	if (bArrows)
+		return;
+	for (int32 N = 0; N < Traffic.Tugs.Num(); ++N)
 	{
-		int32 I = Carried.Find(M.Number);
+		const FTug& Tug = Traffic.Tugs[N];
+		if (Tug.bHome)
+			continue;
+		int32 I = Carried.Find(N);
 		const bool bNew = I == INDEX_NONE;
-		if (bNew && (I = Carried.Find(0)) == INDEX_NONE)
+		if (bNew && (I = Carried.Find(INDEX_NONE)) == INDEX_NONE)
 		{
 			USceneComponent* Pivot = NewObject<USceneComponent>(this);
 			Pivot->SetupAttachment(RootComponent);
 			Pivot->SetMobility(EComponentMobility::Movable);
 			Pivot->RegisterComponent();
 			AddInstanceComponent(Pivot);
-			MakeBoxes(this, Pivot);
-			UInstancedStaticMeshComponent* Robot = Copies(this, Pivot, Shape(TEXT("base_repair_robot")));
-			Robot->RegisterComponent();
-			AddInstanceComponent(Robot);
-			Robot->AddInstance(FTransform(FVector(0, 0, MercatorGrid::Cell * MercatorGrid::Metres * 50)));
+			MakeBoxes(this, Pivot);  // the first four
+			UInstancedStaticMeshComponent* Flames = Add(Pivot, Shape(TEXT("flame")));
+			Flames->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Flame")));
+			Flames->SetCastShadow(false);
+			Flames->SetNumCustomDataFloats(1);
+			for (const FJet& J : FTug::Jets())
+				Flames->AddInstance(FTransform(FQuat::Identity, J.At * 100, FVector(0.001)));
+			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+			L->SetupAttachment(Pivot);
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetIntensity(14.0f);
+			L->SetAttenuationRadius(1500.0f);
+			L->SetLightColor(Hues[0]);
+			L->SetCastShadows(false);
+			L->SetRelativeLocation(Lamps[0] + FVector(0, 0, 60));
+			L->RegisterComponent();
+			AddInstanceComponent(L);
+			Add(Pivot, Shape(TEXT("base_cargo_tug")))->AddInstance(Body);
+			for (int32 K = 0; K < 3; ++K)
+			{
+				UInstancedStaticMeshComponent* Lamp = Add(Pivot, Shape(TEXT("piece_tug_lamp")));
+				Lamp->SetMaterial(0, TugLamps[K]);
+				Lamp->AddInstance(FTransform(Lamps[K]));
+			}
 			I = Carriers.Add(Pivot);
-			Carried.Add(0);
+			Carried.Add(INDEX_NONE);
+			Loads.Add(INDEX_NONE);
+			Burning.Add(false);
 		}
-		Carriers[I]->SetWorldLocation(M.Where() * 100, false, nullptr, bNew ? ETeleportType::ResetPhysics : ETeleportType::None);
-		if (!bNew)
+		const TArray<TObjectPtr<USceneComponent>>& On = Carriers[I]->GetAttachChildren();
+		if (bNew)
+		{
+			Carried[I] = N;
+			Carriers[I]->SetVisibility(true, true);
+		}
+		if (bNew || Tug.Flies() || Carriers[I]->GetComponentLocation() != Tug.Lid() * 100)
+		{
+			// a little farther than the last step
+			const FVector At = Tug.Lid() + (Tug.Flies() ? Tug.Velocity * Traffic.Rest : FVector::ZeroVector);
+			const FQuat Facing = Tug.Facing() * FQuat::MakeFromRotationVector(Tug.Flies() ? Tug.Spin * Traffic.Rest : FVector::ZeroVector);
+			Carriers[I]->SetWorldLocationAndRotation(At * 100, Facing, false, nullptr, bNew ? ETeleportType::ResetPhysics : ETeleportType::None);
+		}
+		CastChecked<UPointLightComponent>(On[5])->SetVisibility(bOn);
+		if (Loads[I] != Tug.Good)
+		{
+			Loads[I] = Tug.Good;
+			TArray<TObjectPtr<UInstancedStaticMeshComponent>> Boxes;
+			for (int32 K = 0; K < 4; ++K)
+				Boxes.Add(CastChecked<UInstancedStaticMeshComponent>(On[K]));
+			TArray<TPair<int32, FTransform>> What;
+			if (Tug.Good != INDEX_NONE)
+				What.Add({Tug.Good, FTransform(FVector(0, 0, -FTug::Half * 100))});
+			ShowBoxes(Catalogue, Boxes, What);
+		}
+		const bool bBurns = Algo::AnyOf(Tug.Power, [](double P) { return P > 0; });
+		if (!bBurns && !Burning[I])
 			continue;
-		Carried[I] = M.Number;
-		Carriers[I]->SetVisibility(true, true);
-		TArray<TObjectPtr<UInstancedStaticMeshComponent>> Boxes;
-		for (USceneComponent* C : Carriers[I]->GetAttachChildren())
-			if (Boxes.Num() < 4)  // the last one is the robot
-				Boxes.Add(CastChecked<UInstancedStaticMeshComponent>(C));
-		ShowBoxes(Catalogue, Boxes, {{M.Good, FTransform::Identity}});
+		Burning[I] = bBurns;
+		UInstancedStaticMeshComponent* Flames = CastChecked<UInstancedStaticMeshComponent>(On[4]);
+		TArray<FTransform> Places;
+		for (int32 K = 0; K < 16; ++K)
+		{
+			const FJet& J = FTug::Jets()[K];
+			Places.Add(FFlame::Place({J.At * 100, J.Out, J.Radius * 100}, Tug.Power[K]));
+			const float Value = Tug.Power[K];
+			Flames->SetCustomData(K, MakeArrayView(&Value, 1), false);
+		}
+		Flames->BatchUpdateInstancesTransforms(0, Places, false, true, true);
 	}
 }
 
@@ -1601,7 +1708,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	const TActorIterator<AMercatorYard> Known(GetWorld());
 	if (!Known)
 		return;
-	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 30}}, {TEXT("t5-"), {EStage::Leaving, 30}}, {TEXT("t6-"), {EStage::Leaving, 40}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v1b"), {EStage::Trading, 30}}, {TEXT("v1c"), {EStage::Trading, 36}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 15}}, {TEXT("v2c"), {EStage::Backing, 50}}, {TEXT("v3-"), {EStage::Backing, 60}}, {TEXT("v4-"), {EStage::Leaving, 40}},
+	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 30}}, {TEXT("t5-"), {EStage::Leaving, 30}}, {TEXT("t6-"), {EStage::Leaving, 40}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 60}}, {TEXT("v1b"), {EStage::Trading, 46}}, {TEXT("v1c"), {EStage::Trading, 75}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 15}}, {TEXT("v2c"), {EStage::Backing, 50}}, {TEXT("v3-"), {EStage::Backing, 60}}, {TEXT("v4-"), {EStage::Leaving, 40}},
 		{TEXT("v9-"), {EStage::Backing, 50}}, {TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 8}}};
 	if (const TPair<EStage, double>* To = Voyage.Find(Shot.Name.Left(3)))
 		for (TActorIterator<AMercatorYard> Yard(GetWorld()); Yard; ++Yard)
@@ -1616,15 +1723,72 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				Pawn.Follow(Ship, Middle);
 			}
 	// a tug that carries something, nearly standing still
-	GetWorldSettings()->SetTimeDilation(Shot.Name.StartsWith(TEXT("v1b")) || Shot.Name.StartsWith(TEXT("v1c")) ? 0.05f : 1.0f);
+	GetWorldSettings()->SetTimeDilation(Shot.Name.StartsWith(TEXT("v1b")) || Shot.Name.StartsWith(TEXT("v1c")) ? 0.001f : 1.0f);
+	// the user: the close picture of a tug shows more without shadows; the game itself keeps them
+	static const int32 Shadows = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ShadowQuality"))->GetInt();
+	IConsoleManager::Get().FindConsoleVariable(TEXT("r.ShadowQuality"))->Set(Shot.Name.StartsWith(TEXT("v1b")) ? 0 : Shadows, ECVF_SetByConsole);
 	if (GetWorldSettings()->TimeDilation < 1)
-		for (const FMove& M : Known->Traffic.Moves)
-			if (Known->Traffic.Ships[M.Ship].Name == TEXT("Hauler 1") && M.Done() > 0.15 && M.Done() < 0.85)
+	{
+		// the close picture waits for the best moment while the ship is docked: a tug above it that burns its jets and has the sun on its tanks
+		FVector ToSun = FVector::UpVector;
+		for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)
+			ToSun = -Sun->GetActorForwardVector();
+		auto Worth = [ToSun](const FTraffic& In, const FTug& T)
+		{
+			const FVoyage& Of = In.Ships[T.Ship];
+			if (T.Good == INDEX_NONE || !T.Flies() || Of.Name != TEXT("Hauler 1") || T.Lid().Z < Of.Flight.Position.Z + 8)
+				return -1.0;
+			double Sum = 0;
+			for (double P : T.Power)
+				Sum += P;
+			return Sum < 1 ? -1.0 : 2 * FMath::Max(0.0, T.Facing().GetAxisZ() | ToSun) + FMath::Min(Sum, 3.0) / 3;
+		};
+		if (Shot.Name.StartsWith(TEXT("v1b")))
+		{
+			FTraffic Ahead = Known->Traffic;
+			double Best = 0, When = 0;
+			for (int32 I = 1; I < 1200; ++I)
 			{
-				Pawn.Followed = nullptr;
-				Pawn.View.Set(M.Where() * 100, Shot.Distance, Shot.Yaw, Shot.Pitch);
-				break;
+				Ahead.Advance(0.25);
+				const FVoyage* Of = Ahead.Ships.FindByPredicate([](const FVoyage& V) { return V.Name == TEXT("Hauler 1"); });
+				if (!Of || Of->Stage != EStage::Trading)
+					break;
+				for (const FTug& T : Ahead.Tugs)
+					if (T.Ship != INDEX_NONE && Worth(Ahead, T) > Best)
+					{
+						Best = Worth(Ahead, T);
+						When = I * 0.25;
+					}
 			}
+			for (double Gone = 0; Gone < When; Gone += 0.25)
+				Known->Traffic.Advance(0.25);
+			UE_LOG(LogMercatorYard, Display, TEXT("CLOSE TUG: %.2f after %.0f s"), Best, When);
+		}
+		// the one whose jets burn most
+		const FTug* Best = nullptr;
+		double Most = -100;
+		for (const FTug& T : Known->Traffic.Tugs)
+			if (T.Good != INDEX_NONE && T.Flies() && Known->Traffic.Ships[T.Ship].Name == TEXT("Hauler 1"))
+			{
+				double Sum = Shot.Name.StartsWith(TEXT("v1b")) ? 100 * Worth(Known->Traffic, T) : 0;
+				for (double P : T.Power)
+					Sum += P;
+				if (Sum > Most)
+				{
+					Most = Sum;
+					Best = &T;
+				}
+			}
+		if (Best)
+		{
+			// the ship stands still, so the camera follows it beside the tug; and it looks at the side with the tanks
+			const FVector At = Best->Lid() * 100, Out = Best->Facing().GetAxisZ();
+			const bool bSide = Shot.Name.StartsWith(TEXT("v1b")) && Out.Z < 0.8;
+			Pawn.View.Set(At, Shot.Distance, bSide ? FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)) + 30 : Shot.Yaw, Shot.Pitch);
+			if (AActor* const Beside = Pawn.Followed)
+				Pawn.Follow(Beside, Beside->GetActorTransform().InverseTransformPosition(At));
+		}
+	}
 	if (Shot.Name == TEXT("t5-zoomed"))
 		Pawn.View.WantedDistance = 900000;  // like a player who turns the wheel
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();

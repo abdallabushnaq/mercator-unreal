@@ -1,6 +1,7 @@
 #include "Factory.h"
 #include "RingKeeper.h"
 
+#include "Algo/AnyOf.h"
 #include "Algo/StableSort.h"
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -689,11 +690,23 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 		Put(TEXT("passage"), Ship - 2, Edge, -2, FIntVector(4));
 		Put(TEXT("docking_port"), Ship - 2, Edge + Cell, -2, FIntVector(4, 2, 4));
 		A.Berths.Add({FIntVector(Ship, Side * (Edge + 6), 0), Side});
+		// tugs stand on the pier between the crane and the lamps, not too near to each other: four, so that every side of a ship can have one
+		const int32 Lit[] = {2, PierCells / 2 + 1, PierCells - 2};
+		TArray<int32> Possible, Nests;
+		for (int32 I = 4; I < PierCells - 2; ++I)
+			if (FMath::Abs(I - 7) > 1 && !Algo::AnyOf(Lit, [&](int32 L) { return FMath::Abs(I - L) <= 1; }) && (Possible.IsEmpty() || I - Possible.Last() >= 2))
+				Possible.Add(I);
+		const int32 Tugs = FMath::Min(Possible.Num(), 4);
+		for (int32 I = 0; I < Tugs; ++I)
+			Nests.Add(Possible[I]);  // near the station, there the ships have their cargo
 		for (int32 I = 0; I < PierCells; ++I)
 		{
 			const int32 Y = Edge + I * Cell;
 			Put(TEXT("beam"), Pier - 2, Y, -2, FIntVector(4));
-			Put(TEXT("cargo_rail"), Pier - 2, Y, 2, FIntVector(4, 4, 1));
+			const bool bNest = Nests.Contains(I) && Catalogue.Builds(Catalogue.Find(TEXT("cargo_tug")));
+			Put(bNest ? TEXT("tug_dock") : TEXT("cargo_rail"), Pier - 2, Y, 2, FIntVector(4, 4, 1));
+			if (bNest)
+				Put(TEXT("cargo_tug"), Pier - 3, Y - 1, 3, FIntVector(6, 6, 2));
 			// containers beside and below the pier; the first places stay free as a way to the spine
 			for (int32 Low = 0; Low < 2; ++Low)
 				if (I >= 2)
@@ -710,7 +723,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 		// folded against the pier, so that the widest ship can come in
 		Put(TEXT("berthing_arm"), Pier - 4, Edge + 9 * Cell, -1, FIntVector(2, 14, 2));
 		// lamps along the pier, all of them shine on the ship
-		for (const int32 I : {2, PierCells / 2 + 1, PierCells - 2})
+		for (const int32 I : Lit)
 			Put(TEXT("flood_light"), Pier - 1, Edge + I * Cell + 1, 2 + Railed, FIntVector(1, 1, 3)).Aim = FVector(Ship - Pier, 0, -5);
 		Put(TEXT("position_lamp"), Pier - 1, Edge + (PierCells - 1) * Cell, 2 + Railed, FIntVector(1));
 	}

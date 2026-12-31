@@ -1,29 +1,12 @@
 #include "Traffic.h"
 
+#include "Algo/AnyOf.h"
 #include "Algo/Count.h"
-#include "Algo/Reverse.h"
+#include "Algo/MinElement.h"
+#include "Algo/Sort.h"
 #include "StrategyCamera.h"
 
 using MercatorGrid::Metres;
-
-FVector FMove::Where() const
-{
-	double Left = Done() * Length;
-	for (int32 I = 1; I < Way.Num(); ++I)
-	{
-		const double Leg = FVector::Dist(Way[I - 1], Way[I]);
-		if (Left <= Leg)
-			return Leg > 0 ? FMath::Lerp(Way[I - 1], Way[I], Left / Leg) : Way[I];
-		Left -= Leg;
-	}
-	return Way.Last();
-}
-
-double FMove::Done() const
-{
-	const double T = FMath::Clamp(Time / Seconds, 0.0, 1.0);
-	return T * T * (3 - 2 * T);  // speeds up and brakes
-}
 
 FVector FTraffic::Place(int32 Station, const FAssembly& A)
 {
@@ -82,12 +65,31 @@ int32 FTraffic::AddPort(const FStationPlan& Plan, const FAssembly& Station, cons
 			Berth.Parts.Add(I);
 			Berth.At.Add(At + (FVector(P.At) + FVector(P.Size) / 2) * Metres);
 			Berth.bLow.Add(P.At.Z < -2);
+			FTugSpot& Spot = Berth.Spots.Add_GetRef(Lid(Station, P));
+			Spot.At = At + Spot.At;
 			Berth.Goods.Add(P.Good);
 			Berth.bTaken.Add(false);
 			Berth.Usual += P.Good != INDEX_NONE;
 			Port.Clear = FMath::Max(Port.Clear, FMath::Abs(Berth.At.Last().Y - At.Y) + MercatorGrid::Cell * Metres);
 		}
 	}
+	for (int32 I = 0; I < Station.Parts.Num(); ++I)
+		if (const FPart& P = Station.Parts[I]; P.Type == Catalogue->Find(TEXT("cargo_tug")))
+		{
+			FTug& Tug = Tugs.AddDefaulted_GetRef();
+			Tug.Port = Ports.Num() - 1;
+			Tug.Part = I;
+			// it belongs to the berth whose pier it stands on
+			const FVector Foot = At + (FVector(P.At) + FVector(P.Size.X, P.Size.Y, 0) / 2) * Metres;
+			double Near = TNumericLimits<double>::Max();
+			for (int32 K = 0; K < Port.Berths.Num(); ++K)
+				if (const double Way = Port.Berths[K].At.IsEmpty() ? Near : FMath::Abs(Port.Berths[K].At[1].X - Foot.X); Port.Berths[K].Side == FMath::Sign(P.At.Y) && Way < Near)
+				{
+					Near = Way;
+					Tug.Berth = K;
+				}
+			Tug.Home = Tug.Spot = {Foot, FVector::UpVector, FVector(0, -FMath::Sign(P.At.Y), 0)};
+		}
 	Port.Clear = FMath::Max(Port.Clear, Nose + Longest);
 	// Outside of the rings, and far enough that a ship can turn there behind one that is docked. Every berth has its own lane:
 	// the berth that is nearest to the way out has the nearest lane, so nobody crosses the lane of another ship.
@@ -298,17 +300,6 @@ void FTraffic::Advance(double Seconds)
 
 void FTraffic::Step()
 {
-	for (int32 I = Moves.Num() - 1; I >= 0; --I)
-	{
-		FMove& M = Moves[I];
-		if ((M.Time += Tick) < M.Seconds)
-			continue;
-		FVoyage& Ship = Ships[M.Ship];
-		FPortBerth& Berth = Ports[Ship.Port].Berths[Ship.Berth];
-		(M.bToShip ? Ship.Goods[M.Hold] : Berth.Goods[M.Place]) = M.Good;
-		Ship.bTaken[M.Hold] = Berth.bTaken[M.Place] = false;
-		Moves.RemoveAt(I);
-	}
 	for (FPort& P : Ports)
 		for (FPortBerth& B : P.Berths)
 			Restock(P, B);
@@ -328,6 +319,34 @@ void FTraffic::Step()
 			Ship.Trail.Reset();
 		if (Ship.Stage != EStage::Trading && Ship.Stage != EStage::Waiting && !Ship.IsAway() && (Ship.Trail.IsEmpty() || Ship.Trail.Last().Stage != Ship.Stage || Ship.Flown >= Ship.Trail.Last().Time + 1))
 			Ship.Trail.Add({Ship.Flight.Position, Ship.Flown, Ship.Stage});
+	}
+	for (FTug& Tug : Tugs)
+	{
+		if (!Tug.Flies())
+		{
+			if (Tug.bHome)
+				Tug.Gas = FMath::Min(FTug::Full, Tug.Gas + FTug::Fill * Tick);
+			if ((Tug.Wait -= Tick) <= 0)
+				Direct(Tug);
+			continue;
+		}
+		const bool bThere = Tug.Step(Tick);
+		if (Tug.Good != INDEX_NONE && !Tug.bOut && Tug.Time > Tug.Way.Legs[0].T[0] + 4)
+		{
+			Tug.bOut = true;
+			(Tug.bToShip ? Ports[Tug.Port].Berths[Tug.Berth].bTaken[Tug.Place] : Ships[Tug.Ship].bTaken[Tug.Hold]) = false;
+		}
+		if (!bThere)
+			continue;
+		Tug.bHome = Tug.Spot.At == Tug.Home.At;
+		if (Tug.Good == INDEX_NONE)
+			continue;
+		(Tug.bToShip ? Ships[Tug.Ship].Goods[Tug.Hold] : Ports[Tug.Port].Berths[Tug.Berth].Goods[Tug.Place]) = Tug.Good;
+		Tug.Good = INDEX_NONE;
+		Tug.bOrder = false;
+		// the place is taken as long as it sits there
+		Tug.bOnShip = Tug.bToShip;
+		Tug.On = Tug.bToShip ? Tug.Hold : Tug.Place;
 	}
 }
 
@@ -354,83 +373,224 @@ void FTraffic::Restock(FPort& Port, FPortBerth& Berth)
 		Berth.Goods[Free] = Port.Makes[Free / 2 % Port.Makes.Num()];
 }
 
-void FTraffic::StartMove(int32 Index, bool bToShip, int32 Hold, int32 Place)
+FTugSpot FTraffic::Lid(const FAssembly& A, const FPart& P)
+{
+	const FVector Middle = (FVector(P.At) + FVector(P.Size) / 2) * Metres;
+	FTugSpot S;
+	S.Out = P.At.Z >= 2 ? FVector::UpVector : P.At.Z + P.Size.Z <= -2 ? FVector::DownVector : A.bStation ? FVector::ForwardVector : FVector(0, FMath::Sign(Middle.Y), 0);
+	S.Row = A.bStation ? FVector(0, -FMath::Sign(Middle.Y), 0) : FVector::ForwardVector;
+	S.At = Middle + S.Out * FTug::Half;
+	return S;
+}
+
+FTugSpot FTraffic::HoldSpot(const FVoyage& Ship, int32 Hold) const
+{
+	FTugSpot S = Lid(Ship.Assembly, Ship.Assembly.Parts[Ship.Holds[Hold]]);
+	S.At = Ship.Flight.Nose(Ship.Body) + Ship.Flight.Turned(S.At);
+	S.Out = Ship.Flight.Turned(S.Out);
+	S.Row = Ship.Flight.Turned(S.Row);
+	return S;
+}
+
+TArray<FTugWay> FTraffic::Roads(const FTug& Tug, const FTugSpot& To, bool bLoaded) const
+{
+	const FPortBerth& Berth = Ports[Tug.Port].Berths[Tug.Berth];
+	const FTugSpot& From = Tug.Spot;
+	const double Centre = FTugBody::Make(Tug.Gas, bLoaded ? FAssembly::CargoTons : 0.0).Centre.Z;
+	const FVector A = From.At + From.Out * Centre, B = To.At + To.Out * Centre;
+	// the lanes: above and below the ship and the pier
+	double High = 7 * Metres, Low = -7 * Metres;
+	for (const FVoyage& V : Ships)
+		if (V.Port == Tug.Port && V.Berth == Tug.Berth)
+		{
+			High = FMath::Max(High, V.Assembly.Bounds().Max.Z * Metres);
+			Low = FMath::Min(Low, V.Assembly.Bounds().Min.Z * Metres);
+		}
+	const double Aside = 9.0;
+	const double Pier = Berth.At.IsEmpty() ? Berth.Nose.X : Berth.ArmX + 3 * Metres, Beyond = Pier + 5 * Metres + Aside;
+	TArray<FTugWay> Result;
+	auto Try = [&](const TArray<FVector>& Corners) { Result.Add(FTugWay::Plan(From, To, Corners, Tug.Gas, bLoaded)); };
+	auto Side = [](const FVector& Out) { return FMath::Abs(Out.Z) < 0.5; };
+	// along its own row there is nothing in the way, only between ship and pier the arm is there
+	if (Side(From.Out) && From.Out.Equals(To.Out, 1e-3) && FMath::Abs(From.At.X - To.At.X) < 0.1 && !(From.Out.X > 0 && From.At.X < Pier))
+		Try({A + From.Out * Aside, B + To.Out * Aside});
+	// a second storey for those that would meet somebody in the first one
+	for (int32 K = 0; K < 8; ++K)
+	{
+		const int32 First = K & 1, Last = K >> 1 & 1;
+		const double More = 9.5 + (K >> 2) * 11;
+		const double Lane[2] = {Berth.Nose.Z + High + More, Berth.Nose.Z + Low - More};
+		if ((!Side(From.Out) && (From.Out.Z < 0) != (First == 1)) || (!Side(To.Out) && (To.Out.Z < 0) != (Last == 1)))
+			continue;  // out of a row it goes straight
+		TArray<FVector> C;
+		FVector P = A;
+		if (Side(From.Out))
+			C.Add(P = A + From.Out * Aside);
+		C.Add(P = FVector(P.X, P.Y, Lane[First]));
+		const FVector End = Side(To.Out) ? B + To.Out * Aside : B;
+		if (First != Last)
+		{
+			C.Add(FVector(Beyond, End.Y, Lane[First]));
+			C.Add(FVector(Beyond, End.Y, Lane[Last]));
+		}
+		C.Add(FVector(End.X, End.Y, Lane[Last]));
+		if (Side(To.Out))
+			C.Add(End);
+		Try(C);
+	}
+	Result.Sort([](const FTugWay& L, const FTugWay& R) { return L.Seconds < R.Seconds; });
+	return Result;
+}
+
+bool FTraffic::Send(FTug& Tug, const FTugSpot& To, bool bLoaded)
+{
+	const FPortBerth& Berth = Ports[Tug.Port].Berths[Tug.Berth];
+	TArray<const FTug*, TInlineAllocator<32>> Others;
+	for (const FTug& O : Tugs)
+		if (const FPortBerth& Its = Ports[O.Port].Berths[O.Berth]; &O != &Tug && O.Port == Tug.Port && Its.Side == Berth.Side && FMath::Abs(Its.Nose.X - Berth.Nose.X) < 100)
+			Others.Add(&O);
+	constexpr double Look = 0.25;
+	for (const FTugWay& Way : Roads(Tug, To, bLoaded))
+	{
+		TArray<FTug::FPose, TInlineAllocator<256>> Mine;
+		FTug Self = Tug;
+		Self.Start(Way);
+		for (double T = 0; T < Way.Seconds + Look; T += Look)
+			Mine.Add(Self.Pose(T));
+		bool bFree = true;
+		for (const FTug* O : Others)
+		{
+			// also the time after it has arrived, while the other one still flies
+			const int32 Steps = FMath::Max(Mine.Num(), O->Flies() ? FMath::CeilToInt((O->Way.Seconds - O->Time) / Look) + 1 : 0);
+			const FTug::FPose Sits = O->Pose(0);
+			for (int32 I = 0; I < Steps && bFree; ++I)
+				bFree = !FTug::TooNear(Mine[FMath::Min(I, Mine.Num() - 1)], O->Flies() ? O->Pose(I * Look) : Sits);
+			if (!bFree)
+				break;
+		}
+		if (!bFree)
+			continue;
+		if (Tug.On != INDEX_NONE)
+			(Tug.bOnShip ? Ships[Tug.Ship].bTaken[Tug.On] : Ports[Tug.Port].Berths[Tug.Berth].bTaken[Tug.On]) = false;
+		Tug.On = INDEX_NONE;
+		Tug.Stuck = 0;
+		Tug.Start(Way);
+		return true;
+	}
+	return false;
+}
+
+bool FTraffic::Order(FTug& Tug, int32 Index, bool bToShip)
 {
 	FVoyage& Ship = Ships[Index];
-	FPortBerth& Berth = Ports[Ship.Port].Berths[Ship.Berth];
-	FMove M;
-	M.Ship = Index;
-	M.Number = ++Moved;
-	M.bToShip = bToShip;
-	M.Hold = Hold;
-	M.Place = Place;
-	int32& From = bToShip ? Berth.Goods[Place] : Ship.Goods[Hold];
-	M.Good = From;
-	From = INDEX_NONE;
-	Ship.bTaken[Hold] = Berth.bTaken[Place] = true;
-	// Out of the ship, across, and to the pier. A place on top is left upwards, one below downwards, one at the side both ways. Those that come fly higher than those that go.
-	const FPart& P = Ship.Assembly.Parts[Ship.Holds[Hold]];
-	const FVector InShip = (FVector(P.At) + FVector(P.Size) / 2) * Metres;
-	const FVector A = Ship.Flight.Nose(Ship.Body) + Ship.Flight.Turned(InShip), B = Berth.At[Place];
-	const double High = bToShip ? 14 : 20, AtPier = B.Z + (Berth.bLow[Place] ? -High : High) - (B.Z - Berth.Nose.Z);
-	const bool bTop = P.At.Z >= 2, bBelow = P.At.Z + P.Size.Z <= -2;
-	const double AtShip = bTop ? Berth.Nose.Z + High : bBelow ? Berth.Nose.Z - High : AtPier;
-	M.Way = {A, FVector(A.X, A.Y, AtShip)};
-	if (AtShip != AtPier)  // around the pier
+	const TArray<int32>& Makes = Ports[Tug.Port].Makes;
+	FPortBerth& Berth = Ports[Tug.Port].Berths[Tug.Berth];
+	TArray<int32> Holds, Places;
+	for (int32 I = 0; I < Ship.Goods.Num(); ++I)
+		if (!Ship.bTaken[I] && (bToShip ? Ship.Goods[I] == INDEX_NONE : Ship.Goods[I] != INDEX_NONE && !Makes.Contains(Ship.Goods[I])))
+			Holds.Add(I);
+	for (int32 I = 0; I < Berth.Goods.Num(); ++I)
+		if (!Berth.bTaken[I] && (bToShip ? Berth.Goods[I] != INDEX_NONE && Makes.Contains(Berth.Goods[I]) : Berth.Goods[I] == INDEX_NONE))
+			Places.Add(I);
+	if (Holds.IsEmpty() || Places.IsEmpty())
+		return false;
+	auto Near = [](const FTugSpot& A, const FTugSpot& B) { return FVector::Dist(A.At + A.Out * 9, B.At + B.Out * 9); };
+	auto Spot = [&](bool bOnShip, int32 I) { return bOnShip ? HoldSpot(Ship, I) : Berth.Spots[I]; };
+	// Two tugs could wait for each other for ever: each on a container beside the place where the other one wants to go. So nobody takes an order beside the places of another one.
+	auto Alone = [&](const FTugSpot& S)
 	{
-		const double Past = B.X + 14;
-		M.Way.Add(FVector(Past, B.Y, AtShip));
-		M.Way.Add(FVector(Past, B.Y, AtPier));
+		return !Algo::AnyOf(Tugs, [&](const FTug& O)
+		{
+			if (&O == &Tug || O.Port != Tug.Port || O.Berth != Tug.Berth || O.bHome)
+				return false;
+			return FTug::TooNear(FTug::Sits(S, false), FTug::Sits(O.Spot, false)) || (O.bOrder && FTug::TooNear(FTug::Sits(S, false), FTug::Sits(O.bToShip ? HoldSpot(Ship, O.Hold) : Berth.Spots[O.Place], false)));
+		});
+	};
+	Holds.RemoveAll([&](int32 I) { return !Alone(Spot(true, I)); });
+	Places.RemoveAll([&](int32 I) { return !Alone(Spot(false, I)); });
+	if (Holds.IsEmpty() || Places.IsEmpty())
+		return false;
+	TArray<int32>& From = bToShip ? Places : Holds;
+	TArray<int32>& To = bToShip ? Holds : Places;
+	// in the same row of the pier two tugs would wait for each other, and there is space enough
+	auto Shared = [&](bool bOnShip, int32 I)
+	{
+		return !bOnShip && Algo::AnyOf(Tugs, [&](const FTug& O)
+		{
+			return &O != &Tug && O.Port == Tug.Port && O.Berth == Tug.Berth && !O.bHome && O.Place != INDEX_NONE && FMath::Abs(Berth.At[O.Place].Y - Berth.At[I].Y) < 9.5;
+		}) ? 60.0 : 0.0;
+	};
+	Algo::SortBy(From, [&](int32 I) { return Near(Tug.Spot, Spot(!bToShip, I)) + Shared(!bToShip, I); });
+	for (int32 K = 0; K < FMath::Min(4, From.Num()); ++K)
+	{
+		// a few that are far from each other, if the nearest is where another tug works
+		const int32 Source = From[K * From.Num() / 4 < From.Num() ? K * From.Num() / 4 : K];
+		const FTugSpot Begin = Spot(!bToShip, Source);
+		if (!Send(Tug, Begin, false))
+			continue;
+		const int32* Target = Algo::MinElementBy(To, [&](int32 I) { return Near(Begin, Spot(bToShip, I)) + Shared(bToShip, I); });
+		Tug.Ship = Index;
+		Tug.bToShip = bToShip;
+		Tug.bOrder = true;
+		Tug.Hold = bToShip ? *Target : Source;
+		Tug.Place = bToShip ? Source : *Target;
+		Ship.bTaken[Tug.Hold] = Berth.bTaken[Tug.Place] = true;
+		return true;
 	}
-	M.Way.Add(FVector(B.X, B.Y, AtPier));
-	M.Way.Add(B);
-	if (bToShip)
-		Algo::Reverse(M.Way);
-	for (int32 I = 1; I < M.Way.Num(); ++I)
-		M.Length += FVector::Dist(M.Way[I - 1], M.Way[I]);
-	M.Seconds = M.Length / 3.0;
-	Moves.Add(M);
+	return false;
+}
+
+void FTraffic::Direct(FTug& Tug)
+{
+	Tug.Wait = 1;  // if nothing comes of it, it asks again in a second
+	FPortBerth& Berth = Ports[Tug.Port].Berths[Tug.Berth];
+	if (Tug.bOrder)
+	{
+		// it sits on the container that it has to bring
+		FVoyage& Ship = Ships[Tug.Ship];
+		int32& Source = Tug.bToShip ? Berth.Goods[Tug.Place] : Ship.Goods[Tug.Hold];
+		if (Send(Tug, Tug.bToShip ? HoldSpot(Ship, Tug.Hold) : Berth.Spots[Tug.Place], true))
+		{
+			Tug.Good = Source;
+			Source = INDEX_NONE;
+		}
+		return;
+	}
+	const int32 Index = Ships.IndexOfByPredicate([&](const FVoyage& V) { return V.Port == Tug.Port && V.Berth == Tug.Berth && V.Stage == EStage::Trading && V.Next <= 0; });
+	if (Index != INDEX_NONE && (Tug.bHome ? Tug.Gas >= FTug::Full : Tug.Gas > FTug::Low))
+	{
+		// from the pier it takes something along to the ship, and from the ship something back
+		const bool bFirst = Tug.On != INDEX_NONE && !Tug.bOnShip;
+		if (Order(Tug, Index, bFirst) || Order(Tug, Index, !bFirst))
+			return;
+	}
+	// nothing to do, or it stands in the way of somebody
+	if (!Tug.bHome && (Tug.Gas <= FTug::Low || Index == INDEX_NONE || (Tug.Stuck += 1) > 3))
+		Send(Tug, Tug.Home, false);
 }
 
 void FTraffic::Trade(int32 Index)
 {
 	FVoyage& Ship = Ships[Index];
-	FPort& Port = Ports[Ship.Port];
-	FPortBerth& Berth = Port.Berths[Ship.Berth];
+	const FPort& Port = Ports[Ship.Port];
 	Ship.Reactor = FMath::Max(0.0, Ship.Reactor - Tick / WarmUp);
 	if ((Ship.Next -= Tick) > 0)
 		return;
-	Ship.Flight.Water = FMath::Min(Ship.FullWater, Ship.Flight.Water + Ship.FullWater * PerContainer / 60);  // tanks are filled at the same time
-	Ship.Next = PerContainer;
-	int32 Full = INDEX_NONE, Empty = INDEX_NONE, Free = INDEX_NONE, ForSale = INDEX_NONE;
-	for (int32 I = Ship.Goods.Num() - 1; I >= 0; --I)
-		if (!Ship.bTaken[I])
-		{
-			if (Ship.Goods[I] == INDEX_NONE)
-				Empty = I;
-			else if (!Port.Makes.Contains(Ship.Goods[I]))
-				Full = Full == INDEX_NONE ? I : Full;  // the last one first
-		}
-	for (int32 I = Berth.Goods.Num() - 1; I >= 0; --I)
-		if (!Berth.bTaken[I])
-		{
-			if (Berth.Goods[I] == INDEX_NONE)
-				Free = I;
-			else if (Port.Makes.Contains(Berth.Goods[I]))
-				ForSale = I;
-		}
-	if (Full != INDEX_NONE && Free != INDEX_NONE)
-		StartMove(Index, false, Full, Free);
-	else if (Empty != INDEX_NONE && ForSale != INDEX_NONE)
-		StartMove(Index, true, Empty, ForSale);
-	else if (Full == INDEX_NONE && Empty == INDEX_NONE && !Ship.bTaken.Contains(true) && Ship.Flight.Water >= Ship.FullWater)
-	{
-		Weigh(Ship);
-		Ship.Flight.Position = DockedCentre(Ship);
-		++Ship.Leg;
-		Ship.Flown = 0;
-		Go(Ship, EStage::Waiting);
-	}
+	Ship.Flight.Water = FMath::Min(Ship.FullWater, Ship.Flight.Water + Ship.FullWater * Tick / Filling);  // tanks are filled at the same time
+	// it leaves when everything is changed and all tugs are at home
+	for (int32 Good : Ship.Goods)
+		if (Good == INDEX_NONE || !Port.Makes.Contains(Good))
+			return;
+	for (const FTug& T : Tugs)
+		if (T.Port == Ship.Port && T.Berth == Ship.Berth && !T.bHome)
+			return;
+	if (Ship.Flight.Water < Ship.FullWater)
+		return;
+	Weigh(Ship);
+	Ship.Flight.Position = DockedCentre(Ship);
+	++Ship.Leg;
+	Ship.Flown = 0;
+	Go(Ship, EStage::Waiting);
 }
 
 void FTraffic::Fly(int32 Index)
@@ -628,9 +788,9 @@ FString FTraffic::Tell(const FVoyage& Ship) const
 	case EStage::Trading:
 	{
 		bool bIn = false, bOut = false;
-		for (const FMove& M : Moves)
-			if (&Ships[M.Ship] == &Ship)
-				(M.bToShip ? bIn : bOut) = true;
+		for (const FTug& T : Tugs)
+			if (T.bOrder && &Ships[T.Ship] == &Ship)
+				(T.bToShip ? bIn : bOut) = true;
 		return FString::Printf(TEXT("%s, %s"), bOut ? TEXT("Unloading") : bIn ? TEXT("Loading") : TEXT("Docked"), *Load);
 	}
 	case EStage::Waiting: return TEXT("Ready to leave");
