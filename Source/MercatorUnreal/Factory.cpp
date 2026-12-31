@@ -266,6 +266,11 @@ double FFactory::Acceleration(const FAssembly& Ship) const
 	return Ship.Count(Catalogue, TEXT("drive_engine")) * ThrustPerEngine / Ship.Mass(Catalogue, true);
 }
 
+FFactory::FEnergy FFactory::Energy(const FAssembly& A) const
+{
+	return {A.Count(Catalogue, TEXT("reactor")) * ReactorKilowatts, A.Count(Catalogue, TEXT("solar_panel")) * PanelKilowatts, A.Count(Catalogue, TEXT("battery")) * BatteryMegawattHours};
+}
+
 FAssembly FFactory::Ship(const FShipPlan& Plan) const
 {
 	const int32 People = Plan.Crew + Plan.Passengers;
@@ -355,6 +360,20 @@ FAssembly FFactory::Ship(const FShipPlan& Plan) const
 		};
 		const int32 Arm = Thrusters(Front, 2, FMath::Max(CargoEdge, 2 + CrewSide * Cell) + 1);
 		A.Add(Catalogue, TEXT("antenna"), FIntVector(Front + 1, -5, 2));  // beside the bridge, on the arm of the thrusters
+
+		// Solar panels in front of the cargo, far from the hot radiators. They reach as far as the arms of the thrusters, no jet hits them.
+		// Two rows on each side share a mast, that is more than enough for the crew.
+		const int32 Reach = (Arm - 2) / Cell;
+		for (int32 Panels = FMath::CeilToInt(People * AliveKilowatts / PanelKilowatts); Panels > 0; Panels -= 4 * Reach)
+			for (int32 Row = 0; Row < 2; ++Row)
+			{
+				A.Add(Catalogue, TEXT("beam"), FIntVector(X -= Cell, -2, -2));
+				for (int32 I = 0; I < Reach; ++I)
+				{
+					A.Add(Catalogue, TEXT("solar_panel"), FIntVector(X, 2 + I * Cell, 0));
+					A.Add(Catalogue, TEXT("solar_panel"), FIntVector(X, -2 - (I + 1) * Cell, 0));
+				}
+			}
 
 		for (int32 I = 0; I < Plan.Containers; ++I)
 		{
@@ -573,15 +592,16 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			P.Makes = Products[Made++ * Products.Num() / Factories(Plan)];
 
 	// energy: 2 kW for everybody, and 8 kW for the lamps over the plants
-	const double Kilowatts = Plan.People * (2.0 + 8.0 * Plan.Food);
-	const int32 Reactors = 1 + FMath::CeilToInt(Kilowatts / 5000.0);
+	const double Kilowatts = Plan.People * (LifeKilowatts + 8.0 * Plan.Food);
+	const int32 Reactors = 1 + FMath::CeilToInt(Kilowatts / ReactorKilowatts);
 	FBill Machines;
 	Machines.Add(TEXT("reactor"), Reactors);
 	Machines.Add(TEXT("gas_bottles"), 2 + Plan.Berths);
 	Machines.Add(TEXT("pump"), 2 + Reactors);
 	Machines.Add(TEXT("fuel_tank"), 2);
 	Machines.Add(TEXT("air_tank"), 2);  // for docks and bridge, the rings have their own
-	Machines.Add(TEXT("battery"), 2 + 2 * Reactors);
+	// enough to keep everybody alive for three days, or to run everything for an hour: so long it takes to start another reactor
+	Machines.Add(TEXT("battery"), FMath::Max(4, Even(FMath::CeilToInt(FMath::Max(Plan.People * AliveKilowatts * AliveHours, Kilowatts) / 1000 / BatteryMegawattHours))));
 	Machines.Add(TEXT("power_distributor"), 2 + Reactors);
 	Machines.Add(TEXT("repair_robot"), 2);
 	const int32 Wide = FMath::Max(2, Section(Machines) + 1);
@@ -592,22 +612,32 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 			if (Z != 0 || FMath::Abs(Y) > Bundle)  // the spine with its lines goes through
 				A.Add(Catalogue, TEXT("radiation_shield"), FIntVector(X - 2 * Cell + 2, Y * Cell - 2, Z * Cell - 2));
 
-	auto Wings = [&](const TCHAR* Id, int32 Count)
+	// Wings left and right of the spine, so many rows of panels in each. Between two wings is a gap.
+	auto Wings = [&](const TCHAR* Id, int32 Count, int32 Rows, int32 Least, int32 Most, int32 Gap)
 	{
-		const int32 PerSide = Catalogue.Builds(Catalogue.Find(Id)) ? Count / 2 : 0, Longest = FMath::Clamp(FMath::CeilToInt(FMath::Sqrt(PerSide * 1.0)), 4, 12);
-		for (int32 Done = 0; Done < PerSide; Done += Longest)
+		const int32 PerSide = Catalogue.Builds(Catalogue.Find(Id)) ? FMath::DivideAndRoundUp(Count, 2) : 0, Longest = FMath::Clamp(FMath::CeilToInt(FMath::Sqrt(PerSide * 1.0)), Least, Most);
+		const int32 Number = FMath::DivideAndRoundUp(PerSide, Longest * Rows);
+		for (int32 Done = 0; Done < PerSide; Done += Longest * Rows)
 		{
-			Spine(Cell);
-			for (int32 I = 0; I < FMath::Min(Longest, PerSide - Done); ++I)
-			{
-				A.Add(Catalogue, Id, FIntVector(X - Cell, Edge + I * Cell, 0));
-				A.Add(Catalogue, Id, FIntVector(X - Cell, -Edge - (I + 1) * Cell, 0));
-			}
+			if (Done > 0 && Gap > 0)
+				Spine(Gap * Cell);
+			Spine(Rows * Cell);
+			// single wings are all equally long; rows without a gap are one large area, there the last one may be shorter
+			const int32 Long = Gap > 0 ? FMath::DivideAndRoundUp(PerSide, Number * Rows) : FMath::Min(Longest, FMath::DivideAndRoundUp(PerSide - Done, Rows));
+			for (int32 Row = 1; Row <= Rows; ++Row)
+				for (int32 I = 0; I < Long; ++I)
+				{
+					A.Add(Catalogue, Id, FIntVector(X - Row * Cell, Edge + I * Cell, 0));
+					A.Add(Catalogue, Id, FIntVector(X - Row * Cell, -Edge - (I + 1) * Cell, 0));
+				}
 		}
 	};
-	Wings(TEXT("radiator"), Even(FMath::CeilToInt(Kilowatts / 120.0) + 2 * Reactors));
+	// The sun cannot replace a reactor out here, but it keeps everybody alive. The thin panels are far from the jets of the ships, so the radiators come after them.
 	Spine(Cell);
-	Wings(TEXT("solar_panel"), Even(PerPeople(Plan.People, 50, 4)));
+	Wings(TEXT("solar_panel"), FMath::CeilToInt(Plan.People * AliveKilowatts / PanelKilowatts), 2, 5, 14, 1);
+	Spine(2 * Cell);
+	Wings(TEXT("radiator"), Even(FMath::CeilToInt(Kilowatts / 120.0) + 2 * Reactors), 1, 4, 12, 0);
+	Spine(Cell);
 
 	// Docks: ships lie at right angles to the spine, the nose to it and the drive away from it. Every ship has a pier on its right.
 	const TArray<int32> Stock = Goods(Stores.Sale);
@@ -910,6 +940,8 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 	const int32 Below = RingFloors * Cell + 1, Half = Arc.Parts() / 2;
 	const int32 TanksPerSide = FMath::DivideAndRoundUp(Stores.PeopleTanks, 2 * Arcs);
 	const int32 AirPerSide = FMath::DivideAndRoundUp(PerPeople(Plan.People, PeoplePerAirTank), 2 * Arcs);
+	// batteries, because the bearing is the only way for power into a ring; up to four stand in one place
+	const int32 CellsPerSide = FMath::DivideAndRoundUp(FMath::CeilToInt32(Plan.People * LifeKilowatts * RingHours / 1000 / BatteryMegawattHours), 2 * Arcs);
 	const int32 PlacesPerSide = FMath::DivideAndRoundUp(FMath::CeilToInt32(Provisions.Num() / RackFilled), 2 * Arcs);
 	// the lamps and the people warm the ring, and no cooling gets over the bearing
 	const int32 WarmRows = FMath::DivideAndRoundUp(FMath::CeilToInt32(Kilowatts / 120.0), 2 * Arcs * RingWide);
@@ -920,7 +952,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 		const FAssemblyFrame& F = A.Frames[Frame];
 		// enough gas to stop the ring once and to start it again
 		const double Rim = (F.Ceiling + RingFloors * Cell) * Metres * FMath::Abs(F.TurnsPerMinute) * UE_DOUBLE_TWO_PI / 60;
-		double Tons = 2 * Spokes * (TanksPerSide * (WaterInTank * RingFill + 4) + AirPerSide * Catalogue.Types[Catalogue.Find(TEXT("air_tank"))].Mass + PlacesPerSide * FAssembly::CargoTons + WaterInTank / 2 + 4);
+		double Tons = 2 * Spokes * (TanksPerSide * (WaterInTank * RingFill + 4) + CellsPerSide * Catalogue.Types[Catalogue.Find(TEXT("battery"))].Mass + AirPerSide * Catalogue.Types[Catalogue.Find(TEXT("air_tank"))].Mass + PlacesPerSide * FAssembly::CargoTons + WaterInTank / 2 + 4);
 		for (const FPart& P : A.Parts)
 			Tons += P.Frame == Frame ? Catalogue.Types[P.Type].Mass : 0;
 		const int32 Bottles = FMath::Max(2, Even(FMath::CeilToInt32(2 * Tons * 1.03 * Rim / FRingKeeper::Exhaust / GasInBottles / Spokes)));
@@ -940,7 +972,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 						}
 			const int32 Buffer = FMath::Max(1, Row - 1);
 			// what is stored, the same on both sides of the spoke: tanks and containers in turn
-			enum class EStored { Water, Box, Air };
+			enum class EStored { Water, Box, Air, Power };
 			struct FStored { EStored What; int32 Number; };
 			TArray<FStored> List;
 			for (int32 W = 0, K = 0, L = 0; W < TanksPerSide || K < PlacesPerSide || L < AirPerSide;)
@@ -952,6 +984,8 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 				if (L < AirPerSide)
 					List.Add({EStored::Air, L++});
 			}
+			for (int32 N = 0; N < CellsPerSide; N += 4)  // the first ones are near the spoke, where the power arrives
+				List.Insert({EStored::Power, FMath::Min(4, CellsPerSide - N)}, 0);
 			const int32 Open = Half - WarmRows - Buffer, Rows = FMath::Min(Open, FMath::DivideAndRoundUp(List.Num(), 3));
 			checkf(Rows > 0 && List.Num() <= Rows * RingWide, TEXT("%s: no space for the stores below the rings"), *Plan.Name);
 			for (const int32 Side : {1, -1})
@@ -966,6 +1000,15 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 						if (List[I].What == EStored::Air)
 						{
 							A.Add(Catalogue, TEXT("air_tank"), Place, Frame, true);
+							continue;
+						}
+						if (List[I].What == EStored::Power)
+						{
+							FRoom Cells;
+							Cells.Height = 2;
+							for (int32 K = 0; K < List[I].Number; ++K)
+								Cells.Inside.Add(TEXT("battery"));
+							PutRoom(A, Catalogue, Cells, Place, false, false, Frame, true);
 							continue;
 						}
 						if (List[I].What == EStored::Water)

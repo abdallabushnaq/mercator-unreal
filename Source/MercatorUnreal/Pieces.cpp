@@ -218,12 +218,12 @@ TArray<FAssembly::FPiece> FAssembly::Pieces(const FCatalogue& Catalogue) const
 			}
 		}
 
-		if (T.Look == TEXT("radiator"))  // the pipes lead away from what gives them the heat, through all panels of a wing
+		if (const bool bSolar = T.Look == TEXT("solar"); bSolar || T.Look == TEXT("radiator"))  // pipes and masts lead away from what holds the wing, through all its panels
 		{
 			int32 Thin = 0, To = INDEX_NONE, Least = MAX_int32;
 			while (P.Size[Thin] == Cell)
 				++Thin;
-			auto Same = [&](int32 O) { return O != INDEX_NONE && Look(O) == TEXT("radiator"); };
+			auto Same = [&](int32 O) { return O != INDEX_NONE && Look(O) == T.Look; };
 			for (int32 S = 0; S < 6; ++S)
 			{
 				int32 Steps = 0, K = I;
@@ -238,6 +238,28 @@ TArray<FAssembly::FPiece> FAssembly::Pieces(const FCatalogue& Catalogue) const
 			if (To == INDEX_NONE)
 				To = (Thin + 1) % 3 * 2;
 			const FVector Z = Axis(P, Thin), Away = -Out(To);
+			if (bSolar)
+			{
+				Put(TEXT("solar_panel"), Z, Away);
+				const bool bInner = !Same(Sides[I][To].Part), bOuter = !Same(Sides[I][To ^ 1].Part);
+				// two rows of panels share a mast, and one of the two draws it
+				const int32 Beside = 3 - Thin - To / 2;
+				const bool bMore = Same(Sides[I][Beside * 2].Part), bLess = Same(Sides[I][Beside * 2 + 1].Part);
+				if (bMore)
+				{
+					const FVector X = Out(Beside * 2);
+					const TCHAR* End = (FVector::CrossProduct(Z, X) | Away) > 0 ? TEXT("b") : TEXT("a");
+					const TCHAR* Other = *End == TEXT('a') ? TEXT("b") : TEXT("a");
+					Put(TEXT("solar_mast"), Z, X);
+					if (bInner)
+						Put(FString(TEXT("solar_root_")) + End, Z, X);
+					if (bOuter)
+						Put(FString(TEXT("solar_tip_")) + Other, Z, X);
+				}
+				else if (!bLess && bInner)
+					Put(TEXT("solar_foot"), Z, Away);
+				continue;
+			}
 			Put(TEXT("radiator_panel"), Z, Away);
 			if (!P.bInRing && !Same(Sides[I][To].Part))
 				Put(TEXT("radiator_root"), Z, Away);

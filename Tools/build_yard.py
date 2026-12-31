@@ -106,7 +106,7 @@ return (float3(0.008, 0.035, 0.06) + paint * (h > 0.55 ? curve : text)) * 0.75;
 """
 # cells of a solar panel: dark blue, thin silver lines between them
 CELLS = """
-float2 p = P.xz / 34, f = abs(frac(p) - 0.5), w = fwidth(p) * 0.5;
+float2 p = P.xy / 32, f = abs(frac(p) - 0.5), w = fwidth(p) * 0.5;
 float edge = max(smoothstep(0.475 - w.x, 0.475 + w.x, f.x), smoothstep(0.475 - w.y, 0.475 + w.y, f.y));
 float thin = smoothstep(0.35, 0.5, abs(frac(p.y * 5) - 0.5)) * 0.10 * saturate(1 - w.y * 6);
 return lerp(float3(0.008, 0.018, 0.085) * lerp(0.75, 1.3, frac(sin(dot(floor(p), float2(12.9, 78.2))) * 43758.5)), float3(0.42, 0.45, 0.50), max(edge * 0.8, thin));

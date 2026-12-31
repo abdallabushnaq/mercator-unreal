@@ -274,7 +274,8 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, 
 			const bool bTurn = !P.IsCargo();
 			// in a room people stand upright, everything else stands on what holds it
 			const bool bBridge = Catalogue.Types[P.Type].Look == TEXT("bridge");
-			FTransform At = bBridge ? Assembly.Upright(P, Stands[I]) : bTurn ? Assembly.Place(P, Stands[I]) : FTransform(Assembly.Place(P).GetRotation());
+			const bool bSign = Catalogue.Types[P.Type].Id == TEXT("battery");  // so one can read its signs
+			FTransform At = bBridge || bSign ? Assembly.Upright(P, Stands[I]) : bTurn ? Assembly.Place(P, Stands[I]) : FTransform(Assembly.Place(P).GetRotation());
 			At.SetLocation(T.GetLocation());
 			if (Mesh)
 				Lying.FindOrAdd({P.Frame, Mesh}).Add(At);
@@ -1127,12 +1128,15 @@ void AMercatorYardHUD::DrawHUD()
 		for (int32 N : Goods)
 			Rows += N > 0;
 		const int32 Container = Catalogue.Find(TEXT("container"));
-		const double Row = FMath::Min(19.0 * Scale, (Screen.Y - 100 * Scale) / (Rows + 2)), Width = 250 * Scale;
-		Panel = FBox2D(FVector2D(Screen.X - Width - 10 * Scale, 14 * Scale), FVector2D(Screen.X - 10 * Scale, 14 * Scale + Row * (Rows + 1.7)));
+		const double Row = FMath::Min(19.0 * Scale, (Screen.Y - 100 * Scale) / (Rows + 3)), Width = 250 * Scale;
+		Panel = FBox2D(FVector2D(Screen.X - Width - 10 * Scale, 14 * Scale), FVector2D(Screen.X - 10 * Scale, 14 * Scale + Row * (Rows + 2.9)));
 		DrawRect(Back, Panel.Min.X, Panel.Min.Y, Panel.GetSize().X, Panel.GetSize().Y);
 		FVector2D At = Panel.Min + Pad;
 		Write(FString::Printf(TEXT("%s: %d blocks"), *Selected->Assembly.Name, Selected->Assembly.Parts.Num()), Name, At, Blue);
-		At.Y += Row * 1.4;
+		At.Y += Row * 1.3;
+		const FFactory::FEnergy Energy = FFactory{Catalogue}.Energy(Selected->Assembly);
+		Write(FString::Printf(TEXT("%.0f MW   sun %.0f kW   stored %.0f MWh"), Energy.Reactors / 1000, Energy.Sun, Energy.Stored), Small, At, LineColors[0]);
+		At.Y += Row * 1.3;
 		for (int32 I = 0; I < Counts.Num(); ++I)
 			if (Counts[I] > 0)
 			{
@@ -1250,6 +1254,12 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("g2-stores"), FVector::ZeroVector, 16000, 40, 10, TEXT("Town")},
 		{TEXT("g3-city"), FVector::ZeroVector, 30000, 40, 20, TEXT("City")},
 		{TEXT("g4-outpost"), FVector::ZeroVector, 14000, 50, 15, TEXT("Outpost")},
+		// solar panels and batteries
+		{TEXT("p1-panels"), FVector::ZeroVector, 14000, 125, 38, TEXT("Town")},
+		{TEXT("p2-foot"), FVector::ZeroVector, 4500, 125, 32, TEXT("Town")},
+		{TEXT("p3-city"), FVector::ZeroVector, 36000, 60, 45, TEXT("City")},
+		{TEXT("p4-hauler"), FVector::ZeroVector, 9000, 60, 40, TEXT("Hauler 1")},
+		{TEXT("p5-batteries"), FVector::ZeroVector, 5000, 40, 12, TEXT("Town")},
 		// the asteroid below, and the stones
 		{TEXT("r1-above"), FVector(0, 0, Z), 160000, 60, 50, TEXT("Town")},
 		{TEXT("r2-flat"), FVector(0, 0, Z), 150000, 40, 18, TEXT("Town")},
@@ -1310,7 +1320,12 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 
 void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 {
+	if (APlayerController* Holder = Cast<APlayerController>(Pawn.GetController()))
+		Holder->SetPause(false);  // the picture before may have stopped time
 	Super::Show(Shot, Pawn);
+	const TActorIterator<AMercatorYard> Known(GetWorld());
+	if (!Known)
+		return;
 	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 120}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 25}}, {TEXT("v2c"), {EStage::Turning, 10}}, {TEXT("v3-"), {EStage::Turning, 6}}, {TEXT("v4-"), {EStage::Leaving, 150}},
 		{TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 15}}};
 	if (const TPair<EStage, double>* To = Voyage.Find(Shot.Name.Left(3)))
@@ -1337,6 +1352,25 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				const FAssemblyFrame& Ring = B->Assembly.Frames[1];
 				B->SetRingAngle(3);
 				Pawn.View.Set(B->GetActorLocation() + FVector(Ring.X, Ring.Ceiling + 8, 0) * AMercatorBlocks::Unit, Shot.Distance, Shot.Yaw, Shot.Pitch);
+			}
+			if (B->Assembly.Name == Shot.Follow && Shot.Name.StartsWith(TEXT("p")) && Shot.Name != TEXT("p5-batteries"))
+			{
+				const FPart* First = B->Assembly.Parts.FindByPredicate([&](const FPart& P) { return P.Type == Known->Catalogue.Find(TEXT("solar_panel")); });
+				if (First)
+					Pawn.View.Set(B->GetActorTransform().TransformPosition(FVector(First->At.X, First->At.Y > 0 ? 10 : -10, 0) * AMercatorBlocks::Unit), Shot.Distance, Shot.Yaw, Shot.Pitch);
+			}
+			if (B->Assembly.Name == Shot.Follow && Shot.Name == TEXT("p5-batteries"))
+			{
+				// the first ones in a ring, turned to the side of the camera
+				const FPart* First = B->Assembly.Parts.FindByPredicate([&](const FPart& P) { return P.bInRing && P.Type == Known->Catalogue.Find(TEXT("battery")); });
+				if (APlayerController* Holder = Cast<APlayerController>(Pawn.GetController()))
+					Holder->SetPause(true);
+				if (First)
+				{
+					const FVector At = B->Assembly.Place(*First).GetLocation();
+					B->SetRingAngle(180 - FMath::RadiansToDegrees(FMath::Atan2(At.Z, At.Y)));
+					Pawn.View.Set(B->GetActorLocation() + FVector(B->Assembly.Frames[First->Frame].X + At.X, -FVector2D(At.Y, At.Z).Size(), 0) * AMercatorBlocks::Unit, Shot.Distance, Shot.Yaw, Shot.Pitch);
+				}
 			}
 			if (B->Assembly.Name == Shot.Follow && Shot.Name.StartsWith(TEXT("g")))
 			{
