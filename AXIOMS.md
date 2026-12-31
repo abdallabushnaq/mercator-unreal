@@ -23,8 +23,9 @@ Models, stations, economy and stories follow from these rules. If something in t
 6. **People settle close together.** *Decided.* The stations are one neighbourhood, so that help and trade do not take long. Over the generations
    people will spread through the whole belt, but not with 200 stations. *Proposed:* the group is 10 million km wide, the next neighbour
    is about 1 million km away.
-7. **The neighbourhood was made by people.** *Proposed, follows from 1 and 6.* Natural asteroids are further apart and drift away from each other. The
-   settlers chose small ones, about 100 m, and pushed them into a common orbit. Every new station begins with bringing home an asteroid.
+7. **The neighbourhood is one broken asteroid.** *Decided 2026-12-31.* Natural asteroids are usually far apart and drift away from each other. These ones are the
+   pieces of a larger one that broke, and still drift close together. People came because they were already there. A piece is about 2 km large and weighs
+   about 8 billion tonnes, so nobody pushes it anywhere.
    Space between the stations is still empty: from one you see the next only as a point of light.
 
 ## The economy

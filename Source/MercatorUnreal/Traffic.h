@@ -5,7 +5,7 @@
 
 /**
  * Ships that come to stations, change their containers and leave again. Without the engine: a test flies whole voyages, and the level only draws what happens here.
- * All places are in metres of the world. The spine of a station is parallel to X, its asteroid is at the end of -X, so ships come from there and leave there.
+ * All places are in metres of the world. The spine of a station is parallel to X, its asteroid is deep below it. Ships come from -X and leave to there.
  */
 
 /** One side of a harbour berth: where a ship lies, and the places for containers on its pier. */
@@ -107,7 +107,7 @@ struct FTraffic
 	static constexpr double ArmWay = 30.0, ArmForce = 200.0, ArmSpeed = 0.8;
 	/** Seconds to unfold the arm, and how fast its carriage is. */
 	static constexpr double Unfold = 8.0, Carriage = 2.0;
-	/** The main drive burns only so far from the asteroid, and ships that arrive fly so much higher than those that leave. A lane is so much higher than the one before it. */
+	/** The main drive burns only so far from the station, and ships that arrive fly so much higher than those that leave. A lane is so much higher than the one before it. */
 	static constexpr double DriveAway = 1000.0, Higher = 240.0, Storey = 40.0;
 	/** Farther than this nobody sees a ship. */
 	static constexpr double Far = 40000.0;
@@ -126,13 +126,12 @@ struct FTraffic
 	TArray<FVoyage> Ships;
 	TArray<FMove> Moves;
 
-	/** Longest is the longest ship that may come, Rock how far the asteroid reaches from At to -X, both in metres. */
-	int32 AddPort(const FStationPlan& Plan, const FAssembly& Station, const FVector& At, double Longest, double Rock);
+	/** Longest is the longest ship that may come, in metres. */
+	int32 AddPort(const FStationPlan& Plan, const FAssembly& Station, const FVector& At, double Longest);
 	int32 AddShip(const FAssembly& Ship, int32 Port, int32 Berth, double Delay);
 
-	/** Where the stations of Data/designs.json are, and how large their asteroids. In metres. */
+	/** Where the stations of Data/designs.json are, in metres. */
 	static FVector Place(int32 Station, const FAssembly& A);
-	static double Rock(const FStationPlan& Plan) { return 40 + 0.6 * FMath::Sqrt((double)Plan.People); }
 
 	/** Moves everything on, in steps that are always the same, so the speed of time changes nothing. */
 	void Advance(double Seconds);

@@ -232,7 +232,7 @@ def block_material():
 
 def distance_look():
     """What is far away is first grey, then black, see AMercatorDust. The sky is behind everything and stays."""
-    m = level.new_material("M_Distance", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM)
+    m = level.new_material("M_Distance", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
     scene = level.node(m, "SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
     depth = level.node(m, "SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH)
     fade = level.node(m, "VectorParameter", parameter_name="Fade", default_value=unreal.LinearColor(120000, 400000, 800000))
@@ -310,9 +310,69 @@ return float4(colour * 1.3, saturate(a) * Strong);
 """
 
 
+ROCK = """
+// the picture is laid on from three sides, in three sizes, so that it does not repeat. P in metres, N and the result in the space of the stone
+struct K {
+  static float3 T(Texture2D t, SamplerState s, float3 p, float3 w) { return Texture2DSample(t, s, p.yz).rgb * w.x + Texture2DSample(t, s, p.xz).rgb * w.y + Texture2DSample(t, s, p.xy).rgb * w.z; }
+  static float3 B(Texture2D t, SamplerState s, float3 p, float3 w) {
+    float2 a = Texture2DSample(t, s, p.yz).xy * 2 - 1, b = Texture2DSample(t, s, p.xz).xy * 2 - 1, c = Texture2DSample(t, s, p.xy).xy * 2 - 1;
+    return float3(0, a) * w.x + float3(b.x, 0, b.y) * w.y + float3(c, 0) * w.z; }
+};
+float3 p = P * 0.01 * Scale, n = normalize(N), w = pow(abs(n), 4);
+w /= w.x + w.y + w.z;
+// turned against each other, so that their repetitions never meet
+float3 q = float3(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x, p.z), r = float3(p.x, 0.77 * p.y + 0.64 * p.z, 0.77 * p.z - 0.64 * p.y);
+float3 p1 = p / 13, p2 = q / 83 + 0.37, p3 = r / 610 + 0.11;
+// a picture that is only a few pixels large shows its repetition, so it fades there
+float s1 = smoothstep(0.035, 0.008, length(fwidth(p1))), s2 = smoothstep(0.035, 0.008, length(fwidth(p2)));
+"""
+
+
+def rock_look():
+    """One material for the asteroids and all stones. Every copy brings its scale and its colour. See AMercatorYard::PutStones."""
+    pictures = {}
+    for key, name in (("Colour", "rock_colour"), ("Bump", "rock_normal"), ("Rough", "rock_rough")):
+        t = level.load_file(name + ".png", "/Game/Textures")[0]
+        if t.get_editor_property("srgb"):
+            t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+            t.set_editor_property("srgb", False)
+            t.set_editor_property("virtual_texture_streaming", False)
+            EAL.save_loaded_asset(t)
+        pictures[key] = t
+    m = fresh("M_Rock", tangent_space_normal=False)
+    source, target = unreal.MaterialVectorCoordTransformSource, unreal.MaterialVectorCoordTransform
+    normal = level.node(m, "Transform", transform_source_type=source.TRANSFORMSOURCE_WORLD, transform_type=target.TRANSFORM_INSTANCE)
+    level.wire(level.node(m, "VertexNormalWS"), normal)
+    base = {"P": (level.node(m, "LocalPosition"), ""), "N": (normal, ""), "Scale": (level.node(m, "PerInstanceCustomData", data_index=0, const_default_value=1), "")}
+    def feed(key):
+        return {key: (level.node(m, "TextureObjectParameter", parameter_name=key, texture=pictures[key], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), "")}
+    tint = level.node(m, "PerInstanceCustomData3Vector", data_index=1, const_default_value=unreal.LinearColor(.05, .045, .04))
+    level.end(level.custom(m, ROCK + """
+float3 a = pow(K::T(Colour, ColourSampler, p1, w), 2.2), b = pow(K::T(Colour, ColourSampler, p2, w), 2.2), c = pow(K::T(Colour, ColourSampler, p3, w), 2.2);
+float3 mean = float3(0.40, 0.335, 0.27);
+return saturate(Tint * lerp(1, a / mean, s1) * lerp(1, b / mean, 0.8 * s2) * lerp(1, c / mean, 0.8));""", {**base, **feed("Colour"), "Tint": (tint, "")}), "BASE_COLOR")
+    level.end(level.custom(m, ROCK + "return lerp(0.75, 1, K::T(Rough, RoughSampler, p1, w).r);", {**base, **feed("Rough")}, "FLOAT1"), "ROUGHNESS")
+    back = level.node(m, "Transform", transform_source_type=source.TRANSFORMSOURCE_INSTANCE, transform_type=target.TRANSFORM_WORLD)
+    level.wire(level.custom(m, ROCK + """
+float3 b2 = K::B(Bump, BumpSampler, p2, w), b3 = K::B(Bump, BumpSampler, p3, w);
+return normalize(n + K::B(Bump, BumpSampler, p1, w) * 0.9 * s1 + float3(0.8 * b2.x - 0.6 * b2.y, 0.6 * b2.x + 0.8 * b2.y, b2.z) * s2 + float3(b3.x, 0.77 * b3.y - 0.64 * b3.z, 0.64 * b3.y + 0.77 * b3.z) * 0.9);""", {**base, **feed("Bump")}), back)
+    level.end(back, "NORMAL")
+    constant(m, .25, "SPECULAR")
+    look = level.finish(m)
+    for name in ["asteroid"] + ["rock_%d" % i for i in range(1, 8)]:
+        mesh = level.load_mesh(name)
+        mesh.set_material(0, look)
+        nanite = mesh.get_editor_property("nanite_settings")
+        if not nanite.get_editor_property("enabled"):
+            nanite.set_editor_property("enabled", True)
+            mesh.set_editor_property("nanite_settings", nanite)
+        EAL.save_loaded_asset(mesh)
+
+
 def path_looks():
     """The ways of the ships on a plane below them, and the text that lies on it. See AMercatorPath."""
-    flat = {"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "two_sided": True, "use_translucency_vertex_fog": False}
+    flat = {"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "two_sided": True, "use_translucency_vertex_fog": False,
+            "translucency_pass": unreal.MaterialTranslucencyPass.MTP_AFTER_DOF}  # drawn after the fade of M_Distance, or an asteroid behind a line makes it black
     m = level.new_material("M_Path", used_with_instanced_static_meshes=True, **flat)
     def data(*indices):
         parts = [level.node(m, "PerInstanceCustomData", data_index=i) for i in indices]
@@ -403,6 +463,7 @@ def main():
     beacon()
     distance_look()
     path_looks()
+    rock_look()
     components(FINISHED + shapes())
     level.load_mesh("container")
     put = empty_level(LEVEL)

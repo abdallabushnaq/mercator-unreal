@@ -28,8 +28,8 @@ double FMove::Done() const
 FVector FTraffic::Place(int32 Station, const FAssembly& A)
 {
 	// the middle station lies in the middle of the picture
-	const double Rows[] = {-900, 0, 1400};  // all lanes of two stations fit between them
-	return FVector(-A.Bounds().GetCenter().X * Metres, Station < 3 ? Rows[Station] : Rows[2] + (Station - 2) * 900.0, FStrategyCamera::Plane / 100);
+	const double Rows[] = {-2600, 0, 2900};  // their asteroids do not touch, and all lanes fit between them
+	return FVector(-A.Bounds().GetCenter().X * Metres, Station < 3 ? Rows[Station] : Rows[2] + (Station - 2) * 2900.0, FStrategyCamera::Plane / 100);
 }
 
 bool FTraffic::Skip(int32 Ship, EStage Stage, double More)
@@ -48,14 +48,14 @@ bool FTraffic::Skip(int32 Ship, EStage Stage, double More)
 	return false;
 }
 
-int32 FTraffic::AddPort(const FStationPlan& Plan, const FAssembly& Station, const FVector& At, double Longest, double Rock)
+int32 FTraffic::AddPort(const FStationPlan& Plan, const FAssembly& Station, const FVector& At, double Longest)
 {
 	FPort& Port = Ports.AddDefaulted_GetRef();
 	Port.Name = Plan.Name;
 	Port.At = At;
 	for (const FString& M : Plan.Makes)
 		Port.Makes.Add(Catalogue->FindGood(M));
-	Port.Safe = At.X - 2 * Rock - DriveAway;
+	Port.Safe = At.X - DriveAway;
 	double Ring = 0, Nose = 0;
 	for (int32 F = 1; F < Station.Frames.Num(); ++F)
 		Ring = FMath::Max(Ring, (Station.Frames[F].Ceiling + FFactory::RingFloors * MercatorGrid::Cell + 2) * Metres);
@@ -116,8 +116,9 @@ int32 FTraffic::AddShip(const FAssembly& Ship, int32 InPort, int32 InBerth, doub
 			V.Goods.Add(Ship.Parts[I].Good);
 			V.bTaken.Add(false);
 		}
-	// Every lane has its own direction. All together they spread like a fan, so no way crosses another one.
-	V.Course = UE_DOUBLE_PI - FMath::DegreesToRadians(FMath::Clamp(Ports[InPort].Berths[InBerth].Lane / 60, -60.0, 60.0));
+	// Every lane has its own direction. The lanes of a station spread like a fan, and stations side by side look a little away from each other, so no way crosses another one.
+	const double Middle = Ports[InPort].At.Y;
+	V.Course = UE_DOUBLE_PI - FMath::DegreesToRadians(FMath::Clamp(Middle / 100, -40.0, 40.0) + (Ports[InPort].Berths[InBerth].Lane - Middle) / 60);
 	// the arm holds the fixture on the side of the pier
 	const int32 Way = Ports[InPort].Berths[InBerth].Side;
 	for (const FPart& P : Ship.Parts)

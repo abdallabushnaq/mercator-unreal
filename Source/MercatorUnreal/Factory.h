@@ -19,6 +19,9 @@ struct FStationPlan
 	/** Colour of the dust from its asteroid, and how thick it is. */
 	FLinearColor Dust = FLinearColor(1.0f, 0.95f, 0.88f);
 	double Thick = 1;
+	/** The asteroid below it: diameter in metres, and its colour. */
+	double AsteroidSize = 2000;
+	FLinearColor AsteroidColour = FLinearColor(0.05f, 0.045f, 0.04f);
 	/** The part of its own food that it grows. */
 	double Food = 1.0;
 	int32 Berths = 4;

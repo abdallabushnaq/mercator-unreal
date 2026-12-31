@@ -59,9 +59,10 @@ Everything is made by scripts, so nothing has to be repeated by hand:
 | `Tools/make_surfaces.py` (Blender 4.5) | pictures of hull plates, scratches and dirt |
 | `Tools/make_models.py` (Blender 4.5) | the flames and the ball for sky and planet |
 | `Tools/make_sky.py` (Blender 4.5) | the pictures of the stars and of the planet |
+| `Tools/get_rocks.py`, `Tools/make_rocks.py` (Python with numpy, scipy, Pillow) | the asteroid and the stones; `Tools/build.sh rocks` downloads the originals (395 MB) to `Raw/`. The results are in the repository |
 | `Tools/build_level.py` (inside Unreal) | imports `Models/`, materials, light and the level from `Data/made-up-world.json` |
 
-`Tools/build.sh models|components|code|level|yard|studio|test|shots|yardshots|studioshots|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera to `Saved/Shots`
+`Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera to `Saved/Shots`
 together with the frames per second. Close the editor first.
 `python Tools/camera_test.py` checks in the open editor that the keys move, zoom and reset the camera. **`level` replaces the level and the materials**, so changes made by hand in the editor are lost.
 
@@ -71,3 +72,6 @@ A model made by hand can replace any of these: export it as `Models/tower.glb`, 
 ## Licence
 
 Apache 2.0, see [LICENSE](LICENSE).
+
+The asteroid is made from the shape model of Bennu, NASA's Scientific Visualization Studio, https://svs.gsfc.nasa.gov/5069. NASA does not endorse this game.
+The stones (`moon_rock_01` to `07`) and the surface (`rock_boulder_dry`) are from [Poly Haven](https://polyhaven.com), CC0.

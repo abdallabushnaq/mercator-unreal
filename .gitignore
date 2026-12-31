@@ -20,3 +20,6 @@ Models/dock.glb
 Models/top.glb
 # pictures of other games to look at, they are not ours to publish
 reference/
+
+# downloaded originals, Tools/get_rocks.py
+/Raw/

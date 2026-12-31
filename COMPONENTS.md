@@ -22,7 +22,7 @@ dock. Large things consist of several equal components: a bigger ship has more e
 **Why not start the drive after 1 km?** The jet of a hauler carries 12 GW. At 1 km it would still hit with about 120 kW/m², 90 times the sunlight at Earth.
 Radiation also goes to the sides: next to the jet, a person without protection would get a deadly dose within minutes. At 10 km both are 100
 times weaker. The ship also never points the jet at a station, and people go inside while a drive starts.
-*Open:* in the level Yard the drive already burns 1 km beyond the asteroid, because nobody could see it at 10 km.
+*Open:* in the level Yard the drive already burns 1 km beyond the station, because nobody could see it at 10 km.
 
 | A hauler with 20 containers | Full | Empty |
 |---|---|---|
@@ -46,14 +46,16 @@ A ship cannot simply dock at a turning ring: the rim moves with about 30 m/s. So
 ```
             ship  | ship  |                 ||  ||
              |    |  |    |                 ||  ||
- (asteroid)==+=======+=======================  = =   spine, seen from above
+     mines ==+=======+=======================  = =   spine, seen from above; the asteroid is deep below
              |    |  |    |                 ||  ||
             ship  | ship  |                 ||  ||
      industry,     piers with       gap     rings that turn
      energy        containers
 ```
 
-- **The spine stands still.** It is a long beam in the axis of the ring. One end is fixed to the asteroid, whose own rotation was stopped.
+- **The spine stands still.** It is a long beam in the axis of the ring. It is not fixed to anything.
+- **The asteroid is far below** (*decided*), about 2 km large, its highest point 450 m under the spine. The station goes around it once in about five hours, so nobody sees it move.
+  The gravity of the asteroid is 20,000 times weaker than on Earth. Small craft will bring ice and ore up to the mines at the end of the spine (*open*, they do not exist yet).
 - **Docks sit left and right of the spine** (*decided*), so that everything is visible from above. A ship lies at right angles to the spine, the nose at the
   station and the drive away from it. Beside every ship is a pier with a rail, a crane and containers. More berths make the spine longer.
 - **The rings stand at the far end** (*decided*), behind a gap of 0.8 times their radius. So the wheel never hides a dock in the normal view from above.

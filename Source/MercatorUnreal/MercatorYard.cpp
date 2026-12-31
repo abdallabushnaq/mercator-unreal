@@ -662,16 +662,18 @@ void AMercatorYard::BeginPlay()
 	{
 		const FAssembly& A = Ships.Add(Plan.Name, Factory.Ship(Plan));
 		Longest = FMath::Max(Longest, A.Bounds().GetSize().X * MercatorGrid::Metres);
-		Put(A, FVector(X += 9000, -170000, FStrategyCamera::Plane), 90, FString::Printf(TEXT("%d blocks   %d containers   %d engines"), A.Parts.Num(), Plan.Containers, A.Count(Catalogue, TEXT("drive_engine"))));
+		Put(A, FVector(X += 9000, -130000, FStrategyCamera::Plane), 90, FString::Printf(TEXT("%d blocks   %d containers   %d engines"), A.Parts.Num(), Plan.Containers, A.Count(Catalogue, TEXT("drive_engine"))));
 	}
 
 	Traffic.Catalogue = &Catalogue;
+	TArray<FStone> Asteroids;
+	TArray<FBox> Around;
 	for (int32 I = 0; I < Designs.Stations.Num(); ++I)
 	{
 		const FStationPlan& Plan = Designs.Stations[I];
 		const FAssembly A = Factory.Station(Plan);
 		const FVector At = FTraffic::Place(I, A) * 100;
-		const int32 Port = Traffic.AddPort(Plan, A, At / 100, Longest, FTraffic::Rock(Plan));
+		const int32 Port = Traffic.AddPort(Plan, A, At / 100, Longest);
 		const FAssemblyFrame& Ring = A.Frames[1];
 		AMercatorBlocks* Built = Put(A, At, 0, FString::Printf(TEXT("%d people   %d blocks   %s, one turn in %.0f seconds   makes %s"), Plan.People, A.Parts.Num(),
 			A.Frames.Num() == 2 ? TEXT("1 ring") : *FString::Printf(TEXT("%d rings"), A.Frames.Num() - 1), 60.0 / FMath::Abs(Ring.TurnsPerMinute), *FString::Join(Plan.Makes, TEXT(", "))), true);
@@ -680,14 +682,8 @@ void AMercatorYard::BeginPlay()
 		Built->Dust = Plan.Dust;
 		Built->Thick = Plan.Thick;
 
-		// its asteroid is not a component, only a stone for now
-		const double Radius = FTraffic::Rock(Plan);
-		AStaticMeshActor* Stone = GetWorld()->SpawnActor<AStaticMeshActor>(At - FVector(Radius * 98, 0, 0), FRotator::ZeroRotator);
-		Scenery.Add(Stone);
-		Stone->SetMobility(EComponentMobility::Movable);
-		Stone->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere")));
-		Stone->GetStaticMeshComponent()->SetMaterial(0, BlockMaterial());
-		Stone->SetActorScale3D(FVector(2, 1.7, 1.5) * Radius);
+		Around.Add(FDebris::Around(A, At / 100));
+		Asteroids.Add(FDebris::Asteroid(Plan, FVector(At.X / 100 + A.Bounds().GetCenter().X * MercatorGrid::Metres, At.Y / 100, At.Z / 100), I));
 
 		for (int32 S = 0; S < FMath::Min(Plan.Docked.Num(), A.Berths.Num()); ++S)
 			if (const FAssembly* Ship = Ships.Find(Plan.Docked[S]))
@@ -698,8 +694,38 @@ void AMercatorYard::BeginPlay()
 				Flying.Add(Put(Named, At + FVector(A.Berths[S].Nose) * Unit, A.Berths[S].Side > 0 ? -90 : 90, FString(), true));
 			}
 	}
+	PutStones(Asteroids, Around);
 	Draw();
 	UE_LOG(LogMercatorYard, Display, TEXT("YARD has %d ships and %d stations"), Designs.Ships.Num(), Designs.Stations.Num());
+}
+
+void AMercatorYard::PutStones(TArray<FStone> Stones, TConstArrayView<FBox> Around)
+{
+	Stones.Append(FDebris::Scatter(TArray<FStone>(Stones), Around, FStrategyCamera::Plane / 100, FDebris::Many, 7));
+	AActor* Field = GetWorld()->SpawnActor<AActor>();
+	Scenery.Add(Field);
+	USceneComponent* Root = NewObject<USceneComponent>(Field);
+	Field->SetRootComponent(Root);
+	Root->RegisterComponent();
+	TArray<UInstancedStaticMeshComponent*> Shapes;
+	for (int32 I = 0; I <= FDebris::Shapes; ++I)
+	{
+		const FString Name = I == 0 ? FString(TEXT("asteroid")) : FString::Printf(TEXT("rock_%d"), I);
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Field);
+		C->SetupAttachment(Root);
+		C->SetStaticMesh(Shape(Name));
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetNumCustomDataFloats(4);
+		C->RegisterComponent();
+		Shapes.Add(C);
+	}
+	for (const FStone& S : Stones)
+	{
+		// the model of the asteroid is 1000 m large, the others 1 m
+		const float Scale = S.Shape == 0 ? S.Size / 1000 : S.Size, Data[] = {Scale, S.Colour.R, S.Colour.G, S.Colour.B};
+		const int32 I = Shapes[S.Shape]->AddInstance(FTransform(S.Turn, S.At * 100, FVector(Scale)));
+		Shapes[S.Shape]->SetCustomData(I, Data);
+	}
 }
 
 AMercatorBlocks* AMercatorYard::OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const
@@ -1132,23 +1158,30 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 {
 	const double Z = FStrategyCamera::Plane;
 	return {
+		// the asteroid below, and the stones
+		{TEXT("r1-above"), FVector(0, 0, Z), 160000, 60, 50, TEXT("Town")},
+		{TEXT("r2-flat"), FVector(0, 0, Z), 150000, 40, 18, TEXT("Town")},
+		{TEXT("r3-city"), FVector(0, 290000, Z), 260000, 120, 35, TEXT("City")},
+		{TEXT("r4-stones"), FVector(-60000, 60000, Z - 30000), 40000, 60, 25, TEXT("Town")},
+		{TEXT("r5-outpost"), FVector(0, -260000, Z), 90000, 60, 40, TEXT("Outpost")},
+		{TEXT("r6-ground"), FVector(0, 0, Z - 50000), 30000, 60, 35, TEXT("Town")},
 		// farther and farther away: the map
 		{TEXT("t1-near"), FVector(-60000, 0, Z), 250000, 60, 45, TEXT("Hauler 1")},
-		{TEXT("t2-map"), FVector(-60000, 30000, Z), 560000, 60, 50, TEXT("Hauler 1")},
+		{TEXT("t2-map"), FVector(-60000, 30000, Z), 900000, 60, 50, TEXT("Hauler 1")},
 		{TEXT("t3-farther"), FVector(-900000, 0, Z), 2500000, 60, 55, TEXT("Hauler 1")},
 		{TEXT("t4-farthest"), FVector(-1800000, 0, Z), 9000000, 60, 60, TEXT("Hauler 1")},
-		{TEXT("y1-all"), FVector(0, 70000, Z), 338000, 90, 52, TEXT("City")},
+		{TEXT("y1-all"), FVector(0, 0, Z), 338000, 90, 52, TEXT("City")},
 		{TEXT("y2-town"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town")},
 		{TEXT("y3-town-side"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town")},
 		{TEXT("y4-town-docks"), FVector(-14000, 0, Z), 38000, 70, 45, TEXT("Hauler 1")},
 		{TEXT("y4b-town-stores"), FVector(6000, 0, Z - 2500), 42000, 60, 22, TEXT("Town")},
-		{TEXT("y5-city"), FVector(0, 140000, Z), 190000, 90, 52, TEXT("City")},
-		{TEXT("y6-outpost"), FVector(0, -90000, Z), 80000, 60, 45, TEXT("Outpost")},
-		{TEXT("y7-ships"), FVector(4500, -176000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
-		{TEXT("y8-hauler"), FVector(0, -175000, Z), 20000, 50, 38, TEXT("Hauler")},
-		{TEXT("y8f-nose"), FVector(0, -170500, Z), 5000, 235, 30, TEXT("Hauler")},
-		{TEXT("y8g-hull"), FVector(-600, -170800, Z), 4200, 50, 32, TEXT("Hauler")},
-		{TEXT("y8h-passengers"), FVector(9000, -171400, Z), 5800, 235, 34, TEXT("Passenger ship")},
+		{TEXT("y5-city"), FVector(0, 290000, Z), 190000, 90, 52, TEXT("City")},
+		{TEXT("y6-outpost"), FVector(0, -260000, Z), 80000, 60, 45, TEXT("Outpost")},
+		{TEXT("y7-ships"), FVector(4500, -136000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
+		{TEXT("y8-hauler"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler")},
+		{TEXT("y8f-nose"), FVector(0, -130500, Z), 5000, 235, 30, TEXT("Hauler")},
+		{TEXT("y8g-hull"), FVector(-600, -130800, Z), 4200, 50, 32, TEXT("Hauler")},
+		{TEXT("y8h-passengers"), FVector(9000, -131400, Z), 5800, 235, 34, TEXT("Passenger ship")},
 		{TEXT("y8b-ring"), FVector::ZeroVector, 17000, 200, 26, TEXT("Town"), TEXT("Pause")},
 		{TEXT("y8i-farm"), FVector::ZeroVector, 6500, 70, 30, TEXT("Town"), TEXT("Pause")},
 		{TEXT("y8j-ring-floor"), FVector::ZeroVector, 14000, 65, 30, TEXT("Town"), TEXT("Pause")},
@@ -1174,7 +1207,7 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("v8-docking"), FVector::ZeroVector, 24000, 40, 35, TEXT("Hauler 1")},
 		// every one of these presses L once: first power, then water
 		{TEXT("y10-power"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town"), TEXT("L")},
-		{TEXT("y11-water"), FVector(0, -175000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
+		{TEXT("y11-water"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
 		// the last one, because time stays fast
 		{TEXT("z1-fast"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town"), TEXT("T")},
 	};

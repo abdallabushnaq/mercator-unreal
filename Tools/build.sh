@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tools/build.sh models|components|shapes|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|all      (Git Bash). UE can point to another place of the engine.
+# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|all      (Git Bash). UE can point to another place of the engine.
 set -o pipefail
 UE="${UE:-/f/Epic Games/UE_5.9}"
 cd "$(dirname "$0")/.." || exit 1
@@ -14,6 +14,8 @@ models() { make make_station ring_a ring_b spoke & make make_station ring_c towe
 components() { local all=("$@"); [ ${#all[@]} = 0 ] && all=(beam_detail_water beam_detail_gas beam_detail_power); make make_components "${all[@]}"; }
 # the base shapes of all components, or only the ones that are named
 shapes() { "$BLENDER" --background --factory-startup --python-exit-code 1 --python Tools/make_shapes.py -- "$@" 2>&1 | grep -E '^MODEL|Error'; }
+# the asteroid and the stones; the first time it downloads 395 MB
+rocks() { python Tools/get_rocks.py && python Tools/make_rocks.py; }
 code()  { "$UE/Engine/Build/BatchFiles/Build.bat" MercatorUnrealEditor Win64 Development -Project="$P" -WaitMutex | tail -25; }
 level() { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_level.py" -AllowCommandletRendering $FAST -abslog="$ROOT/Saved/Logs/level.txt" > /dev/null 2>&1
           grep -E 'LogPython: (MESH|LEVEL|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/level.txt | grep -v LogInit | cut -c1-260 | head -40; grep -q 'LEVEL built' Saved/Logs/level.txt; }
@@ -43,6 +45,6 @@ closeups() { mkdir -p Saved/StudioShots; rm -f Saved/StudioShots/c-*.png
           done; wait
           grep -hE 'SHOTS|Error: ' Saved/Logs/closeups?.txt | cut -c1-260 | head -20; whole closeups0; whole closeups1; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; studio) studio;; studioshots) studioshots;; closeups) closeups;; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots;; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups;; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots;; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac

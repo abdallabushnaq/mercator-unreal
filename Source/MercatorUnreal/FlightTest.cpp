@@ -78,7 +78,7 @@ bool FTrafficTest::RunTest(const FString&)
 	for (const FStationPlan& Plan : Designs.Stations)
 	{
 		const FAssembly Station = Factory.Station(Plan);
-		const int32 Port = Traffic.AddPort(Plan, Station, FTraffic::Place(Traffic.Ports.Num(), Station), Longest, FTraffic::Rock(Plan));
+		const int32 Port = Traffic.AddPort(Plan, Station, FTraffic::Place(Traffic.Ports.Num(), Station), Longest);
 		for (int32 I = 0; I < Plan.Docked.Num(); ++I)
 			Traffic.AddShip(Ships[Plan.Docked[I]], Port, I, 5 + I * 10);
 	}

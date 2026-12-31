@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Debris.h"
 #include "Factory.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -141,6 +142,8 @@ private:
 	void Draw();
 	void DrawArms();
 	void DrawMap();
+	/** The asteroids and everything that floats around them. */
+	void PutStones(TArray<FStone> Stones, TConstArrayView<FBox> Around);
 	UPROPERTY()
 	TObjectPtr<class AMercatorMap> Map;
 	/** What nobody can see from very far away, so it is not drawn. */

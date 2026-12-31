@@ -248,6 +248,10 @@ FDesigns FDesigns::Load()
 		const TArray<TSharedPtr<FJsonValue>>& Dust = O->GetArrayField(TEXT("dust"));
 		P.Dust = FLinearColor(Dust[0]->AsNumber(), Dust[1]->AsNumber(), Dust[2]->AsNumber());
 		P.Thick = O->GetNumberField(TEXT("thick"));
+		const TSharedPtr<FJsonObject> Stone = O->GetObjectField(TEXT("asteroid"));
+		P.AsteroidSize = Stone->GetNumberField(TEXT("size"));
+		const TArray<TSharedPtr<FJsonValue>>& Colour = Stone->GetArrayField(TEXT("color"));
+		P.AsteroidColour = FLinearColor(Colour[0]->AsNumber(), Colour[1]->AsNumber(), Colour[2]->AsNumber());
 		for (const TSharedPtr<FJsonValue>& M : O->GetArrayField(TEXT("makes")))
 			P.Makes.Add(M->AsString());
 		for (const TSharedPtr<FJsonValue>& S : O->GetArrayField(TEXT("docked")))
