@@ -301,15 +301,21 @@ AMercatorShip* AMercatorHUD::ShipAt(const FVector2D& Mouse) const
 	return Best;
 }
 
+/** The cameras of the older level have only names. */
+static FString CameraTopic(const FString& Name)
+{
+	return Name.Contains(TEXT("landing")) || Name.Contains(TEXT("leg")) ? TEXT("Landing") : Name.Contains(TEXT("dock")) ? TEXT("Docks") : Name.Contains(TEXT("ship")) ? TEXT("Ships") : TEXT("Station");
+}
+
 TArray<FPlayerShot> AMercatorGameMode::PlayerShots() const
 {
 	return {
-		{TEXT("a1-start"), FVector(0, 0, FStrategyCamera::Plane), 132000, 60, 52, TEXT("")},
-		{TEXT("a2-far"), FVector(0, 0, FStrategyCamera::Plane), 800000, 60, 60, TEXT("")},
-		{TEXT("a3-dock"), FVector(0, 29200, FStrategyCamera::Plane), 30000, 60, 52, TEXT("")},
-		{TEXT("a4-follow"), FVector::ZeroVector, 26000, 60, 52, TEXT("Trader 5")},
-		{TEXT("a5-top"), FVector(0, 0, FStrategyCamera::Plane), 140000, 60, 88, TEXT("")},
-		{TEXT("a6-stopped"), FVector::ZeroVector, 26000, 120, 40, TEXT("Trader 5"), TEXT("Pause")},
+		{TEXT("Station"), TEXT("a1-start"), FVector(0, 0, FStrategyCamera::Plane), 132000, 60, 52, TEXT("")},
+		{TEXT("Station"), TEXT("a2-far"), FVector(0, 0, FStrategyCamera::Plane), 800000, 60, 60, TEXT("")},
+		{TEXT("Docks"), TEXT("a3-dock"), FVector(0, 29200, FStrategyCamera::Plane), 30000, 60, 52, TEXT("")},
+		{TEXT("Ships"), TEXT("a4-follow"), FVector::ZeroVector, 26000, 60, 52, TEXT("Trader 5")},
+		{TEXT("Station"), TEXT("a5-top"), FVector(0, 0, FStrategyCamera::Plane), 140000, 60, 88, TEXT("")},
+		{TEXT("Ships"), TEXT("a6-stopped"), FVector::ZeroVector, 26000, 120, 40, TEXT("Trader 5"), TEXT("Pause")},
 	};
 }
 
@@ -353,8 +359,14 @@ void AMercatorGameMode::BeginPlay()
 	{
 		TArray<FString> Names;
 		Only.ParseIntoArray(Names, TEXT("+"));
-		Shots.RemoveAll([&](const auto& Shot) { return !Names.ContainsByPredicate([&](const FString& Name) { return Shot.Name.StartsWith(Name + TEXT("-")); }); });
+		auto Wanted = [&](const FString& Shot, const FString& Of) { return Names.ContainsByPredicate([&](const FString& Name) { return Shot.StartsWith(Name + TEXT("-")) || Of == Name; }); };
+		Shots.RemoveAll([&](const auto& Shot) { return !Wanted(Shot.Name, Shot.Topic); });
+		Cameras.RemoveAll([&](const auto& Camera) { return !Wanted(Camera->Tags.Last().ToString(), CameraTopic(Camera->Tags.Last().ToString())); });
 	}
+	bClean = FParse::Param(FCommandLine::Get(), TEXT("Clean"));
+	FParse::Value(FCommandLine::Get(), TEXT("Settle="), Settle);
+	if (bClean)
+		GAreScreenMessagesEnabled = false;
 	// shaders and textures need a moment at the start
 	After(6.0, &AMercatorGameMode::NextShot);
 }
@@ -387,10 +399,15 @@ void AMercatorGameMode::NextShot()
 		Show(Shots[Current - Cameras.Num()], *Pawn);
 		Player->SetViewTarget(Pawn);
 	}
+	if (AMercatorPawn* Pawn = Cast<AMercatorPawn>(Player->GetPawn()); Pawn && bClean && Current == 0)
+	{
+		Pawn->PressKey(TEXT("H"), true);
+		Pawn->PressKey(TEXT("H"), false);
+	}
 	FirstFrame = GFrameCounter;
 	FirstTime = FPlatformTime::Seconds();
 	FirstGameTime = GetWorld()->GetTimeSeconds();
-	After(Shots.IsValidIndex(Current - Cameras.Num()) ? Shots[Current - Cameras.Num()].Seconds : 4.0, &AMercatorGameMode::TakeShot);
+	After(Shots.IsValidIndex(Current - Cameras.Num()) ? Shots[Current - Cameras.Num()].Seconds * Settle : 4.0 * Settle, &AMercatorGameMode::TakeShot);
 }
 
 FString AMercatorGameMode::ShotName() const
@@ -398,11 +415,13 @@ FString AMercatorGameMode::ShotName() const
 	return Cameras.IsValidIndex(Current) ? Cameras[Current]->Tags.Last().ToString() : Shots[Current - Cameras.Num()].Name;
 }
 
+FString AMercatorGameMode::Topic() const { return Cameras.IsValidIndex(Current) ? CameraTopic(ShotName()) : Shots[Current - Cameras.Num()].Topic; }
+
 void AMercatorGameMode::TakeShot()
 {
 	const FString Name = ShotName();
 	UE_LOG(LogMercator, Display, TEXT("SHOT %s: %.0f frames per second, the game moved on by %.2f seconds"), *Name,
 		(GFrameCounter - FirstFrame) / (FPlatformTime::Seconds() - FirstTime), GetWorld()->GetTimeSeconds() - FirstGameTime);
-	FScreenshotRequest::RequestScreenshot(Folder / Name + TEXT(".png"), true, false);
+	FScreenshotRequest::RequestScreenshot(Folder / Topic() / Name + TEXT(".png"), true, false);
 	After(1.0, &AMercatorGameMode::NextShot);
 }

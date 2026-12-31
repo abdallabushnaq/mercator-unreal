@@ -181,16 +181,16 @@ TArray<FPlayerShot> AMercatorStudioMode::PlayerShots() const
 			const FVector Look = FRotator(-Pitch, Yaw, 0).Vector(), At = All[I]->GetActorLocation();
 			const FVector Part(At.X, At.Y + 275, FStrategyCamera::Plane + Middle);
 			const double Behind = Middle / -Look.Z;
-			Result.Add({TEXT("c-") + Words[1].ToString().ToLower(), Part + Look * Behind, FCString::Atod(*Words[2].ToString()) + Behind, Yaw, Pitch, TEXT(""), TEXT(""), 1.5});
+			Result.Add({TEXT("Components"), TEXT("c-") + Words[1].ToString().ToLower(), Part + Look * Behind, FCString::Atod(*Words[2].ToString()) + Behind, Yaw, Pitch, TEXT(""), TEXT(""), 1.5});
 		}
 		return Result;
 	}
 	for (const AActor* Row : Tagged(this, "Row"))
 	{
 		const FString Name = TEXT("s1-") + Row->Tags.Last().ToString().ToLower().Replace(TEXT(" "), TEXT("-")).Replace(TEXT(","), TEXT("")).Replace(TEXT(":"), TEXT(""));
-		Result.Add({Name, Row->GetActorLocation(), Name.Contains(TEXT("neighbours")) ? 19000.0 : 11500.0, 90, 36});
+		Result.Add({TEXT("Rows"), Name, Row->GetActorLocation(), Name.Contains(TEXT("neighbours")) ? 19000.0 : 11500.0, 90, 36});
 	}
-	Result.Add({TEXT("s2-all"), FVector(0, -3000, FStrategyCamera::Plane), 76000, 90, 65});
+	Result.Add({TEXT("Rows"), TEXT("s2-all"), FVector(0, -3000, FStrategyCamera::Plane), 76000, 90, 65});
 	return Result;
 }
 
