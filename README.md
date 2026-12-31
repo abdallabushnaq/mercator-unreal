@@ -69,7 +69,7 @@ Everything is made by scripts, so nothing has to be repeated by hand:
 
 `Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|speed|all` (Git Bash) makes the station, compiles, builds the level, runs the test, or saves pictures from every camera
 to `Screenshots/LEVEL/TOPIC` and the frames per second to the log. `best` takes the ones that `Tools/best_pictures.py` lists in 4K, for `Screenshots/Best` and this page. Close the editor first.
-`film` records the film of `Data/film.json` with ffmpeg to `Videos/`: every picture is calculated in its own time, so it is smooth in 4K on every computer.
+`film` records the film of `Data/film.json` with ffmpeg to `Videos/`: every picture is calculated in its own time, so it is smooth in 4K on every computer. [docs/film.md](docs/film.md) explains it scene by scene, for the music.
 `python Tools/camera_test.py` checks in the open editor that the keys move, zoom and reset the camera. **`level` replaces the level and the materials**, so changes made by hand in the editor are lost.
 
 A model made by hand can replace any of these: export it as `Models/tower.glb`, for example, with the names of the materials in `SURFACES` of `Tools/build_level.py`.

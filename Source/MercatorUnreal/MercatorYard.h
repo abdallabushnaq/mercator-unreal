@@ -43,12 +43,17 @@ struct FBeam
 	TObjectPtr<UInstancedStaticMeshComponent> Head;
 	TObjectPtr<class USpotLightComponent> Lamp;
 	TObjectPtr<class UMaterialInstanceDynamic> Glass;
+	/** The dust in its light. */
+	TObjectPtr<UStaticMeshComponent> Dust;
+	TObjectPtr<class UMaterialInstanceDynamic> DustLook;
+	FLinearColor DustColour = FLinearColor::Black;
+	double Reach = 0, Most = 0;
 	FSearchlight Search;
 
 	/** Scale: of its head. Metres: so far its light reaches. */
 	void Make(AActor* Owner, USceneComponent* On, const FVector& At, double Scale, double Candela, double Metres, double Cone);
-	/** Wanted: from the lamp to what it has to light, as its ship or tug sees it. */
-	void Show(bool bOn, const FVector& Wanted, double Seconds);
+	/** Wanted: from the lamp to what it has to light, as its ship or tug sees it. Metres: how far that is, the beam ends there. */
+	void Show(bool bOn, const FVector& Wanted, double Seconds, double Metres = 0);
 };
 
 /** Draws a ship or a station of the factory: every component is one coloured block, and the rings turn. */

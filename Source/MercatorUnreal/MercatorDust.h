@@ -22,6 +22,8 @@ public:
 	AMercatorDust();
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void BeginPlay() override;
+	/** The dust in the light of searchlights: its colour, and how thick it is. Black: none. See FBeam. */
+	static inline FLinearColor InBeams = FLinearColor::Black;
 
 	/** The part of the light that the whole cloud takes. */
 	UPROPERTY(EditAnywhere, Category = "Dust")
