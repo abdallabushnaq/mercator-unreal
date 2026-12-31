@@ -23,7 +23,7 @@ ROWS = [
     ("Liquid and gas", "water_tank balance_tank air_tank gas_bottles fuel_tank"),
     ("Drive and energy", "drive_engine thruster_block reactor radiator solar_panel battery power_distributor pump"),
     ("People", "quarters bridge common_room workshop greenhouse galley sickbay shelter airlock rescue_capsule"),
-    ("Small machines", "water_splitter air_cleaner water_recycler climate fire_protection computer repair_robot sensors antenna flood_light position_lamp"),
+    ("Small machines", "water_splitter air_cleaner water_recycler climate fire_protection computer repair_robot sensors antenna flood_light searchlight position_lamp"),
     ("Neighbours: beams", "n_line n_corner n_tee n_cross n_four"),
     ("Energy together", "n_wing n_power"),
     ("Neighbours: passages", "n_way n_way_corner n_way_tee n_way_spine"),

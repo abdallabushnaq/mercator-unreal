@@ -97,10 +97,26 @@ def letters(text, m, size, material="paint_yellow", deep=.02):
     bpy.data.curves.remove(curve)
 
 
-def tank(x, y, r, middle, foot, holds, band=DEEP):
+# the lower left corner of each in Models/signs.png, see make_signs.py. 2 to the right: Blender gives every face without a sign the whole picture
+SIGNS = {"O2": (2, .5), "H2": (2.5, .5), "2H": (2, 0)}
+
+
+def painted(sign, x, y, reach, since):
+    """Paints a sign on the top of what was added since: seen from above it has no distortion. reach: half the side of its square."""
+    u, v = SIGNS[sign]
+    for i in range(since, len(s.faces)):
+        points = [s.verts[k] for k in s.faces[i]]
+        low = (points[1] - points[0]).cross(points[2] - points[1]).z <= 0
+        if not low and all(max(abs(p.x - x), abs(p.y - y)) <= reach + .001 for p in points):
+            s.uvs[i] = [(u + .25 - (p.x - x) / reach * .25, v + .25 - (p.y - y) / reach * .25) for p in points]
+
+
+def tank(x, y, r, middle, foot, holds, band=DEEP, sign=None):
     """A ball in its holder: a foot plate, four legs, and a ring around the ball where they take it."""
-    k = 12
+    k, since = 12, len(s.faces)
     s.lathe(frame(Vector((x, y, middle)), X, Y, Z), [(max(.01, r * math.cos(a)), r * math.sin(a)) for a in (math.pi * (i / (2 * k)) - math.pi / 2 for i in range(2 * k + 1))], holds, 40, .5)
+    if sign:
+        painted(sign, x, y, r * math.cos(math.radians(37.5)), since)
     w = r * .09
     s.lathe(frame(Vector((x, y, middle)), X, Y, Z), [(r + w * .2, -w), (r + w, -w * .7), (r + w, w * .7), (r + w * .2, w)], band, 40, .5)
     for i in (-1, 1):
@@ -198,31 +214,31 @@ def balance_tank(h):
 
 @shape("air_tank")
 def air_tank(h):
-    """Oxygen and nitrogen under high pressure: a ball with two more bands than a water tank."""
+    """Oxygen and nitrogen under high pressure: a ball with one more band than a water tank, and its sign on top."""
     slab(0, 0, 4.9, 4.9, 0, .22, DEEP)
-    tank(0, 0, 2.45, 2.92, 2.25, "air", SHELL)
-    for z in (-1.1, 1.1):
-        r = math.sqrt(2.45 ** 2 - z * z)
-        s.lathe(frame(Vector((0, 0, 2.92 + z)), X, Y, Z), [(r - .05, -.14), (r + .09, -.1), (r + .09, .1), (r - .05, .14)], SHELL, 40, .5)
+    tank(0, 0, 2.45, 2.92, 2.25, "air", SHELL, "O2")
+    r = math.sqrt(2.45 ** 2 - 1.1 ** 2)
+    s.lathe(frame(Vector((0, 0, 1.82)), X, Y, Z), [(r - .05, -.14), (r + .09, -.1), (r + .09, .1), (r - .05, .14)], SHELL, 40, .5)
 
 
 @shape("fuel_tank")
 def fuel_tank(h):
     slab(0, 0, 4.9, 4.9, 0, .22, DEEP)
-    tank(0, 0, 2.45, 2.92, 2.25, "fuel")
+    tank(0, 0, 2.45, 2.92, 2.25, "fuel", sign="2H")
 
 
 @shape("gas_bottles")
 def gas_bottles(h):
-    """Four bottles that stand side by side, each on the foot plate where its line is."""
+    """Four bottles that stand side by side, each on the foot plate where its line is: three of hydrogen and one of oxygen, as the jets burn them."""
     slab(0, 0, 5.2, 5.2, 0, .3, DEEP)
     for x in (-1.3, 1.3):
         for y in (-1.3, 1.3):
             r, top = 1.2, h - .35
             low = [(r * math.sin(a), .95 - .65 * math.cos(a)) for a in (.01, .4, .8, 1.2, math.pi / 2)]
-            high = [(r * math.cos(a), top - .75 + .75 * math.sin(a)) for a in (0, .4, .8, 1.2, 1.45)]
+            high = [(r * math.cos(a), top - .75 + .75 * math.sin(a)) for a in (0, .4, .8, 1.2, 1.4, 1.56)]
+            since = len(s.faces)
             s.lathe(frame(Vector((x, y, 0)), X, Y, Z), low + high, "gas", 32, .5)
-            drum(x, y, .22, top - .05, h - .02, DEEP, 16, .04)
+            painted("O2" if x > 0 and y > 0 else "H2", x, y, r * math.cos(.4), since)
     for z in (1.5, 3.7):  # two frames hold them together
         for a in (-1, 1):
             slab(a * 2.55, 0, .12, 5.2, z, z + .3, DEEP, .02)
@@ -867,6 +883,9 @@ def cargo_tug(h):
     drum(0, 0, .06, 1.3, 2.2, DEEP, 10, .01)
     for y in (-1, 1):
         drum(0, y * 2.3, .06, .7, 1.05, DEEP, 10, .01)
+        # a fork for a searchlight, beside the container so that it can look past it
+        for x in (-1, 1):
+            strut((x * .37, y * 2.25, .85), (x * .37, y * 3.2, .85), .1, .1, SHELL)
 
 
 @shape("cargo_tug_light")
@@ -941,6 +960,27 @@ def flood_light_head(h):
     slab(0, 0, .5, .5, m - .35, m - .1, DEEP)
     slab(0, 0, 1.15, .8, m - .15, m + .3)
     slab(0, 0, 1.0, .65, m + .28, m + .33, "glow", .01)
+
+
+@shape("searchlight")
+def searchlight(h):
+    """The mount of a searchlight: a plate that turns and a fork. Its head is the piece of the same name."""
+    slab(0, 0, .8, .8, 0, .12, DEEP)
+    drum(0, 0, .3, .12, .24, "steel", 20, .03)
+    slab(0, 0, .3, 1.12, .22, .32, SHELL, .03)
+    for y in (-1, 1):
+        slab(0, y * .52, .22, .08, .3, .95, SHELL, .03)
+
+
+@piece("searchlight_head")
+def searchlight_head():
+    """It shines to +Z, the middle is where it turns."""
+    m = frame(Vector(), X, Y, Z)
+    s.lathe(m, [(.12, -.42), (.24, -.38), (.4, -.1), (.42, .26)], DEEP, 28, .5)
+    skin(m, [(.42, .24), (.45, .26), (.45, .4), (.4, .4), (.38, .3)], SHELL, 28)
+    s.lathe(m, [(.36, .2), (.39, .31)], "glow", 28, .5)
+    for a in (-1, 0, 1):  # cooling fins
+        skin(m, [(.3, -.3 + a * .07), (.38, -.28 + a * .07), (.3, -.26 + a * .07)], "steel", 28)
 
 
 # ---------------------------------------------------------------- where goods are made: rough outlines

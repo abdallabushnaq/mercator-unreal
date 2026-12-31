@@ -157,6 +157,9 @@ struct FTraffic
 	/** The same for a hold of a docked ship, in metres of the world. */
 	FTugSpot HoldSpot(const FVoyage& Ship, int32 Hold) const;
 
+	/** A ship that comes or leaves near its station lights the port with its searchlights. False: they are off. At is in the world. */
+	bool Lights(const FVoyage& Ship, FVector& At) const;
+
 	/** One line for the player: what the ship does now. */
 	FString Tell(const FVoyage& Ship) const;
 

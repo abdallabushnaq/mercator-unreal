@@ -187,9 +187,21 @@ def room_looks():
     return looks
 
 
+def plain_picture(file):
+    """A picture whose numbers are used as they are, not as colours for the eye."""
+    t = level.load_file(file, "/Game/Textures")[0]
+    if t.get_editor_property("srgb"):
+        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        t.set_editor_property("srgb", False)
+        t.set_editor_property("virtual_texture_streaming", False)
+        EAL.save_loaded_asset(t)
+    return t
+
+
 def components(names):
     """Imports finished components and gives them their paint. The game finds them by their name, see AMercatorBlocks."""
     textures = {k: existing("/Game/Textures/" + n) for k, n in (("Grunge", "grunge"), ("Mask", "panels_mask"), ("Normal", "panels"))}
+    textures["Sign"] = plain_picture("signs.png")
     material = level.surface_material("M_Component", level.COMPONENT, textures, False)
     looks = {"window": existing("/Game/Materials/M_Window"), **room_looks()}
     meshes = {n: level.load_mesh(n) for n in names}
@@ -400,13 +412,7 @@ def rock(name, fading=False):
     """One material for the asteroids and all stones. Every copy brings its scale and its colour. See AMercatorYard::PutStones."""
     pictures = {}
     for key, picture in (("Colour", "rock_colour"), ("Bump", "rock_normal"), ("Rough", "rock_rough")):
-        t = level.load_file(picture + ".png", "/Game/Textures")[0]
-        if t.get_editor_property("srgb"):
-            t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
-            t.set_editor_property("srgb", False)
-            t.set_editor_property("virtual_texture_streaming", False)
-            EAL.save_loaded_asset(t)
-        pictures[key] = t
+        pictures[key] = plain_picture(picture + ".png")
     m = fresh(name, tangent_space_normal=False, **({"blend_mode": unreal.BlendMode.BLEND_MASKED} if fading else {}))
     if fading:
         shadow = level.node(m, "ShadowReplace")

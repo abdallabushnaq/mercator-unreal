@@ -180,7 +180,11 @@ float3 m = Texture2DSample(Mask, MaskSampler, uv).rgb;
 Bump = normalize(WN + TransformLocalVectorToWorld(Parameters, tu * n.x + tv * n.y) * Plates);
 float3 corner = pow(VC, 2.2);  // see Tools/make_station.py
 float ao = saturate(corner.r * 1.15) * (1 - m.r * Plates * 0.8), edge = saturate(corner.g), tone = lerp(0.84, 1.08, corner.b) * lerp(0.93, 1.05, Copy);
-""" + FINISH + "return c;"
+""" + FINISH + """
+// a painted sign, dark on a light tank. Only what has one goes beyond 1.5, see SIGNS in Tools/make_shapes.py
+float sign = UV.x > 1.5 ? Texture2DSample(Sign, SignSampler, UV).r * (1 - gone) : 0;
+c = lerp(c, (dot(Colour, float3(0.3, 0.6, 0.1)) > 0.3 ? 0.03 : 0.62) * lerp(0.85, 1.05, fine.b), sign * 0.94);
+return c;"""
 
 
 def surface_material(name, code, textures, baked):

@@ -10,6 +10,7 @@
 #include "RingKeeper.h"
 #include "Traffic.h"
 #include "MercatorPath.h"
+#include "Searchlight.h"
 #include "MercatorYard.generated.h"
 
 /** Copies that never move against each other. The engine measures all of them again whenever a ring turns, this one remembers how large they are together. */
@@ -36,6 +37,20 @@ private:
 	mutable FBoxSphereBounds Around;
 };
 
+/** A searchlight as one sees it: its head turns, and it is a real lamp. */
+struct FBeam
+{
+	TObjectPtr<UInstancedStaticMeshComponent> Head;
+	TObjectPtr<class USpotLightComponent> Lamp;
+	TObjectPtr<class UMaterialInstanceDynamic> Glass;
+	FSearchlight Search;
+
+	/** Scale: of its head. Metres: so far its light reaches. */
+	void Make(AActor* Owner, USceneComponent* On, const FVector& At, double Scale, double Candela, double Metres, double Cone);
+	/** Wanted: from the lamp to what it has to light, as its ship or tug sees it. */
+	void Show(bool bOn, const FVector& Wanted, double Seconds);
+};
+
 /** Draws a ship or a station of the factory: every component is one coloured block, and the rings turn. */
 UCLASS()
 class MERCATORUNREAL_API AMercatorBlocks : public AActor
@@ -53,6 +68,8 @@ public:
 	void ShowCargo(const FCatalogue& Catalogue);
 	/** Jets burn, and radiators glow while the reactors run. Fade makes flames smaller, very far away. */
 	void Burn(const FShipBody& Body, TConstArrayView<double> Power, double Reactor, double Fade);
+	/** Searchlights look at this place of the world, or are off. */
+	void Search(bool bOn, const FVector& At, double Seconds);
 	/** A station keeps its rings in balance and itself at its place, and its thrusters burn. Push: from the arms, in kN. */
 	void Keep(double Seconds, const FVector& Push);
 	FStationKeeper Keeper;
@@ -124,6 +141,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<class URectLightComponent>> HotLights;
 	double Hot = -1;
+	TArray<FBeam> Beams;
 	double Late = 0, Waited = 0;
 	/** The angles that the rings are drawn at, and how far the parts of a ring are from its axis. */
 	TArray<double> Facing, Radii;
@@ -230,6 +248,7 @@ private:
 	/** Which tug every one of them is, what it shows as its load, and whether it shows flames. INDEX_NONE for none. */
 	TArray<int32> Carried, Loads;
 	TArray<bool> Burning;
+	TArray<TStaticArray<FBeam, 2>> TugBeams;
 	/** Those that rest on their docks, and their lamps. */
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Resting;
