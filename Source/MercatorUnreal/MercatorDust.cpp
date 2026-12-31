@@ -80,7 +80,7 @@ void AMercatorDust::Tick(float DeltaSeconds)
 		Fog->SetVisibility(Step < 2);
 		ShownBright = -1;
 	}
-	if (const bool bNow = Pawn->View.Distance > 1000000.0; bNow != bDark)
+	if (const bool bNow = Pawn->View.Distance > 850000.0; bNow != bDark)
 	{
 		bDark = bNow;
 		for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)

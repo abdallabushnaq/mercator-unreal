@@ -73,6 +73,12 @@ bool FStrategyCameraTest::RunTest(const FString&)
 	const FVector Hit = FStrategyCamera::OnPlane(C.Eye(), C.Rotation().Vector(), C.Focus.Z);
 	TestTrue("the middle of the picture is the focus", FVector::Dist(Hit, C.Focus) < 1.0);
 
+	TestTrue("it sees what it looks at", C.Sees(C.Focus, 1));
+	TestFalse("and nothing behind it", C.Sees(C.Eye() * 2 - C.Focus, C.Distance * 0.5));
+	TestTrue("a big thing beside the picture reaches into it", C.Sees(C.Focus + C.Rotation().Quaternion().GetRightVector() * C.Distance, C.Distance * 0.7));
+	TestFalse("a small one does not", C.Sees(C.Focus + C.Rotation().Quaternion().GetRightVector() * C.Distance, C.Distance * 0.3));
+	TestEqual("a pixel in the middle", C.PixelAt(C.Focus), C.Pixel(), 0.001);
+
 	// texts: many at the same place, some outside
 	const FVector2D Screen(1920, 1080);
 	TArray<FBox2D> Wanted;

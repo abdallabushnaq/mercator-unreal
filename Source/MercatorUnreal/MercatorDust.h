@@ -57,7 +57,7 @@ private:
 	TObjectPtr<class UMaterialInstanceDynamic> Thicker;
 	UPROPERTY()
 	TObjectPtr<class UMaterialInstanceDynamic> Shade;
-	/** On the far map nothing is left that a light could shine on. */
+	/** On the far map everything is black, so there is nothing that a light could shine on. See M_Distance. */
 	bool bDark = false;
 	int32 Step = 0;
 	FLinearColor Shown = FLinearColor::Black;
