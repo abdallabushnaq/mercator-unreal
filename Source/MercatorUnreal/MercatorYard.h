@@ -115,7 +115,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<class UMaterialInstanceDynamic>> Radiators;
 	UPROPERTY()
-	TObjectPtr<class UPointLightComponent> HotLight;
+	TArray<TObjectPtr<class URectLightComponent>> HotLights;
 	double Hot = -1;
 	double Late = 0;
 	int32 Lit = -1;

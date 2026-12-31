@@ -5,6 +5,7 @@
 #include "MercatorPath.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Canvas.h"
@@ -186,6 +187,8 @@ AMercatorBlocks::AMercatorBlocks()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");
 }
+
+static TAutoConsoleVariable<float> CVarHeat(TEXT("mercator.Heat"), 14.0f, TEXT("Light of a hot radiator in candela for every square metre"));
 
 void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, bool bTrades)
 {
@@ -415,6 +418,34 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, 
 		AddInstanceComponent(C);
 		C->AddInstances(L.Value, false);
 	}
+	// hot radiators are lamps as large as they are: one on each side of the ship, that shines up, and one that shines down
+	if (bTrades && !Assembly.bStation)
+		for (const int32 Side : {-1, 1})
+		{
+			FBox Wing(ForceInit);
+			for (const FPart& P : Assembly.Parts)
+				if (Catalogue.Types[P.Type].Id == TEXT("radiator") && P.At.Y * Side > 0)
+					Wing += FBox::BuildAABB(Assembly.Place(P).GetLocation() * Unit, FVector(P.Size) * Unit / 2);
+			for (const int32 Up : {-1, 1})
+			{
+				if (!Wing.IsValid)
+					continue;
+				URectLightComponent* L = NewObject<URectLightComponent>(this);
+				L->SetupAttachment(RootComponent);
+				L->SetMobility(EComponentMobility::Movable);
+				L->SetIntensityUnits(ELightUnits::Candelas);
+				L->SetAttenuationRadius(5000.0f);
+				L->SetSourceWidth(Wing.GetSize().Y);
+				L->SetSourceHeight(Wing.GetSize().X);
+				L->SetBarnDoorLength(0.0f);
+				L->SetLightColor(FLinearColor(1.0f, 0.22f, 0.05f));
+				L->SetVisibility(false);
+				L->SetRelativeLocationAndRotation(FVector(Wing.GetCenter().X, Wing.GetCenter().Y, Up > 0 ? Wing.Max.Z + 15 : Wing.Min.Z - 15), FRotationMatrix::MakeFromXY(FVector(0, 0, Up), FVector(0, 1, 0)).ToQuat());
+				L->RegisterComponent();
+				AddInstanceComponent(L);
+				HotLights.Add(L);
+			}
+		}
 	for (int32 Hue = 0; Hue < 3; ++Hue)
 		if (Blinking[Hue].Num() > 0)
 		{
@@ -538,27 +569,12 @@ void AMercatorBlocks::Burn(const FShipBody& Body, TConstArrayView<double> Power,
 	if (FMath::Abs(Reactor - Hot) > 0.004)
 	{
 		Hot = Reactor;
-		if (!HotLight)
+		for (URectLightComponent* L : HotLights)
 		{
-			HotLight = NewObject<UPointLightComponent>(this);
-			HotLight->SetupAttachment(RootComponent);
-			HotLight->SetMobility(EComponentMobility::Movable);
-			HotLight->SetIntensityUnits(ELightUnits::Candelas);
-			HotLight->SetAttenuationRadius(4500.0f);
-			HotLight->SetSourceRadius(500.0f);
-			HotLight->SetLightColor(FLinearColor(1.0f, 0.22f, 0.05f));
-			HotLight->SetCastShadows(false);
-			FVector Middle = FVector::ZeroVector;
-			int32 Num = 0;
-			for (const FPart& P : Assembly.Parts)
-				if (P.Size == FIntVector(4, 4, 1) && Assembly.Place(P).GetLocation().Size2D() > 0 && ++Num)
-					Middle += Assembly.Place(P).GetLocation() * Unit;
-			HotLight->SetRelativeLocation(Middle / FMath::Max(1, Num) + FVector(0, 0, 900));
-			HotLight->RegisterComponent();
-			AddInstanceComponent(HotLight);
+			L->SetVisibility(Reactor > 0.02);
+			// as bright as its surface: a larger radiator gives more light
+			L->SetIntensity(CVarHeat.GetValueOnGameThread() * L->SourceWidth * L->SourceHeight / 1e4 * Reactor * Reactor);
 		}
-		HotLight->SetVisibility(Reactor > 0.02);
-		HotLight->SetIntensity(1500.0 * Reactor * Reactor);
 		for (UMaterialInstanceDynamic* M : Radiators)
 		{
 			M->SetScalarParameterValue(TEXT("Glow"), 0.9 * Reactor * Reactor);

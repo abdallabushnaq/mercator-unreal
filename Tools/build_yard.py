@@ -230,6 +230,47 @@ def block_material():
     EAL.save_loaded_asset(m)
 
 
+# the clouds of dust. A place P in metres, Gone is how far they have drifted; the small ones drift more slowly, so the pattern changes all the time
+DUST = """
+struct D {
+  static float h(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }
+  static float n(float3 p) { float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+    return lerp(lerp(lerp(h(i), h(i + float3(1, 0, 0)), f.x), lerp(h(i + float3(0, 1, 0)), h(i + float3(1, 1, 0)), f.x), f.y),
+                lerp(lerp(h(i + float3(0, 0, 1)), h(i + float3(1, 0, 1)), f.x), lerp(h(i + float3(0, 1, 1)), h(i + float3(1, 1, 1)), f.x), f.y), f.z); }
+  static float dust(float3 p, float3 gone, float size) { return 0.68 * n((p - gone) / size + 500) + 0.32 * n((p - gone * 0.6) / size * 2.3 + 900); }
+};
+"""
+
+
+def dust_looks():
+    """Clouds in the dust, and what they leave of the sunlight. AMercatorDust moves them."""
+    def place(m):
+        return {"P": (level.node(m, "WorldPosition"), ""), "Gone": (level.node(m, "VectorParameter", parameter_name="Gone"), ""),
+                "Cloud": (level.node(m, "ScalarParameter", parameter_name="Cloud", default_value=260), "")}
+
+    def number(m, name, value):
+        return level.node(m, "ScalarParameter", parameter_name=name, default_value=value), ""
+    m = level.new_material("M_DustCloud", blend_mode=unreal.BlendMode.BLEND_ADDITIVE, material_domain=unreal.MaterialDomain.MD_VOLUME)
+    level.end(level.node(m, "VectorParameter", parameter_name="Colour", default_value=unreal.LinearColor(.9, .95, .9)), "BASE_COLOR")
+    # the engine makes such dust thinner from 60 % of its reach on, that is undone here
+    level.end(level.custom(m, DUST + """
+float left = 1 - saturate((Depth / Far - 0.6) / 0.4);
+float d = smoothstep(0.38, 0.72, D::dust(P / 100, Gone.xyz, Cloud));
+return Thick * 2.0 * d * min(1 / max(left * left * left, 0.001), 12);
+""", dict(place(m), Depth=(level.node(m, "PixelDepth"), ""), Far=number(m, "Far", 150000), Thick=number(m, "Thick", .0004)), "FLOAT1"), "SUBSURFACE_COLOR")
+    level.finish(m)
+    m = level.new_material("M_DustShade", material_domain=unreal.MaterialDomain.MD_LIGHT_FUNCTION)
+    # every place on one ray of the sun gets the same: what the clouds along this ray leave of it
+    level.end(level.custom(m, DUST + """
+float3 s = normalize(Sun.xyz), p = P / 100;
+p -= s * dot(p, s);
+float all = 0;
+for (int i = 0; i < 4; i++) all += D::dust(p + s * (i - 1.5) * Cloud * 1.37, Gone.xyz, Cloud);
+return lerp(1, lerp(1, 0.32, smoothstep(0.42, 0.60, all / 4)), Strong).xxx;
+""", dict(place(m), Sun=(level.node(m, "VectorParameter", parameter_name="Sun", default_value=unreal.LinearColor(-.3, .73, -.62)), ""), Strong=number(m, "Strong", 1))), "EMISSIVE_COLOR")
+    level.finish(m)
+
+
 def distance_look():
     """What is far away is first grey, then black, see AMercatorDust. The sky is behind everything and stays."""
     m = level.new_material("M_Distance", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
@@ -468,6 +509,7 @@ def main():
     block_material()
     beacon()
     distance_look()
+    dust_looks()
     path_looks()
     rock_look()
     components(FINISHED + shapes())
