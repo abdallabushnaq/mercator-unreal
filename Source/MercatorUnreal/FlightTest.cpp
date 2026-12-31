@@ -93,6 +93,9 @@ bool FTrafficTest::RunTest(const FString&)
 	Leg.SetNumZeroed(Traffic.Ships.Num());
 	TArray<TArray<FPathPoint>> Path;
 	Path.SetNum(Traffic.Ships.Num());
+	TArray<TArray<FPathPoint>> Ways[2];  // the first way in and the first way out of every ship
+	Ways[0].SetNum(Traffic.Ships.Num());
+	Ways[1].SetNum(Traffic.Ships.Num());
 	int32 Predicted = 0;
 	double Wrong = 0;
 	double Hardest = 0, Closest = 1e9;
@@ -143,6 +146,8 @@ bool FTrafficTest::RunTest(const FString&)
 					Leg[I] = S.Leg;
 					Path[I] = Traffic.Predict(I);
 					++Predicted;
+					if (Ways[S.Leg % 2][I].IsEmpty())
+						Ways[S.Leg % 2][I] = Path[I];
 				}
 				if (S.Stage != EStage::Waiting && S.Stage != EStage::Trading && !S.IsAway() && T % 30 == 0)
 					for (const FPathPoint& P : Path[I])
@@ -164,6 +169,46 @@ bool FTrafficTest::RunTest(const FString&)
 	TestFalse("no thruster burns at the dock, the arm does everything there", bAtDock);
 	TestTrue("the carriage of an arm stays on its pier", Carriage <= 1);
 	TestFalse("the main drive burns only far from the station", bBurnsNear);
+	// seen from above no way out comes near another way out, and no way in near another way in, whenever the ships fly
+	double Between = 1e9, Near = 1e9;
+	auto OnWay = [](const FPathPoint& P) { return P.Stage >= EStage::Leaving && P.Stage <= EStage::Arriving; };
+	for (int32 I = 0; I < Ways[0].Num(); ++I)
+		for (int32 K = 0; K < Ways[0].Num(); ++K)
+			if (I != K)  // a way out and the way in of another ship, with the heights
+				for (const FPathPoint& P : Ways[0][I])
+					for (const FPathPoint& O : Ways[1][K])
+						if (OnWay(P) && OnWay(O))
+							Near = FMath::Min(Near, FVector::Dist(P.At, O.At));
+	UE_LOG(LogTemp, Display, TEXT("TRAFFIC: ships that come and ships that go are never nearer than %.0f m"), Near);
+	TestTrue("ships that come have other heights than ships that go", Near > 90);
+	FString Who;
+	for (const TArray<TArray<FPathPoint>>& W : Ways)
+		for (int32 I = 0; I < W.Num(); ++I)
+			for (int32 K = 0; K < I; ++K)
+				for (const FPathPoint& P : W[I])
+					for (const FPathPoint& O : W[K])
+						if (OnWay(P) && OnWay(O))
+							if (const double Way = FVector::Dist2D(P.At, O.At); Way < Between)
+							{
+								Between = Way;
+								Who = FString::Printf(TEXT("%s and %s at %s"), *Traffic.Ships[I].Name, *Traffic.Ships[K].Name, *P.At.ToCompactString());
+							}
+	for (int32 I = 0; I < Traffic.Ships.Num(); ++I)
+	{
+		const FVoyage& V = Traffic.Ships[I];
+		const FPortBerth& B = Traffic.Ports[V.Port].Berths[V.Berth];
+		FString Line;
+		double Next = 1e9;
+		for (const FPathPoint& P : Ways[1][I])
+			if (P.Stage >= EStage::Leaving && P.At.X < Next && P.At.X > -4000)
+			{
+				Line += FString::Printf(TEXT(" %.0f,%.0f(%d)"), P.At.X, P.At.Y, int32(P.Stage));
+				Next = P.At.X - 200;
+			}
+		UE_LOG(LogTemp, Display, TEXT("TRAFFIC: %s berth at X %.0f, lane %.0f, course %.0f, gate at X %.0f, side push %.3f m/s2:%s"), *V.Name, B.Nose.X, B.Lane, 180 - FMath::RadiansToDegrees(V.Course), Traffic.Ports[V.Port].Safe, V.Body.Push().Y / V.Body.Mass, *Line);
+	}
+	UE_LOG(LogTemp, Display, TEXT("TRAFFIC: the lanes are never nearer than %.0f m: %s"), Between, *Who);
+	TestTrue("every ship has its own lane", Between > 70);
 	TestTrue("ships keep their distance", Closest > 50);
 	return true;
 }

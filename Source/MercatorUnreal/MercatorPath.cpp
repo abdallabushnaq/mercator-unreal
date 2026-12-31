@@ -59,10 +59,10 @@ namespace
 	}
 
 	/** A square sign. Size in metres. */
-	void Sign(UInstancedStaticMeshComponent* On, const FVector& At, double Yaw, double Size, int32 What)
+	void Sign(UInstancedStaticMeshComponent* On, const FVector& At, double Yaw, double Size, int32 What, double More = 0)
 	{
 		const FVector Half = FRotator(0, Yaw, 0).Vector() * (Size * 50);
-		Put(On, At - Half, At + Half, Size, 0, 0, What);
+		Put(On, At - Half, At + Half, Size, More, 0, What);
 	}
 
 	const TCHAR* Title(EStage S)
@@ -137,11 +137,7 @@ void AMercatorPath::Show(const TArray<FPathPoint>& Points, double Length, double
 				}
 			const FColor Colors[] = {FColor(110, 235, 215), FColor(255, 150, 95), FColor(200, 225, 255)};
 			Events.Add({Title(Points[I].Stage), B, Points[I].Time, Along, Colors[Kind(Points[I].Stage)]});
-			const bool bTurns = Points[I].Stage == EStage::Turning || Points[I].Stage == EStage::TurningIn;
-			const double Ring = bTurns ? Length * 1.25 : Wide * 0.7;
-			Events.Last().Aside = (bTurns ? Ring : Wide) * 50;
-			if (Kind(Points[I].Stage) != 2 && Points[I].Stage != EStage::Trading)  // the harbour is full enough
-				Pieces.Add({B - FVector(Ring * 50, 0, 0), B + FVector(Ring * 50, 0, 0), 0, 0, 5 + Kind(Points[I].Stage)});
+			Events.Last().Aside = Wide * 50;
 		}
 	}
 	while (Texts.Num() < Events.Num())
@@ -151,7 +147,7 @@ void AMercatorPath::Show(const TArray<FPathPoint>& Points, double Length, double
 	}
 }
 
-void AMercatorPath::Move(double Now, bool bChosen, const FVector& Ship, double Yaw, const FStrategyCamera& View)
+void AMercatorPath::Move(double Now, bool bChosen, const FVector& Ship, bool bMoves, double Yaw, const FStrategyCamera& View)
 {
 	const double Need = FMath::Max(6.0, 10 * View.Pixel());
 	if (Fat < Need || Fat > Need * 2.5)
@@ -164,6 +160,7 @@ void AMercatorPath::Move(double Now, bool bChosen, const FVector& Ship, double Y
 	Look->SetScalarParameterValue(TEXT("Near"), 1 - AMercatorMap::Part(View));
 	const FVector Foot(Ship.X, Ship.Y, PlaneZ + 20);
 	Mark->SetRelativeLocationAndRotation(Foot, FRotator(0, Yaw, 0));
+	Mark->SetCustomDataValue(0, 0, bMoves ? 1 : 0, true);  // the arrow
 	// a ship that comes flies higher than the plane
 	const double High = (Ship.Z - Foot.Z) / 100;
 	Height->SetVisibility(High > 40);
@@ -306,7 +303,7 @@ void AMercatorMap::Show(const TArray<FThing>& Things, const FStrategyCamera& Vie
 			if (!T.bStation)
 			{
 				const double Arrow = Pixel * (T.bChosen ? 24 : 17);
-				Sign(Signs, At, T.Yaw, Arrow, T.bChosen ? 22 : 20);
+				Sign(Signs, At, T.Yaw, Arrow, T.bChosen ? 22 : 20, T.bMoves);
 				Name(T, At, Pixel * 1000, Size, T.bChosen ? FColor(255, 255, 255) : FColor(165, 190, 200, 225));
 				continue;
 			}

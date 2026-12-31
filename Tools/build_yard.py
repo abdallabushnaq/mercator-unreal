@@ -272,10 +272,8 @@ else
 {
     float2 p = (UV - 0.5) * S.x;
     float r = length(p), pr = max(px, pa);
-    if (T.z < 9.5)        // a place where something happens
-        a = 0.6 * LINE(r - S.x / 2 + 4 * pr, 0.2, pr);
-    else if (T.z < 14.5)  // around a ship, with an arrow to where it flies
-        a = 0.4 * LINE(r - S.x * 0.38, 0.2, pr) * Near + 0.9 * LINE((p.x + abs(p.y) * 0.8 - S.x * 0.47) * 0.75, 0.5, pr) * step(abs(p.y), S.x * 0.04) * Near;
+    if (T.z < 14.5)  // around a ship, with an arrow to where it flies
+        a = 0.5 * LINE(r - S.x * 0.38, 0.2, pr) * step(0.4, frac(atan2(p.y, p.x) / 6.2831853 * 48)) * Near + 0.9 * T.x * LINE((p.x + abs(p.y) * 0.8 - S.x * 0.47) * 0.75, 0.5, pr) * step(abs(p.y), S.x * 0.04) * Near;
     else if (T.z > 29.5)  // the grid of the map on dark blue, T.x is its width in metres
     {
         float2 small = abs(frac(p / T.x + 0.5) - 0.5) * T.x, big = abs(frac(p / T.x / 5 + 0.5) - 0.5) * T.x * 5;
@@ -303,7 +301,7 @@ else
     {
         colour = T.z > 21.5 ? float3(1, 1, 1) : float3(0.55, 0.8, 0.9);
         float side = abs(p.y) - (S.x * 0.42 - p.x) * 0.42, back = -p.x - S.x * 0.38 + (S.x * 0.33 - abs(p.y)) * 0.55;
-        a = saturate(-side / pr + 0.5) * saturate(-back / pr + 0.5);
+        a = T.x > 0.5 ? saturate(-side / pr + 0.5) * saturate(-back / pr + 0.5) : saturate((S.x * 0.2 - r) / pr + 0.5);  // a dot if it stands still
     }
     else                  // the height of a ship above the plane
         a = 0.6 * LINE(across, 0.2, px) * step(0.45, frac(along / 12));

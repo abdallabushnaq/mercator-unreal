@@ -27,7 +27,7 @@ tests() { local which=Mercator; [ $# = 0 ] || which=$(printf "+Mercator.%s" "$@"
 # a material that does not compile is drawn grey and everything else goes on, so it has to be an error here
 whole() { ! grep -E 'Failed to compile Material' "Saved/Logs/$1.txt" | cut -c1-260; }
 shots() { rm -f Saved/Shots/*.png
-          "$CMD" "$P" -game -windowed -ResX=1920 -ResY=1080 -Shots="$ROOT/Saved/Shots" $FAST -nosound -abslog="$ROOT/Saved/Logs/shots.txt" > /dev/null 2>&1
+          MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" /Game/Maps/Station -game -windowed -ResX=1920 -ResY=1080 -Shots="$ROOT/Saved/Shots" $FAST -nosound -abslog="$ROOT/Saved/Logs/shots.txt" > /dev/null 2>&1
           grep -E 'LogMercator|Error: ' Saved/Logs/shots.txt | cut -c1-260 | head -20; ls Saved/Shots; whole shots; }
 # all pictures, or only some: yardshots y3 y8c. MORE=-dpcvars=mercator.Dust=3,r.ShadowQuality=0 changes values of the engine; no spaces
 yardshots() { mkdir -p Saved/YardShots; local only=(); if [ $# = 0 ]; then rm -f Saved/YardShots/*.png; else only=("-Only=$(IFS=+; echo "$*")"); fi

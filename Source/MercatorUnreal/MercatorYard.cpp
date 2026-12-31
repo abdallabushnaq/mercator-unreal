@@ -161,11 +161,10 @@ namespace
 	}
 
 	/** Where it flies, not where its nose is. */
-	double Heading(const FVoyage& V)
-	{
-		const FVector Speed = V.Flight.Velocity;
-		return Speed.Size2D() > 0.15 ? FMath::RadiansToDegrees(FMath::Atan2(Speed.Y, Speed.X)) : FMath::RadiansToDegrees(V.Flight.Yaw) + (V.Leg % 2 ? 180 : 0);
-	}
+	double Heading(const FVoyage& V) { return FMath::RadiansToDegrees(FMath::Atan2(V.Flight.Velocity.Y, V.Flight.Velocity.X)); }
+
+	/** While it turns on the spot it only drifts a little, that is no direction. */
+	bool Moves(const FVoyage& V) { return V.Stage != EStage::Turning && V.Stage != EStage::TurningIn && V.Flight.Velocity.Size2D() > 0.15; }
 
 	void ShowBoxes(const FCatalogue& Catalogue, TArray<TObjectPtr<UInstancedStaticMeshComponent>>& Boxes, const TArray<TPair<int32, FTransform>>& What)
 	{
@@ -752,11 +751,11 @@ void AMercatorYard::DrawMap()
 			Docked += V.Port == I && (V.Stage == EStage::Trading || V.Stage == EStage::Waiting);
 		const AMercatorBlocks* S = Stations[I];
 		Things.Add({S->Assembly.Name, Docked ? FString::Printf(TEXT("%d docked"), Docked) : FString(),
-			S->GetActorTransform().TransformPosition(FVector(S->Bounds.GetCenter().X, 0, 0) * AMercatorBlocks::Unit), 0, true, Chosen == S});
+			S->GetActorTransform().TransformPosition(FVector(S->Bounds.GetCenter().X, 0, 0) * AMercatorBlocks::Unit), 0, false, true, Chosen == S});
 	}
 	for (int32 I = 0; I < Traffic.Ships.Num(); ++I)
 		if (const FVoyage& V = Traffic.Ships[I]; V.Stage != EStage::Trading && V.Stage != EStage::Waiting && !V.IsAway())
-			Things.Add({V.Name, FString(), (V.Flight.Position + V.Flight.Velocity * Traffic.Rest) * 100, Heading(V), false, Chosen == Flying[I]});
+			Things.Add({V.Name, FString(), (V.Flight.Position + V.Flight.Velocity * Traffic.Rest) * 100, Heading(V), Moves(V), false, Chosen == Flying[I]});
 	Map->Show(Things, Pawn->View);
 }
 
@@ -841,7 +840,7 @@ void AMercatorYard::DrawPath(int32 I)
 	const AMercatorPawn* Pawn = Player ? Cast<AMercatorPawn>(Player->GetPawn()) : nullptr;
 	if (bShow && Pawn)
 	{
-		Ways[I]->Move(V.Flown, bChosen, (V.Flight.Position + V.Flight.Velocity * Traffic.Rest) * 100, Heading(V), Pawn->View);
+		Ways[I]->Move(V.Flown, bChosen, (V.Flight.Position + V.Flight.Velocity * Traffic.Rest) * 100, Moves(V), Heading(V), Pawn->View);
 	}
 }
 
@@ -1135,15 +1134,15 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 	return {
 		// farther and farther away: the map
 		{TEXT("t1-near"), FVector(-60000, 0, Z), 250000, 60, 45, TEXT("Hauler 1")},
-		{TEXT("t2-map"), FVector(-60000, 0, Z), 520000, 60, 50, TEXT("Hauler 1")},
+		{TEXT("t2-map"), FVector(-60000, 30000, Z), 560000, 60, 50, TEXT("Hauler 1")},
 		{TEXT("t3-farther"), FVector(-900000, 0, Z), 2500000, 60, 55, TEXT("Hauler 1")},
 		{TEXT("t4-farthest"), FVector(-1800000, 0, Z), 9000000, 60, 60, TEXT("Hauler 1")},
-		{TEXT("y1-all"), FVector(0, 15000, Z), 330000, 90, 52, TEXT("City")},
+		{TEXT("y1-all"), FVector(0, 70000, Z), 338000, 90, 52, TEXT("City")},
 		{TEXT("y2-town"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town")},
 		{TEXT("y3-town-side"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town")},
 		{TEXT("y4-town-docks"), FVector(-14000, 0, Z), 38000, 70, 45, TEXT("Hauler 1")},
 		{TEXT("y4b-town-stores"), FVector(6000, 0, Z - 2500), 42000, 60, 22, TEXT("Town")},
-		{TEXT("y5-city"), FVector(0, 90000, Z), 190000, 90, 52, TEXT("City")},
+		{TEXT("y5-city"), FVector(0, 140000, Z), 190000, 90, 52, TEXT("City")},
 		{TEXT("y6-outpost"), FVector(0, -90000, Z), 80000, 60, 45, TEXT("Outpost")},
 		{TEXT("y7-ships"), FVector(4500, -176000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
 		{TEXT("y8-hauler"), FVector(0, -175000, Z), 20000, 50, 38, TEXT("Hauler")},
@@ -1184,7 +1183,7 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 {
 	Super::Show(Shot, Pawn);
-	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t3-"), {EStage::Burning, 260}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 25}}, {TEXT("v2c"), {EStage::Turning, 10}}, {TEXT("v3-"), {EStage::Turning, 6}}, {TEXT("v4-"), {EStage::Leaving, 150}},
+	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 120}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 25}}, {TEXT("v2c"), {EStage::Turning, 10}}, {TEXT("v3-"), {EStage::Turning, 6}}, {TEXT("v4-"), {EStage::Leaving, 150}},
 		{TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 15}}};
 	if (const TPair<EStage, double>* To = Voyage.Find(Shot.Name.Left(3)))
 		for (TActorIterator<AMercatorYard> Yard(GetWorld()); Yard; ++Yard)

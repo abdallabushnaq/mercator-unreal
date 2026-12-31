@@ -21,7 +21,7 @@ public:
 	/** Length and width of the ship in metres. */
 	void Show(const TArray<FPathPoint>& Points, double Length, double Width);
 	/** bChosen: strong, and with texts. Ship is the middle of it in cm. */
-	void Move(double Now, bool bChosen, const FVector& Ship, double Yaw, const struct FStrategyCamera& View);
+	void Move(double Now, bool bChosen, const FVector& Ship, bool bMoves, double Yaw, const struct FStrategyCamera& View);
 
 private:
 	struct FEvent { FString Name; FVector At; double Time = 0; FVector Along; FColor Color; double Aside = 0; };
@@ -60,6 +60,8 @@ public:
 		/** On the plane, in cm. */
 		FVector At;
 		double Yaw = 0;
+		/** A ship that stands still has no direction. */
+		bool bMoves = true;
 		bool bStation = false, bChosen = false;
 	};
 	void Show(const TArray<FThing>& Things, const struct FStrategyCamera& View);

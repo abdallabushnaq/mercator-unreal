@@ -26,6 +26,10 @@ struct FPortBerth
 	double Restock = 0;
 	/** The arm: its carriage runs along the pier at this X, now it is at ArmBase, and the arm is folded (0) or holds a ship (1). */
 	double ArmX = 0, ArmBase = 0, ArmOut = 0;
+	/** Y of the lane that belongs only to this berth. It runs parallel to the spine, so the jet of a drive never hits the station. */
+	double Lane = 0;
+	/** So many metres its lane is above the docks. */
+	double Up = 0;
 	double Yaw() const { return Side > 0 ? -UE_DOUBLE_HALF_PI : UE_DOUBLE_HALF_PI; }
 };
 
@@ -36,12 +40,8 @@ struct FPort
 	/** What it makes and sells. */
 	TArray<int32> Makes;
 	TArray<FPortBerth> Berths;
-	/** The lane at each side (0: -Y, 1: +Y) runs parallel to the spine, so the jet of a drive never hits the station. */
-	double Lane[2] = {0, 0};
 	/** The main drive burns only at smaller X. */
 	double Safe = 0;
-	/** The ship that has the way at each side. All others wait, so nobody can meet. */
-	int32 Busy[2] = {INDEX_NONE, INDEX_NONE};
 };
 
 enum class EStage : uint8 { Trading, Waiting, Held, Pushing, Letting, Backing, Turning, Leaving, Burning, Away, Braking, Arriving, TurningIn, Berthing, Grabbing, Pulling };
@@ -107,12 +107,14 @@ struct FTraffic
 	static constexpr double ArmWay = 30.0, ArmForce = 200.0, ArmSpeed = 0.8;
 	/** Seconds to unfold the arm, and how fast its carriage is. */
 	static constexpr double Unfold = 8.0, Carriage = 2.0;
-	/** The main drive burns only so far from the asteroid, and ships that arrive fly so much higher than those that leave. */
-	static constexpr double DriveAway = 1000.0, Higher = 150.0;
+	/** The main drive burns only so far from the asteroid, and ships that arrive fly so much higher than those that leave. A lane is so much higher than the one before it. */
+	static constexpr double DriveAway = 1000.0, Higher = 240.0, Storey = 40.0;
 	/** Farther than this nobody sees a ship. */
 	static constexpr double Far = 40000.0;
 	/** With this speed a ship that arrives switches off the drive. */
 	static constexpr double Entry = 4.0;
+	/** So many metres before its gate a ship may begin the curve into its course. */
+	static constexpr double Curve = 200.0;
 	/** Seconds to start the reactors, and between two containers. */
 	static constexpr double WarmUp = 45.0, PerContainer = 4.0;
 	/** Seconds far away. A real voyage takes days. */
@@ -137,9 +139,9 @@ struct FTraffic
 	/** The part of a step that is left, to draw smoothly. */
 	double Rest = 0;
 
-	/** For pictures and tests: goes on until this ship begins this stage, and then some seconds more. */
 	/** Metres from where the drive starts. */
 	double Away(const FVoyage& Ship) const { return FVector::Dist2D(Ship.Flight.Position, Gate(Ship)); }
+	/** For pictures and tests: goes on until this ship begins this stage, and then some seconds more. */
 	bool Skip(int32 Ship, EStage Stage, double More);
 
 	/** The rest of its way until it is far away or docked, calculated with the same physics. It changes nothing. */
@@ -165,6 +167,8 @@ private:
 	FVector DockedCentre(const FVoyage& Ship) const;
 	/** Where the drive starts, and near which it stops when the ship comes back. */
 	FVector Gate(const FVoyage& Ship) const;
+	/** The speed that keeps it on the line from its gate in the direction of its course, Along m/s outwards and Up metres above the gate. */
+	FVector OnCourse(const FVoyage& Ship, double Along, double Up) const;
 	/** Where the arm takes over. */
 	FVector HoldCentre(const FVoyage& Ship) const;
 	int32 Moved = 0;
