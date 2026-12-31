@@ -105,6 +105,8 @@ protected:
 /** A picture of the camera of the player. Follow is the name of a ship, or nothing. */
 struct FPlayerShot
 {
+	/** The folder for it. */
+	FString Topic;
 	FString Name;
 	FVector Focus;
 	double Distance, Yaw, Pitch;
@@ -117,7 +119,8 @@ struct FPlayerShot
 
 /**
  * Debug tool: with -Shots=FOLDER on the command line the game saves a picture from every camera with the tag "Shot",
- * then some of the camera of the player, writes the frames per second to the log and quits.
+ * then some of the camera of the player, writes the frames per second to the log and quits. Every topic is a folder.
+ * -Only=y3+Docking takes only these pictures or topics, -Clean leaves out all texts and the ways beside the ships, -Settle=2 waits twice as long.
  */
 UCLASS()
 class MERCATORUNREAL_API AMercatorGameMode : public AGameModeBase
@@ -137,6 +140,10 @@ private:
 	void NextShot();
 	void TakeShot();
 	FString ShotName() const;
+	/** The folder of the picture. */
+	FString Topic() const;
+	bool bClean = false;
+	double Settle = 1;
 
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> Cameras;

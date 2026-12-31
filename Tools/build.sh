@@ -1,9 +1,9 @@
 #!/bin/bash
-# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|all      (Git Bash). UE can point to another place of the engine.
+# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|all      (Git Bash). UE can point to another place of the engine.
 set -o pipefail
 UE="${UE:-/f/Epic Games/UE_5.9}"
 cd "$(dirname "$0")/.." || exit 1
-ROOT="$(pwd -W)"; P="$ROOT/MercatorUnreal.uproject"; mkdir -p Saved/Logs Saved/Shots
+ROOT="$(pwd -W)"; P="$ROOT/MercatorUnreal.uproject"; mkdir -p Saved/Logs
 CMD="$UE/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
 FAST="-DisablePlugins=AllToolsets,ModelContextProtocol -unattended -nosplash"   # starts in seconds instead of minutes
 BLENDER="${BLENDER:-/c/Program Files/Blender Foundation/Blender 4.5/blender.exe}"
@@ -28,23 +28,28 @@ tests() { local which=Mercator; [ $# = 0 ] || which=$(printf "+Mercator.%s" "$@"
           grep -E 'Test Completed|Error: ' Saved/Logs/test.txt | cut -c1-260 | head -20; grep -q 'Result={Success}' Saved/Logs/test.txt && ! grep -q 'Result={Fail' Saved/Logs/test.txt; }
 # a material that does not compile is drawn grey and everything else goes on, so it has to be an error here
 whole() { ! grep -E 'Failed to compile Material' "Saved/Logs/$1.txt" | cut -c1-260; }
-shots() { rm -f Saved/Shots/*.png
-          MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" /Game/Maps/Station -game -windowed -ResX=1920 -ResY=1080 -Shots="$ROOT/Saved/Shots" $FAST -nosound -abslog="$ROOT/Saved/Logs/shots.txt" > /dev/null 2>&1
-          grep -E 'LogMercator|Error: ' Saved/Logs/shots.txt | cut -c1-260 | head -20; ls Saved/Shots; whole shots; }
-# all pictures, or only some: yardshots y3 y8c. MORE=-dpcvars=mercator.Dust=3,r.ShadowQuality=0 changes values of the engine; no spaces
-yardshots() { mkdir -p Saved/YardShots; local only=(); if [ $# = 0 ]; then rm -f Saved/YardShots/*.png; else only=("-Only=$(IFS=+; echo "$*")"); fi
-          MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" /Game/Maps/Yard -game -windowed -ResX=1920 -ResY=1080 -Shots="$ROOT/Saved/YardShots" "${only[@]}" ${MORE:+"$MORE"} $FAST -nosound -abslog="$ROOT/Saved/Logs/yardshots.txt" > /dev/null 2>&1
-          grep -E 'LogMercator|Error: ' Saved/Logs/yardshots.txt | cut -c1-260 | head -20; ls Saved/YardShots; whole yardshots; }
-studioshots() { mkdir -p Saved/StudioShots; rm -f Saved/StudioShots/s*.png
-          MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" /Game/Maps/Studio -game -windowed -ResX=1920 -ResY=1080 -Shots="$ROOT/Saved/StudioShots" $FAST -nosound -abslog="$ROOT/Saved/Logs/studioshots.txt" > /dev/null 2>&1
-          grep -E 'LogMercator|Error: ' Saved/Logs/studioshots.txt | cut -c1-260 | head -20; ls Saved/StudioShots; whole studioshots; }
+# Pictures go to Screenshots/LEVEL/TOPIC. take LOG LEVEL [options]: no window opens, so they may be larger than the screen. SIZE=3840x2160 for others.
+# One run at a time: several games together need more video memory than there is.
+# MORE=-dpcvars=mercator.Dust=3,r.ShadowQuality=0 changes values of the engine; no spaces
+SIZE="${SIZE:-2560x1440}"
+take()  { local log=$1 level=$2; shift 2
+          MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" "/Game/Maps/$level" -game -RenderOffScreen -ForceRes -ResX=${SIZE%x*} -ResY=${SIZE#*x} -Shots="${INTO:-$ROOT/Screenshots/$level}" "$@" ${MORE:+"$MORE"} $FAST -nosound -abslog="$ROOT/Saved/Logs/$log.txt" > /dev/null 2>&1
+          grep -E 'LogMercator|Error: ' "Saved/Logs/$log.txt" | cut -c1-260 | head -20; whole "$log"; }
+# all pictures of a level, or only some names and topics: yardshots y3 y8c Docking
+some()  { local log=$1 level=$2; shift 2
+          if [ $# = 0 ]; then rm -rf "Screenshots/$level"; take "$log" "$level"; else take "$log" "$level" "-Only=$(IFS=+; echo "$*")"; fi; }
+shots() { some shots Station "$@"; }
+yardshots() { some yardshots Yard "$@"; }
+studioshots() { rm -rf Screenshots/Studio/Rows; take studioshots Studio; }
 # a close picture of every component, two runs side by side; they say nothing about the frames per second
-closeups() { mkdir -p Saved/StudioShots; rm -f Saved/StudioShots/c-*.png
-          for half in 0 1; do
-            MSYS2_ARG_CONV_EXCL="/Game" "$CMD" "$P" /Game/Maps/Studio -game -windowed -ResX=1920 -ResY=1080 -Close=$half -Shots="$ROOT/Saved/StudioShots" $FAST -nosound -abslog="$ROOT/Saved/Logs/closeups$half.txt" > /dev/null 2>&1 &
-          done; wait
-          grep -hE 'SHOTS|Error: ' Saved/Logs/closeups?.txt | cut -c1-260 | head -20; whole closeups0; whole closeups1; }
+closeups() { rm -rf Screenshots/Studio/Components
+          take closeups0 Studio -Close=0 & local one=$!; take closeups1 Studio -Close=1; local two=$?; wait $one && [ $two = 0 ]; }
+# the most beautiful ones in 4K without texts: Screenshots/Best, and small ones for the README in docs/. The list is in Tools/best_pictures.py
+best()  { local level ok=0; rm -rf Saved/Best
+          for level in $(python Tools/best_pictures.py levels | tr -d '\r'); do
+            SIZE=3840x2160 INTO="$ROOT/Saved/Best/$level" take "best$level" "$level" "-Only=$(python Tools/best_pictures.py names "$level" | tr -d '\r')" -Clean -Settle=2 || ok=1
+          done; python Tools/best_pictures.py save && return $ok; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups;; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots;; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups;; best) best;; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac

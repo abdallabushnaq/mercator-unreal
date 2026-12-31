@@ -935,7 +935,11 @@ void AMercatorYard::Hit(const AMercatorBlocks* Ship)
 	HitUntil = GetWorld()->GetRealTimeSeconds() + 5;
 }
 
-bool AMercatorYard::IsShown(int32 I, bool bOnMap) const { return Paths > 0 && (bOnMap || Chosen == Flying[I]); }
+bool AMercatorYard::IsShown(int32 I, bool bOnMap) const
+{
+	static const bool bClean = FParse::Param(FCommandLine::Get(), TEXT("Clean"));
+	return Paths > 0 && (bOnMap || !bClean) && (bOnMap || Chosen == Flying[I]);
+}
 
 void AMercatorYard::DrawPath(int32 I)
 {
@@ -1109,7 +1113,7 @@ void AMercatorYardHUD::DrawHUD()
 	{
 		FCanvasTextItem Item(FVector2D(Canvas->ClipX / 2, Canvas->ClipY * 0.12), FText::FromString(Yard->HitText), GEngine->GetMediumFont(), FLinearColor(1.0f, 0.75f, 0.1f));
 		Item.bCentreX = true;
-		Item.Scale = FVector2D(1.5);
+		Item.Scale = FVector2D(1.5 * FMath::Max(1.0f, Canvas->ClipY / 1080));
 		Canvas->DrawItem(Item);
 	}
 	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::B))
@@ -1315,74 +1319,76 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 	const double Z = FStrategyCamera::Plane;
 	return {
 		// the outer rim of a ring: thrusters and stores
-		{TEXT("g1-rim"), FVector::ZeroVector, 9000, 60, 20, TEXT("Town")},
-		{TEXT("g2-stores"), FVector::ZeroVector, 16000, 40, 10, TEXT("Town")},
-		{TEXT("g3-city"), FVector::ZeroVector, 30000, 40, 20, TEXT("City")},
-		{TEXT("g4-outpost"), FVector::ZeroVector, 14000, 50, 15, TEXT("Outpost")},
+		{TEXT("Rings"), TEXT("g1-rim"), FVector::ZeroVector, 9000, 60, 20, TEXT("Town")},
+		{TEXT("Rings"), TEXT("g2-stores"), FVector::ZeroVector, 16000, 40, 10, TEXT("Town")},
+		{TEXT("Rings"), TEXT("g3-city"), FVector::ZeroVector, 30000, 40, 20, TEXT("City")},
+		{TEXT("Rings"), TEXT("g4-outpost"), FVector::ZeroVector, 14000, 50, 15, TEXT("Outpost")},
 		// solar panels and batteries
-		{TEXT("p1-panels"), FVector::ZeroVector, 14000, 125, 38, TEXT("Town")},
-		{TEXT("p2-foot"), FVector::ZeroVector, 4500, 125, 32, TEXT("Town")},
-		{TEXT("p3-city"), FVector::ZeroVector, 36000, 60, 45, TEXT("City")},
-		{TEXT("p4-hauler"), FVector::ZeroVector, 9000, 60, 40, TEXT("Hauler 1")},
-		{TEXT("p5-batteries"), FVector::ZeroVector, 5000, 40, 12, TEXT("Town")},
+		{TEXT("Energy"), TEXT("p1-panels"), FVector::ZeroVector, 14000, 125, 38, TEXT("Town")},
+		{TEXT("Energy"), TEXT("p2-foot"), FVector::ZeroVector, 4500, 125, 32, TEXT("Town")},
+		{TEXT("Energy"), TEXT("p3-city"), FVector::ZeroVector, 36000, 60, 45, TEXT("City")},
+		{TEXT("Ships"), TEXT("p4-hauler"), FVector::ZeroVector, 9000, 60, 40, TEXT("Hauler 1")},
+		{TEXT("Energy"), TEXT("p5-batteries"), FVector::ZeroVector, 5000, 40, 12, TEXT("Town")},
 		// the asteroid below, and the stones
-		{TEXT("r1-above"), FVector(0, 0, Z), 160000, 60, 50, TEXT("Town")},
-		{TEXT("r2-flat"), FVector(0, 0, Z), 150000, 40, 18, TEXT("Town")},
-		{TEXT("r3-city"), FVector(0, 290000, Z), 260000, 120, 35, TEXT("City")},
-		{TEXT("r4-stones"), FVector(-60000, 60000, Z - 30000), 40000, 60, 25, TEXT("Town")},
-		{TEXT("r5-outpost"), FVector(0, -260000, Z), 90000, 60, 40, TEXT("Outpost")},
-		{TEXT("r6-ground"), FVector(0, 0, Z - 50000), 30000, 60, 35, TEXT("Town")},
+		{TEXT("Asteroids"), TEXT("r1-above"), FVector(0, 0, Z), 160000, 60, 50, TEXT("Town")},
+		{TEXT("Asteroids"), TEXT("r2-flat"), FVector(0, 0, Z), 150000, 40, 18, TEXT("Town")},
+		{TEXT("Asteroids"), TEXT("r3-city"), FVector(0, 290000, Z), 260000, 120, 35, TEXT("City")},
+		{TEXT("Asteroids"), TEXT("r4-stones"), FVector(-60000, 60000, Z - 30000), 40000, 60, 25, TEXT("Town")},
+		{TEXT("Asteroids"), TEXT("r5-outpost"), FVector(0, -260000, Z), 90000, 60, 40, TEXT("Outpost")},
+		{TEXT("Asteroids"), TEXT("r6-ground"), FVector(0, 0, Z - 50000), 30000, 60, 35, TEXT("Town")},
 		// farther and farther away: the map
-		{TEXT("t1-near"), FVector(-60000, 0, Z), 250000, 60, 45, TEXT("Hauler 1")},
-		{TEXT("t2-map"), FVector(-60000, 30000, Z), 900000, 60, 50, TEXT("Hauler 1")},
-		{TEXT("t5-zoomed"), FVector(-60000, 30000, Z), 60000, 60, 50, TEXT("Hauler 1"), FString(), 12.0},
-		{TEXT("t6-hit"), FVector::ZeroVector, 200000, 60, 50, TEXT("Hauler 1"), TEXT("X"), 9.0},
-		{TEXT("t3-farther"), FVector(-900000, 0, Z), 2500000, 60, 55, TEXT("Hauler 1")},
-		{TEXT("t4-farthest"), FVector(-1800000, 0, Z), 9000000, 60, 60, TEXT("Hauler 1")},
-		{TEXT("y1-all"), FVector(0, 0, Z), 338000, 90, 52, TEXT("City")},
-		{TEXT("y2-town"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town")},
-		{TEXT("y3-town-side"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town")},
-		{TEXT("y4-town-docks"), FVector(-14000, 0, Z), 38000, 70, 45, TEXT("Hauler 1")},
-		{TEXT("y4b-town-stores"), FVector(6000, 0, Z - 2500), 42000, 60, 22, TEXT("Town")},
-		{TEXT("y5-city"), FVector(0, 290000, Z), 190000, 90, 52, TEXT("City")},
-		{TEXT("y6-outpost"), FVector(0, -260000, Z), 80000, 60, 45, TEXT("Outpost")},
-		{TEXT("y7-ships"), FVector(4500, -136000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
-		{TEXT("y8-hauler"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler")},
-		{TEXT("y8f-nose"), FVector(0, -130500, Z), 5000, 235, 30, TEXT("Hauler")},
-		{TEXT("y8g-hull"), FVector(-600, -130800, Z), 4200, 50, 32, TEXT("Hauler")},
-		{TEXT("y8h-passengers"), FVector(9000, -131400, Z), 5800, 235, 34, TEXT("Passenger ship")},
-		{TEXT("y8b-ring"), FVector::ZeroVector, 17000, 200, 26, TEXT("Town"), TEXT("Pause")},
-		{TEXT("y8i-farm"), FVector::ZeroVector, 6500, 70, 30, TEXT("Town"), TEXT("Pause")},
-		{TEXT("y8j-ring-floor"), FVector::ZeroVector, 14000, 65, 30, TEXT("Town"), TEXT("Pause")},
-		{TEXT("y8c-against-sun"), FVector(-6000, 0, Z), 90000, 265, 26, TEXT("Town")},
-		{TEXT("y8d-side-light"), FVector(-6000, 0, Z), 90000, 180, 26, TEXT("Town")},
-		{TEXT("y8e-shafts"), FVector(-6000, 0, Z), 60000, 292, 12, TEXT("Town")},
+		{TEXT("TacticalMap"), TEXT("t1-near"), FVector(-60000, 0, Z), 250000, 60, 45, TEXT("Hauler 1")},
+		{TEXT("TacticalMap"), TEXT("t2-map"), FVector(-60000, 30000, Z), 900000, 60, 50, TEXT("Hauler 1")},
+		{TEXT("TacticalMap"), TEXT("t5-zoomed"), FVector(-60000, 30000, Z), 60000, 60, 50, TEXT("Hauler 1"), FString(), 12.0},
+		{TEXT("Traveling"), TEXT("t6-hit"), FVector::ZeroVector, 200000, 60, 50, TEXT("Hauler 1"), TEXT("X"), 9.0},
+		{TEXT("TacticalMap"), TEXT("t3-farther"), FVector(-900000, 0, Z), 2500000, 60, 55, TEXT("Hauler 1")},
+		{TEXT("TacticalMap"), TEXT("t4-farthest"), FVector(-1800000, 0, Z), 9000000, 60, 60, TEXT("Hauler 1")},
+		{TEXT("Stations"), TEXT("y1-all"), FVector(0, 0, Z), 338000, 90, 52, TEXT("City")},
+		{TEXT("Stations"), TEXT("y2-town"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town")},
+		{TEXT("Stations"), TEXT("y3-town-side"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town")},
+		{TEXT("Docking"), TEXT("y4-town-docks"), FVector(-14000, 0, Z), 38000, 70, 45, TEXT("Hauler 1")},
+		{TEXT("Stations"), TEXT("y4b-town-stores"), FVector(6000, 0, Z - 2500), 42000, 60, 22, TEXT("Town")},
+		{TEXT("Stations"), TEXT("y5-city"), FVector(0, 290000, Z), 190000, 90, 52, TEXT("City")},
+		{TEXT("Stations"), TEXT("y6-outpost"), FVector(0, -260000, Z), 80000, 60, 45, TEXT("Outpost")},
+		{TEXT("Ships"), TEXT("y7-ships"), FVector(4500, -136000, Z), 62000, 90, 52, TEXT("Heavy hauler")},
+		{TEXT("Ships"), TEXT("y8-hauler"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler")},
+		{TEXT("Ships"), TEXT("y8f-nose"), FVector(0, -130500, Z), 5000, 235, 30, TEXT("Hauler")},
+		{TEXT("Ships"), TEXT("y8g-hull"), FVector(-600, -130800, Z), 4200, 50, 32, TEXT("Hauler")},
+		{TEXT("Ships"), TEXT("y8h-passengers"), FVector(9000, -131400, Z), 5800, 235, 34, TEXT("Passenger ship")},
+		{TEXT("Rings"), TEXT("y8b-ring"), FVector::ZeroVector, 17000, 200, 26, TEXT("Town"), TEXT("Pause")},
+		{TEXT("Rings"), TEXT("y8i-farm"), FVector::ZeroVector, 6500, 70, 30, TEXT("Town"), TEXT("Pause")},
+		{TEXT("Rings"), TEXT("y8j-ring-floor"), FVector::ZeroVector, 14000, 65, 30, TEXT("Town"), TEXT("Pause")},
+		{TEXT("Light"), TEXT("y8c-against-sun"), FVector(-6000, 0, Z), 90000, 265, 26, TEXT("Town")},
+		{TEXT("Light"), TEXT("y8d-side-light"), FVector(-6000, 0, Z), 90000, 180, 26, TEXT("Town")},
+		{TEXT("Light"), TEXT("y8e-shafts"), FVector(-6000, 0, Z), 60000, 292, 12, TEXT("Town")},
 		// the same view from farther and farther away: the dust hides the station
-		{TEXT("y12-far"), FVector(0, 0, Z), 250000, 60, 40, TEXT("Town")},
-		{TEXT("y13-farther"), FVector(0, 0, Z), 500000, 60, 40, TEXT("Town")},
-		{TEXT("y9-dark-side"), FVector(0, 0, Z), 110000, 250, 35, TEXT("Town")},
+		{TEXT("Light"), TEXT("y12-far"), FVector(0, 0, Z), 250000, 60, 40, TEXT("Town")},
+		{TEXT("Light"), TEXT("y13-farther"), FVector(0, 0, Z), 500000, 60, 40, TEXT("Town")},
+		{TEXT("Light"), TEXT("y9-dark-side"), FVector(0, 0, Z), 110000, 250, 35, TEXT("Town")},
 		// a voyage: time jumps to the stage in Show
-		{TEXT("v1-unloading"), FVector::ZeroVector, 26000, 40, 35, TEXT("Hauler 1")},
-		{TEXT("v2-arm"), FVector::ZeroVector, 20000, 40, 40, TEXT("Hauler 1")},
-		{TEXT("v2a-grapple"), FVector::ZeroVector, 2600, 130, 40, TEXT("Hauler 1")},
-		{TEXT("v2b-undocked"), FVector::ZeroVector, 60000, 60, 42, TEXT("Hauler 1")},
-		{TEXT("v2c-way"), FVector(-110000, 20000, Z), 250000, 60, 45, TEXT("Hauler 1")},
-		{TEXT("v3-turning"), FVector::ZeroVector, 22000, 60, 40, TEXT("Hauler 1")},
-		{TEXT("v4-reactors"), FVector::ZeroVector, 20000, 30, 30, TEXT("Hauler 1")},
-		{TEXT("v5-drive"), FVector::ZeroVector, 26000, 215, 28, TEXT("Hauler 1")},
-		{TEXT("v6-gone"), FVector(-170000, 20000, Z), 260000, 165, 25, TEXT("")},
-		{TEXT("v7-braking"), FVector::ZeroVector, 30000, 130, 28, TEXT("Hauler 1")},
-		{TEXT("v7b-arriving"), FVector::ZeroVector, 70000, 130, 32, TEXT("Hauler 1")},
-		{TEXT("v8-docking"), FVector::ZeroVector, 24000, 40, 35, TEXT("Hauler 1")},
-		{TEXT("v9-heavy"), FVector::ZeroVector, 34000, 60, 34, TEXT("Heavy hauler 1")},
+		{TEXT("CargoTugs"), TEXT("v1-unloading"), FVector::ZeroVector, 26000, 40, 35, TEXT("Hauler 1")},
+		{TEXT("CargoTugs"), TEXT("v1b-tug"), FVector::ZeroVector, 3200, 40, 30, TEXT("Hauler 1")},
+		{TEXT("CargoTugs"), TEXT("v1c-over-the-pier"), FVector::ZeroVector, 9000, 150, 35, TEXT("Hauler 1")},
+		{TEXT("Docking"), TEXT("v2-arm"), FVector::ZeroVector, 20000, 40, 40, TEXT("Hauler 1")},
+		{TEXT("Docking"), TEXT("v2a-grapple"), FVector::ZeroVector, 2600, 130, 40, TEXT("Hauler 1")},
+		{TEXT("Docking"), TEXT("v2b-undocked"), FVector::ZeroVector, 60000, 60, 42, TEXT("Hauler 1")},
+		{TEXT("Traveling"), TEXT("v2c-way"), FVector(-110000, 20000, Z), 250000, 60, 45, TEXT("Hauler 1")},
+		{TEXT("Docking"), TEXT("v3-turning"), FVector::ZeroVector, 22000, 60, 40, TEXT("Hauler 1")},
+		{TEXT("Traveling"), TEXT("v4-reactors"), FVector::ZeroVector, 20000, 30, 30, TEXT("Hauler 1")},
+		{TEXT("Traveling"), TEXT("v5-drive"), FVector::ZeroVector, 26000, 215, 28, TEXT("Hauler 1")},
+		{TEXT("Traveling"), TEXT("v6-gone"), FVector(-170000, 20000, Z), 260000, 165, 25, TEXT("")},
+		{TEXT("Traveling"), TEXT("v7-braking"), FVector::ZeroVector, 30000, 130, 28, TEXT("Hauler 1")},
+		{TEXT("Docking"), TEXT("v7b-arriving"), FVector::ZeroVector, 70000, 130, 32, TEXT("Hauler 1")},
+		{TEXT("Docking"), TEXT("v8-docking"), FVector::ZeroVector, 24000, 40, 35, TEXT("Hauler 1")},
+		{TEXT("Docking"), TEXT("v9-heavy"), FVector::ZeroVector, 34000, 60, 34, TEXT("Heavy hauler 1")},
 		// every one of these presses L once: first power, then water
-		{TEXT("y10-power"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town"), TEXT("L")},
-		{TEXT("y11-water"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
+		{TEXT("Energy"), TEXT("y10-power"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Town"), TEXT("L")},
+		{TEXT("Energy"), TEXT("y11-water"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
 		// the last one, because time stays fast
-		{TEXT("z1-fast"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town"), TEXT("T")},
+		{TEXT("Traveling"), TEXT("z1-fast"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Town"), TEXT("T")},
 		// a tank breaks and the thrusters brake the ring; at the end, because the ring stays disturbed for a while
-		{TEXT("g5-braking"), FVector::ZeroVector, 9000, 60, 20, TEXT("Town")},
-		{TEXT("g6-whole"), FVector::ZeroVector, 62000, 60, 25, TEXT("Town")},
+		{TEXT("Rings"), TEXT("g5-braking"), FVector::ZeroVector, 9000, 60, 20, TEXT("Town")},
+		{TEXT("Rings"), TEXT("g6-whole"), FVector::ZeroVector, 62000, 60, 25, TEXT("Town")},
 	};
 }
 
@@ -1394,7 +1400,7 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	const TActorIterator<AMercatorYard> Known(GetWorld());
 	if (!Known)
 		return;
-	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 30}}, {TEXT("t5-"), {EStage::Leaving, 30}}, {TEXT("t6-"), {EStage::Leaving, 40}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 15}}, {TEXT("v2c"), {EStage::Backing, 50}}, {TEXT("v3-"), {EStage::Backing, 60}}, {TEXT("v4-"), {EStage::Leaving, 40}},
+	const TMap<FString, TPair<EStage, double>> Voyage = {{TEXT("t1-"), {EStage::Backing, 20}}, {TEXT("t2-"), {EStage::Leaving, 30}}, {TEXT("t5-"), {EStage::Leaving, 30}}, {TEXT("t6-"), {EStage::Leaving, 40}}, {TEXT("t3-"), {EStage::Burning, 200}}, {TEXT("v1-"), {EStage::Trading, 24}}, {TEXT("v1b"), {EStage::Trading, 30}}, {TEXT("v1c"), {EStage::Trading, 36}}, {TEXT("v2-"), {EStage::Pushing, 12}}, {TEXT("v2a"), {EStage::Pushing, 8}}, {TEXT("v2b"), {EStage::Backing, 15}}, {TEXT("v2c"), {EStage::Backing, 50}}, {TEXT("v3-"), {EStage::Backing, 60}}, {TEXT("v4-"), {EStage::Leaving, 40}},
 		{TEXT("v9-"), {EStage::Backing, 50}}, {TEXT("v5-"), {EStage::Burning, 14}}, {TEXT("v6-"), {EStage::Burning, 170}}, {TEXT("v7-"), {EStage::Braking, 160}}, {TEXT("v7b"), {EStage::Arriving, 60}}, {TEXT("v8-"), {EStage::Pulling, 8}}};
 	if (const TPair<EStage, double>* To = Voyage.Find(Shot.Name.Left(3)))
 		for (TActorIterator<AMercatorYard> Yard(GetWorld()); Yard; ++Yard)
@@ -1408,10 +1414,28 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				Pawn.View.Set(Ship->GetActorTransform().TransformPosition(Middle), Shot.Distance, Shot.Yaw, Shot.Pitch);
 				Pawn.Follow(Ship, Middle);
 			}
+	// a tug that carries something, nearly standing still
+	GetWorldSettings()->SetTimeDilation(Shot.Name.StartsWith(TEXT("v1b")) || Shot.Name.StartsWith(TEXT("v1c")) ? 0.05f : 1.0f);
+	if (GetWorldSettings()->TimeDilation < 1)
+		for (const FMove& M : Known->Traffic.Moves)
+			if (Known->Traffic.Ships[M.Ship].Name == TEXT("Hauler 1") && M.Done() > 0.15 && M.Done() < 0.85)
+			{
+				Pawn.Followed = nullptr;
+				Pawn.View.Set(M.Where() * 100, Shot.Distance, Shot.Yaw, Shot.Pitch);
+				break;
+			}
 	if (Shot.Name == TEXT("t5-zoomed"))
 		Pawn.View.WantedDistance = 900000;  // like a player who turns the wheel
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
-	if (AMercatorYardHUD* HUD = Player ? Cast<AMercatorYardHUD>(Player->GetHUD()) : nullptr)
+	AMercatorYardHUD* HUD = Player ? Cast<AMercatorYardHUD>(Player->GetHUD()) : nullptr;
+	if (HUD && HUD->Line != INDEX_NONE && Shot.Press != TEXT("L"))
+	{
+		// a picture before has switched the lines on
+		HUD->Line = INDEX_NONE;
+		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
+			B->ShowLine(Known->Catalogue, INDEX_NONE);
+	}
+	if (HUD)
 		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
 		{
 			if (B->Assembly.Name == Shot.Follow)

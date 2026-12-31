@@ -23,3 +23,7 @@ reference/
 
 # downloaded originals, Tools/get_rocks.py
 /Raw/
+
+# Tools/build.sh makes them again; only the best ones are kept
+/Screenshots/*
+!/Screenshots/Best/
