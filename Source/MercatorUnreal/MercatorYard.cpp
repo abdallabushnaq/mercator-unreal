@@ -1536,7 +1536,10 @@ FString AMercatorYardHUD::Help() const
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
 		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships    V VSync"), AMercatorMap::Square(Seen->View) / 1000);
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    X hits the ship    F dust    Home start    V VSync    H hide");
+	static const IConsoleVariable* Star = IConsoleManager::Get().FindConsoleVariable(TEXT("mercator.Star"));
+	const float Stars = Star ? Star->GetFloat() : 0;
+	return FString::Printf(TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    X hits the ship    F dust    G stars: %s    Home start    V VSync    H hide"),
+		Stars <= 0 ? TEXT("none") : Stars < 0.65f ? TEXT("weak") : TEXT("strong"));
 }
 
 void AMercatorYardHUD::DrawYard()
@@ -1792,6 +1795,10 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("Energy"), TEXT("p3-city"), FVector::ZeroVector, 36000, 60, 45, TEXT("City")},
 		{TEXT("Ships"), TEXT("p4-hauler"), FVector::ZeroVector, 9000, 60, 40, TEXT("Hauler 1")},
 		{TEXT("Energy"), TEXT("p5-batteries"), FVector::ZeroVector, 5000, 40, 12, TEXT("Town")},
+		// the wings mirror the sun: exactly at the angle of a mirror, 10 degrees beside it, and from far away
+		{TEXT("Light"), TEXT("p6-glint"), FVector::ZeroVector, 14000, 292, 38, TEXT("Town")},
+		{TEXT("Light"), TEXT("p7-beside"), FVector::ZeroVector, 14000, 282, 38, TEXT("Town")},
+		{TEXT("Light"), TEXT("p8-glint-far"), FVector::ZeroVector, 90000, 292, 38, TEXT("Town")},
 		// the asteroid below, and the stones
 		{TEXT("Asteroids"), TEXT("r1-above"), FVector(0, 0, Z), 160000, 60, 50, TEXT("Town")},
 		{TEXT("Asteroids"), TEXT("r2-flat"), FVector(0, 0, Z), 150000, 40, 18, TEXT("Town")},

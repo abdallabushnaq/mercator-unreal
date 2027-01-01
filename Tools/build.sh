@@ -23,9 +23,9 @@ yard()  { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_yard.py" -All
           grep -E 'LogPython: (YARD|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/yard.txt | cut -c1-260 | head -40; grep -q 'YARD built' Saved/Logs/yard.txt; }
 studio() { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_studio.py" -AllowCommandletRendering $FAST -abslog="$ROOT/Saved/Logs/studio.txt" > /dev/null 2>&1
           grep -E 'LogPython: (MESH|STUDIO|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/studio.txt | cut -c1-260 | head -40; grep -q 'STUDIO built' Saved/Logs/studio.txt; }
-# all tests, or only some: test Flight Traffic
-tests() { local which=Mercator; [ $# = 0 ] || which=$(printf "+Mercator.%s" "$@"); "$CMD" "$P" -ExecCmds="Automation RunTests ${which#+}; Quit" -nullrhi $FAST -nosound -abslog="$ROOT/Saved/Logs/test.txt" > /dev/null 2>&1
-          grep -E 'Test Completed|Error: ' Saved/Logs/test.txt | cut -c1-260 | head -20; grep -q 'Result={Success}' Saved/Logs/test.txt && ! grep -q 'Result={Fail' Saved/Logs/test.txt; }
+# all tests, or only some: test Flight Traffic. Several runs side by side need their own logs: LOG=test2
+tests() { local which=Mercator log="${LOG:-test}"; [ $# = 0 ] || which=$(printf "+Mercator.%s" "$@"); "$CMD" "$P" -ExecCmds="Automation RunTests ${which#+}; Quit" -nullrhi $FAST -nosound -abslog="$ROOT/Saved/Logs/$log.txt" > /dev/null 2>&1
+          grep -E 'Test Completed|Error: ' Saved/Logs/$log.txt | cut -c1-260 | head -20; grep -q 'Result={Success}' Saved/Logs/$log.txt && ! grep -q 'Result={Fail' Saved/Logs/$log.txt; }
 # a material that does not compile is drawn grey and everything else goes on, so it has to be an error here
 whole() { ! grep -E 'Failed to compile Material' "Saved/Logs/$1.txt" | cut -c1-260; }
 # Pictures go to Screenshots/LEVEL/TOPIC. take LOG LEVEL [options]: no window opens, so they may be larger than the screen. SIZE=3840x2160 for others.

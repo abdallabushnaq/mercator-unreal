@@ -1681,10 +1681,12 @@ def solar_panel():
     for y in (-1, 1):
         for x in (-1, 1):
             s.box(frame(Vector((x * 1.375, y * 1.29, 0)), X, Y, Z), (2.62, 2.3, .07), "cells", .005, .5)
-        s.box(frame(Vector((0, y * 2.52, 0)), X, Y, Z), (CELL, .1, .16), SHELL, .02, .5)
+        s.tube((-HALF, y * 2.52, 0), (HALF, y * 2.52, 0), .08, "rail", 12)  # round: a part of it always mirrors the sun, a flat edge only from one direction
         s.box(frame(Vector((0, y * .07, 0)), X, Y, Z), (CELL, .07, .14), SHELL, .015, .5)
+    s.tube((0, -2.52, 0), (0, 2.52, 0), .065, "rail", 12)
     for x in (-HALF, 0, HALF):
-        s.box(frame(Vector((x, 0, 0)), X, Y, Z), (.1, 5.1, .13), DEEP, .015, .5)
+        if x:
+            s.box(frame(Vector((x, 0, 0)), X, Y, Z), (.1, 5.1, .13), DEEP, .015, .5)
         for y in (-1.29, 1.29):
             s.box(frame(Vector((x, y, 0)), X, Y, Z), (.2, .3, .2), SHELL, .03, .5)
 

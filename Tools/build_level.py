@@ -29,6 +29,8 @@ SURFACES = {
     "air": ((.36, .52, .50), .05, .36, 0, .12, .25),
     # bells of engines: bare metal, blue-brown where it gets hot
     "nozzle": ((.30, .29, .28), .9, .34, 0, .2, .5), "nozzle_hot": ((.115, .085, .080), .9, .30, 0, .1, .8),
+    # the bright frame of a solar panel: not quite bare metal, or it would be black where it mirrors only space
+    "rail": ((.72, .73, .75), .8, .24, 0, 0, .1),
     "gold": ((.98, .62, .20), .45, .36, 0, .1, .25),
     "plant": ((.035, .125, .018), 0, .75, .45, 0, .3), "plant_light": ((.085, .175, .025), 0, .75, .4, 0, .3), "growlight": ((1, .84, .92), 0, .5, 2.2, 0, 0), "skylight": ((.11, .075, .045), 0, .12, 1.7, 0, 0),
     "suit": ((.42, .10, .03), 0, .8, 0, 0, .2), "skin": ((.36, .20, .13), 0, .6, 0, 0, 0),

@@ -34,7 +34,7 @@ When a ship lands, its hydraulic legs catch it: `LandingGear` has the numbers of
 | ![Stores below the spine](docs/yard-stores.jpg) | ![The power lines](docs/yard-power.jpg) | ![A ring brakes](docs/yard-rim.jpg) |
 
 The level `Content/Maps/Yard` opens with the project, the older one is `Content/Maps/Station`. It shows the next step: ships and stations that a factory builds from common components, whose shape depends on their neighbours: homes side by side become one long home.
-Point at a block to see what it is, click a ship or station to list its components, press L to see how power, water and air run through the beams, F for the station's own dust, twice as much, or none.
+Point at a block to see what it is, click a ship or station to list its components, press L to see how power, water and air run through the beams, F for the station's own dust, twice as much, or none, G for weak, strong or no stars of light around what is very bright.
 Press B to break a water tank of the chosen station: its ring gets out of balance, thrusters at the ends of the spokes brake it, pumps repair the balance, and it starts again.
 The Pause key stops time, here and at the first station; the camera still moves. `Data/designs.json` says what each one must be able to do; change
 a number and press Play again. [COMPONENTS.md](COMPONENTS.md) explains the components, [AXIOMS.md](AXIOMS.md) the rules of the world, [DESIGN.md](DESIGN.md) how everything looks.

@@ -111,6 +111,12 @@ float edge = max(smoothstep(0.475 - w.x, 0.475 + w.x, f.x), smoothstep(0.475 - w
 float thin = smoothstep(0.35, 0.5, abs(frac(p.y * 5) - 0.5)) * 0.10 * saturate(1 - w.y * 6);
 return lerp(float3(0.008, 0.018, 0.085) * lerp(0.75, 1.3, frac(sin(dot(floor(p), float2(12.9, 78.2))) * 43758.5)), float3(0.42, 0.45, 0.50), max(edge * 0.8, thin));
 """
+# No leaf of a wing is exactly flat: every one leans a little to another side, so they flash one after the other when the camera moves. Lean: degrees
+LEAN = """
+float2 leaf = step(0, P.xy) + floor(Copy * 997) * float2(1.7, 3.1);
+float turn = 6.2831853 * frac(sin(dot(leaf, float2(12.9898, 78.233))) * 43758.5453), far = sqrt(frac(sin(dot(leaf, float2(39.346, 11.135))) * 24634.6345));
+return normalize(WN + TransformLocalVectorToWorld(Parameters, float3(cos(turn), sin(turn), 0)) * tan(radians(Lean)) * far);
+"""
 
 
 def beacon():
@@ -180,9 +186,11 @@ def room_looks():
     constant(m, .01, "BASE_COLOR"), constant(m, .2, "ROUGHNESS")
     looks["screen"] = level.finish(m)
 
-    m = fresh("M_Cells")
+    m = fresh("M_Cells", tangent_space_normal=False)
     level.end(level.custom(m, CELLS, {"P": (level.node(m, "LocalPosition"), "")}), "BASE_COLOR")
-    constant(m, .18, "ROUGHNESS"), constant(m, .35, "METALLIC")
+    level.end(level.custom(m, LEAN, {"P": (level.node(m, "LocalPosition"), ""), "WN": (level.node(m, "VertexNormalWS"), ""), "Copy": (level.node(m, "PerInstanceRandom"), ""),
+                                     "Lean": (level.node(m, "ScalarParameter", parameter_name="Lean", default_value=3), "")}), "NORMAL")
+    constant(m, .12, "ROUGHNESS"), constant(m, .35, "METALLIC")
     looks["cells"] = level.finish(m)
     return looks
 
@@ -207,6 +215,17 @@ def letter_picture():
         t.set_editor_property("virtual_texture_streaming", False)
         t.set_editor_property("never_stream", True)
         EAL.save_loaded_asset(t)
+
+
+def star_picture():
+    """The shape of the glow around very bright places, from Tools/make_star.py."""
+    t = level.load_file("star.exr", "/Game/Textures")[0]
+    t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_HDR)
+    t.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    t.set_editor_property("srgb", False)
+    t.set_editor_property("virtual_texture_streaming", False)
+    t.set_editor_property("never_stream", True)
+    EAL.save_loaded_asset(t)
 
 
 def components(names):
@@ -599,6 +618,7 @@ def main():
     beacon()
     distance_look()
     dust_looks()
+    star_picture()
     path_looks()
     beam_look()
     rock_look()
