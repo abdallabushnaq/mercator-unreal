@@ -1,0 +1,852 @@
+[
+ {
+  "album": "Recreation of a knowledge seeking mind",
+  "tracks": [
+   {
+    "title": "God",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/01-god.ogg",
+    "seconds": 220.18
+   },
+   {
+    "title": "Whales",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/02-whales.ogg",
+    "seconds": 140.17
+   },
+   {
+    "title": "Tauglanz",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/03-tauglanz.ogg",
+    "seconds": 156.18
+   },
+   {
+    "title": "Person to person call to God",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/04-person-to-person-call-to-god.ogg",
+    "seconds": 188.18
+   },
+   {
+    "title": "Pandance",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/05-pandance.ogg",
+    "seconds": 248.18
+   },
+   {
+    "title": "Profit",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/06-profit.ogg",
+    "seconds": 248.18
+   },
+   {
+    "title": "Freedom to the rest of my people",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/07-freedom-to-the-rest-of-my-people.ogg",
+    "seconds": 268.17
+   },
+   {
+    "title": "Natural",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/08-natural.ogg",
+    "seconds": 276.18
+   },
+   {
+    "title": "Soldiers in the desert",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/09-soldiers-in-the-desert.ogg",
+    "seconds": 336.17
+   },
+   {
+    "title": "Growing up",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/10-growing-up.ogg",
+    "seconds": 336.17
+   },
+   {
+    "title": "Morning Break",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/11-morning-break.ogg",
+    "seconds": 308.18
+   },
+   {
+    "title": "Carousel",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/12-carousel.ogg",
+    "seconds": 436.18
+   },
+   {
+    "title": "Dancing Day",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/13-dancing-day.ogg",
+    "seconds": 234.47
+   },
+   {
+    "title": "Train drive through spring rain",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/14-train-drive-through-spring-rain.ogg",
+    "seconds": 320.19
+   },
+   {
+    "title": "Far from you",
+    "file": "Music/recreation-of-a-knowledge-seeking-mind/15-far-from-you.ogg",
+    "seconds": 424.17
+   }
+  ]
+ },
+ {
+  "album": "Across the universe",
+  "tracks": [
+   {
+    "title": "Earth",
+    "file": "Music/across-the-universe/01-earth.ogg",
+    "seconds": 144.17
+   },
+   {
+    "title": "Orion",
+    "file": "Music/across-the-universe/02-orion.ogg",
+    "seconds": 320.16
+   },
+   {
+    "title": "Homeland",
+    "file": "Music/across-the-universe/03-homeland.ogg",
+    "seconds": 242.16
+   },
+   {
+    "title": "Fast Pace",
+    "file": "Music/across-the-universe/04-fast-pace.ogg",
+    "seconds": 206.18
+   },
+   {
+    "title": "Jupiter",
+    "file": "Music/across-the-universe/05-jupiter.ogg",
+    "seconds": 264.17
+   },
+   {
+    "title": "PO Film",
+    "file": "Music/across-the-universe/06-po-film.ogg",
+    "seconds": 160.16
+   },
+   {
+    "title": "Pluto",
+    "file": "Music/across-the-universe/07-pluto.ogg",
+    "seconds": 280.18
+   },
+   {
+    "title": "Rock",
+    "file": "Music/across-the-universe/08-rock.ogg",
+    "seconds": 160.16
+   },
+   {
+    "title": "Soul door",
+    "file": "Music/across-the-universe/09-soul-door.ogg",
+    "seconds": 126.17
+   }
+  ]
+ },
+ {
+  "album": "Toyshop",
+  "tracks": [
+   {
+    "title": "ToyShop",
+    "file": "Music/toyshop/01-toyshop.ogg",
+    "seconds": 212.87
+   },
+   {
+    "title": "Echo of Joy",
+    "file": "Music/toyshop/02-echo-of-joy.ogg",
+    "seconds": 229.31
+   },
+   {
+    "title": "Irish Tale",
+    "file": "Music/toyshop/03-irish-tale.ogg",
+    "seconds": 144.05
+   },
+   {
+    "title": "Falling Leaves",
+    "file": "Music/toyshop/04-falling-leaves.ogg",
+    "seconds": 364.05
+   },
+   {
+    "title": "Gothic",
+    "file": "Music/toyshop/05-gothic.ogg",
+    "seconds": 160.04
+   },
+   {
+    "title": "Construction plant",
+    "file": "Music/toyshop/06-construction-plant.ogg",
+    "seconds": 124.18
+   },
+   {
+    "title": "Electronic Church",
+    "file": "Music/toyshop/07-electronic-church.ogg",
+    "seconds": 260.16
+   },
+   {
+    "title": "Caroline",
+    "file": "Music/toyshop/08-caroline.ogg",
+    "seconds": 214.16
+   },
+   {
+    "title": "Rain on a Japanese Lake",
+    "file": "Music/toyshop/09-rain-on-a-japanese-lake.ogg",
+    "seconds": 122.17
+   }
+  ]
+ },
+ {
+  "album": "Magic Everywhere",
+  "tracks": [
+   {
+    "title": "Carton box",
+    "file": "Music/magic-everywhere/01-carton-box.ogg",
+    "seconds": 93.62
+   },
+   {
+    "title": "Wake up",
+    "file": "Music/magic-everywhere/02-wake-up.ogg",
+    "seconds": 76.17
+   },
+   {
+    "title": "Afterwards",
+    "file": "Music/magic-everywhere/03-afterwards.ogg",
+    "seconds": 144.17
+   },
+   {
+    "title": "Little Girl",
+    "file": "Music/magic-everywhere/04-little-girl.ogg",
+    "seconds": 158.17
+   },
+   {
+    "title": "Texas boogie",
+    "file": "Music/magic-everywhere/05-texas-boogie.ogg",
+    "seconds": 154.02
+   },
+   {
+    "title": "I want to",
+    "file": "Music/magic-everywhere/06-i-want-to.ogg",
+    "seconds": 216.18
+   },
+   {
+    "title": "Magic everywhere",
+    "file": "Music/magic-everywhere/07-magic-everywhere.ogg",
+    "seconds": 102.18
+   },
+   {
+    "title": "God don't give a damn",
+    "file": "Music/magic-everywhere/08-god-don-t-give-a-damn.ogg",
+    "seconds": 100.98
+   },
+   {
+    "title": "Grace",
+    "file": "Music/magic-everywhere/09-grace.ogg",
+    "seconds": 98.39
+   }
+  ]
+ },
+ {
+  "album": "Humans",
+  "tracks": [
+   {
+    "title": "Humans",
+    "file": "Music/humans/01-humans.ogg",
+    "seconds": 240.17
+   },
+   {
+    "title": "Burst like bubbles",
+    "file": "Music/humans/02-burst-like-bubbles.ogg",
+    "seconds": 140.79
+   },
+   {
+    "title": "I wish I was",
+    "file": "Music/humans/03-i-wish-i-was.ogg",
+    "seconds": 100.98
+   },
+   {
+    "title": "Try it for the day",
+    "file": "Music/humans/04-try-it-for-the-day.ogg",
+    "seconds": 24.18
+   },
+   {
+    "title": "What would you do",
+    "file": "Music/humans/05-what-would-you-do.ogg",
+    "seconds": 183.31
+   },
+   {
+    "title": "Uranos",
+    "file": "Music/humans/06-uranos.ogg",
+    "seconds": 165.96
+   },
+   {
+    "title": "Sometimes",
+    "file": "Music/humans/07-sometimes.ogg",
+    "seconds": 120.18
+   },
+   {
+    "title": "Serious Girl",
+    "file": "Music/humans/08-serious-girl.ogg",
+    "seconds": 300.14
+   },
+   {
+    "title": "Mary from upstairs",
+    "file": "Music/humans/09-mary-from-upstairs.ogg",
+    "seconds": 176.77
+   },
+   {
+    "title": "Morning dew",
+    "file": "Music/humans/10-morning-dew.ogg",
+    "seconds": 192.13
+   },
+   {
+    "title": "Jesus set you up",
+    "file": "Music/humans/11-jesus-set-you-up.ogg",
+    "seconds": 275.05
+   },
+   {
+    "title": "Thankfulness",
+    "file": "Music/humans/12-thankfulness.ogg",
+    "seconds": 216.15
+   },
+   {
+    "title": "it took you",
+    "file": "Music/humans/13-it-took-you.ogg",
+    "seconds": 108.14
+   }
+  ]
+ },
+ {
+  "album": "fidelitas",
+  "tracks": [
+   {
+    "title": "fidelitas",
+    "file": "Music/fidelitas/01-fidelitas.ogg",
+    "seconds": 248.15
+   },
+   {
+    "title": "methodica",
+    "file": "Music/fidelitas/02-methodica.ogg",
+    "seconds": 209.06
+   },
+   {
+    "title": "exploratio",
+    "file": "Music/fidelitas/03-exploratio.ogg",
+    "seconds": 122.89
+   },
+   {
+    "title": "miraculum",
+    "file": "Music/fidelitas/04-miraculum.ogg",
+    "seconds": 212.15
+   },
+   {
+    "title": "destiny",
+    "file": "Music/fidelitas/05-destiny.ogg",
+    "seconds": 168.14
+   },
+   {
+    "title": "five",
+    "file": "Music/fidelitas/06-five.ogg",
+    "seconds": 195.16
+   }
+  ]
+ },
+ {
+  "album": "New World",
+  "tracks": [
+   {
+    "title": "nothing is keeping us",
+    "file": "Music/new-world/01-nothing-is-keeping-us.ogg",
+    "seconds": 191.25
+   },
+   {
+    "title": "Summer Day",
+    "file": "Music/new-world/02-summer-day.ogg",
+    "seconds": 76.14
+   },
+   {
+    "title": "Signal",
+    "file": "Music/new-world/03-signal.ogg",
+    "seconds": 174.16
+   },
+   {
+    "title": "precious little things",
+    "file": "Music/new-world/04-precious-little-things.ogg",
+    "seconds": 188.16
+   },
+   {
+    "title": "The creature from the sea",
+    "file": "Music/new-world/05-the-creature-from-the-sea.ogg",
+    "seconds": 240.15
+   },
+   {
+    "title": "Don't play in the woods",
+    "file": "Music/new-world/06-don-t-play-in-the-woods.ogg",
+    "seconds": 152.15
+   },
+   {
+    "title": "Defying the gods",
+    "file": "Music/new-world/07-defying-the-gods.ogg",
+    "seconds": 212.15
+   }
+  ]
+ },
+ {
+  "album": "on the road",
+  "tracks": [
+   {
+    "title": "A Story Told",
+    "file": "Music/on-the-road/01-a-story-told.ogg",
+    "seconds": 314.31
+   },
+   {
+    "title": "I had a dream",
+    "file": "Music/on-the-road/02-i-had-a-dream.ogg",
+    "seconds": 176.29
+   },
+   {
+    "title": "The Dark Army",
+    "file": "Music/on-the-road/03-the-dark-army.ogg",
+    "seconds": 75.93
+   },
+   {
+    "title": "Windmills in Germany",
+    "file": "Music/on-the-road/04-windmills-in-germany.ogg",
+    "seconds": 144.29
+   },
+   {
+    "title": "a day in the life of a fly",
+    "file": "Music/on-the-road/05-a-day-in-the-life-of-a-fly.ogg",
+    "seconds": 108.59
+   },
+   {
+    "title": "on horses",
+    "file": "Music/on-the-road/06-on-horses.ogg",
+    "seconds": 189.5
+   },
+   {
+    "title": "synchronized dreams",
+    "file": "Music/on-the-road/07-synchronized-dreams.ogg",
+    "seconds": 122.39
+   }
+  ]
+ },
+ {
+  "album": "Shards of Music",
+  "tracks": [
+   {
+    "title": "circus",
+    "file": "Music/shards-of-music/01-circus.ogg",
+    "seconds": 92.83
+   },
+   {
+    "title": "berlin",
+    "file": "Music/shards-of-music/02-berlin.ogg",
+    "seconds": 118.74
+   },
+   {
+    "title": "Some Ideas Are Bad",
+    "file": "Music/shards-of-music/03-some-ideas-are-bad.ogg",
+    "seconds": 125.82
+   },
+   {
+    "title": "When My Mother Danced",
+    "file": "Music/shards-of-music/04-when-my-mother-danced.ogg",
+    "seconds": 53.42
+   },
+   {
+    "title": "Insufficient Time",
+    "file": "Music/shards-of-music/05-insufficient-time.ogg",
+    "seconds": 59.45
+   },
+   {
+    "title": "Russian Do It Too",
+    "file": "Music/shards-of-music/06-russian-do-it-too.ogg",
+    "seconds": 74.83
+   },
+   {
+    "title": "When A Swan Is Born",
+    "file": "Music/shards-of-music/07-when-a-swan-is-born.ogg",
+    "seconds": 71.57
+   },
+   {
+    "title": "Sometimes The Neighbors Are Loud",
+    "file": "Music/shards-of-music/08-sometimes-the-neighbors-are-loud.ogg",
+    "seconds": 44.01
+   },
+   {
+    "title": "My Little Secret",
+    "file": "Music/shards-of-music/09-my-little-secret.ogg",
+    "seconds": 41.58
+   },
+   {
+    "title": "There Are Things You Cannot Change",
+    "file": "Music/shards-of-music/10-there-are-things-you-cannot-change.ogg",
+    "seconds": 106.34
+   },
+   {
+    "title": "The Thought That Kept Coming Back",
+    "file": "Music/shards-of-music/11-the-thought-that-kept-coming-back.ogg",
+    "seconds": 96.84
+   },
+   {
+    "title": "Wonderful Afternoon",
+    "file": "Music/shards-of-music/12-wonderful-afternoon.ogg",
+    "seconds": 78.67
+   },
+   {
+    "title": "Bad Idea My Dear",
+    "file": "Music/shards-of-music/13-bad-idea-my-dear.ogg",
+    "seconds": 146.59
+   },
+   {
+    "title": "The Wonder Of Every Day We Live",
+    "file": "Music/shards-of-music/14-the-wonder-of-every-day-we-live.ogg",
+    "seconds": 67.08
+   },
+   {
+    "title": "In Between Two Thoughts",
+    "file": "Music/shards-of-music/15-in-between-two-thoughts.ogg",
+    "seconds": 63.18
+   },
+   {
+    "title": "Nothing Serious",
+    "file": "Music/shards-of-music/16-nothing-serious.ogg",
+    "seconds": 48.27
+   },
+   {
+    "title": "Aggressively Beautiful",
+    "file": "Music/shards-of-music/17-aggressively-beautiful.ogg",
+    "seconds": 100.56
+   },
+   {
+    "title": "Sleepily Looking Away",
+    "file": "Music/shards-of-music/18-sleepily-looking-away.ogg",
+    "seconds": 87.32
+   },
+   {
+    "title": "Masterly Strange And Thoughtful",
+    "file": "Music/shards-of-music/19-masterly-strange-and-thoughtful.ogg",
+    "seconds": 58.38
+   },
+   {
+    "title": "The Lonely Thought",
+    "file": "Music/shards-of-music/20-the-lonely-thought.ogg",
+    "seconds": 39.39
+   },
+   {
+    "title": "Hamburg",
+    "file": "Music/shards-of-music/21-hamburg.ogg",
+    "seconds": 85.17
+   },
+   {
+    "title": "When I am with you",
+    "file": "Music/shards-of-music/22-when-i-am-with-you.ogg",
+    "seconds": 90.09
+   },
+   {
+    "title": "The memory of that day haunts me",
+    "file": "Music/shards-of-music/23-the-memory-of-that-day-haunts-me.ogg",
+    "seconds": 196.57
+   },
+   {
+    "title": "Every evening when I put you to bed",
+    "file": "Music/shards-of-music/24-every-evening-when-i-put-you-to-bed.ogg",
+    "seconds": 85.31
+   },
+   {
+    "title": "The Russian doll",
+    "file": "Music/shards-of-music/25-the-russian-doll.ogg",
+    "seconds": 103.32
+   },
+   {
+    "title": "Dancing in the  attic",
+    "file": "Music/shards-of-music/26-dancing-in-the-attic.ogg",
+    "seconds": 87.73
+   },
+   {
+    "title": "Sunny afternoon",
+    "file": "Music/shards-of-music/27-sunny-afternoon.ogg",
+    "seconds": 140.09
+   },
+   {
+    "title": "Trying too hard",
+    "file": "Music/shards-of-music/28-trying-too-hard.ogg",
+    "seconds": 85.06
+   },
+   {
+    "title": "Düsseldorf",
+    "file": "Music/shards-of-music/29-duesseldorf.ogg",
+    "seconds": 87.95
+   },
+   {
+    "title": "But you did not...",
+    "file": "Music/shards-of-music/30-but-you-did-not.ogg",
+    "seconds": 178.46
+   },
+   {
+    "title": "Lissi",
+    "file": "Music/shards-of-music/31-lissi.ogg",
+    "seconds": 147.56
+   },
+   {
+    "title": "You never actually asked",
+    "file": "Music/shards-of-music/32-you-never-actually-asked.ogg",
+    "seconds": 122.53
+   },
+   {
+    "title": "Story of my life",
+    "file": "Music/shards-of-music/33-story-of-my-life.ogg",
+    "seconds": 122.78
+   },
+   {
+    "title": "When we where young",
+    "file": "Music/shards-of-music/34-when-we-where-young.ogg",
+    "seconds": 131.61
+   },
+   {
+    "title": "I have a  secret",
+    "file": "Music/shards-of-music/35-i-have-a-secret.ogg",
+    "seconds": 69.42
+   },
+   {
+    "title": "Train ride to Berlin",
+    "file": "Music/shards-of-music/36-train-ride-to-berlin.ogg",
+    "seconds": 131.99
+   },
+   {
+    "title": "Time slows down when our eyes meet",
+    "file": "Music/shards-of-music/37-time-slows-down-when-our-eyes-meet.ogg",
+    "seconds": 112.79
+   },
+   {
+    "title": "My childhood",
+    "file": "Music/shards-of-music/38-my-childhood.ogg",
+    "seconds": 57.68
+   },
+   {
+    "title": "The times we had in the summer",
+    "file": "Music/shards-of-music/39-the-times-we-had-in-the-summer.ogg",
+    "seconds": 85.14
+   },
+   {
+    "title": "One year later",
+    "file": "Music/shards-of-music/40-one-year-later.ogg",
+    "seconds": 86.3
+   },
+   {
+    "title": "The ball room",
+    "file": "Music/shards-of-music/41-the-ball-room.ogg",
+    "seconds": 80.56
+   },
+   {
+    "title": "Do you remember",
+    "file": "Music/shards-of-music/42-do-you-remember.ogg",
+    "seconds": 212.34
+   },
+   {
+    "title": "Told you so",
+    "file": "Music/shards-of-music/43-told-you-so.ogg",
+    "seconds": 254.14
+   },
+   {
+    "title": "Those where the days",
+    "file": "Music/shards-of-music/44-those-where-the-days.ogg",
+    "seconds": 284.0
+   },
+   {
+    "title": "Maybe",
+    "file": "Music/shards-of-music/45-maybe.ogg",
+    "seconds": 120.82
+   },
+   {
+    "title": "Here I am",
+    "file": "Music/shards-of-music/46-here-i-am.ogg",
+    "seconds": 176.76
+   },
+   {
+    "title": "All I ever wanted",
+    "file": "Music/shards-of-music/47-all-i-ever-wanted.ogg",
+    "seconds": 154.12
+   },
+   {
+    "title": "The complex sozial event called dance",
+    "file": "Music/shards-of-music/48-the-complex-sozial-event-called-dance.ogg",
+    "seconds": 116.35
+   },
+   {
+    "title": "No more a child",
+    "file": "Music/shards-of-music/49-no-more-a-child.ogg",
+    "seconds": 114.35
+   },
+   {
+    "title": "This is my life",
+    "file": "Music/shards-of-music/50-this-is-my-life.ogg",
+    "seconds": 168.87
+   },
+   {
+    "title": "The wedding",
+    "file": "Music/shards-of-music/51-the-wedding.ogg",
+    "seconds": 147.98
+   },
+   {
+    "title": "Give me a kiss",
+    "file": "Music/shards-of-music/52-give-me-a-kiss.ogg",
+    "seconds": 44.4
+   },
+   {
+    "title": "Strolling down the streets",
+    "file": "Music/shards-of-music/53-strolling-down-the-streets.ogg",
+    "seconds": 101.52
+   },
+   {
+    "title": "Memories",
+    "file": "Music/shards-of-music/54-memories.ogg",
+    "seconds": 214.53
+   },
+   {
+    "title": "Getting to know you better every day",
+    "file": "Music/shards-of-music/55-getting-to-know-you-better-every-day.ogg",
+    "seconds": 239.93
+   },
+   {
+    "title": "A short story",
+    "file": "Music/shards-of-music/56-a-short-story.ogg",
+    "seconds": 121.07
+   },
+   {
+    "title": "Münster",
+    "file": "Music/shards-of-music/57-muenster.ogg",
+    "seconds": 113.02
+   },
+   {
+    "title": "Gazing out onto the street",
+    "file": "Music/shards-of-music/58-gazing-out-onto-the-street.ogg",
+    "seconds": 37.27
+   },
+   {
+    "title": "Thank you for being you",
+    "file": "Music/shards-of-music/59-thank-you-for-being-you.ogg",
+    "seconds": 90.02
+   }
+  ]
+ },
+ {
+  "album": "The Vast",
+  "tracks": [
+   {
+    "title": "morning",
+    "file": "Music/the-vast/01-morning.ogg",
+    "seconds": 120.15
+   },
+   {
+    "title": "time",
+    "file": "Music/the-vast/02-time.ogg",
+    "seconds": 176.99
+   },
+   {
+    "title": "mysterious",
+    "file": "Music/the-vast/03-mysterious.ogg",
+    "seconds": 248.15
+   },
+   {
+    "title": "envy",
+    "file": "Music/the-vast/04-envy.ogg",
+    "seconds": 154.14
+   },
+   {
+    "title": "massive",
+    "file": "Music/the-vast/05-massive.ogg",
+    "seconds": 583.64
+   },
+   {
+    "title": "abyss",
+    "file": "Music/the-vast/06-abyss.ogg",
+    "seconds": 300.14
+   }
+  ]
+ },
+ {
+  "album": "Pandemus",
+  "tracks": [
+   {
+    "title": "de la rosa",
+    "file": "Music/pandemus/01-de-la-rosa.ogg",
+    "seconds": 194.15
+   },
+   {
+    "title": "Pandemonium",
+    "file": "Music/pandemus/02-pandemonium.ogg",
+    "seconds": 344.15
+   },
+   {
+    "title": "St Marie's, winter 1817",
+    "file": "Music/pandemus/03-st-marie-s-winter-1817.ogg",
+    "seconds": 259.35
+   },
+   {
+    "title": "vita est fabula",
+    "file": "Music/pandemus/04-vita-est-fabula.ogg",
+    "seconds": 296.14
+   },
+   {
+    "title": "liberi ludunt bellum",
+    "file": "Music/pandemus/05-liberi-ludunt-bellum.ogg",
+    "seconds": 342.26
+   },
+   {
+    "title": "snow at christmas",
+    "file": "Music/pandemus/06-snow-at-christmas.ogg",
+    "seconds": 212.14
+   },
+   {
+    "title": "washing day",
+    "file": "Music/pandemus/07-washing-day.ogg",
+    "seconds": 241.26
+   },
+   {
+    "title": "the day I got my first bike",
+    "file": "Music/pandemus/08-the-day-i-got-my-first-bike.ogg",
+    "seconds": 283.64
+   },
+   {
+    "title": "the industrial revolution",
+    "file": "Music/pandemus/09-the-industrial-revolution.ogg",
+    "seconds": 188.48
+   }
+  ]
+ },
+ {
+  "album": "vox machina",
+  "tracks": [
+   {
+    "title": "Hold my hand in silence",
+    "file": "Music/vox-machina/01-hold-my-hand-in-silence.ogg",
+    "seconds": 228.14
+   },
+   {
+    "title": "The soul door",
+    "file": "Music/vox-machina/02-the-soul-door.ogg",
+    "seconds": 360.14
+   },
+   {
+    "title": "I shut down",
+    "file": "Music/vox-machina/03-i-shut-down.ogg",
+    "seconds": 258.14
+   },
+   {
+    "title": "it was love",
+    "file": "Music/vox-machina/04-it-was-love.ogg",
+    "seconds": 148.15
+   },
+   {
+    "title": "when I grew up",
+    "file": "Music/vox-machina/05-when-i-grew-up.ogg",
+    "seconds": 169.19
+   },
+   {
+    "title": "the lad and his thorny rose",
+    "file": "Music/vox-machina/06-the-lad-and-his-thorny-rose.ogg",
+    "seconds": 285.72
+   }
+  ]
+ },
+ {
+  "album": "Celestial",
+  "tracks": [
+   {
+    "title": "Sol",
+    "file": "Music/celestial/01-sol.ogg",
+    "seconds": 344.14
+   },
+   {
+    "title": "Tomorrow never dies",
+    "file": "Music/celestial/02-tomorrow-never-dies.ogg",
+    "seconds": 173.83
+   }
+  ]
+ }
+]

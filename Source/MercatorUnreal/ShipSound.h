@@ -31,6 +31,12 @@ struct FShipSound
 		const double Part = FMath::Clamp(FMath::Loge(FMath::Max(Metres, 1.0) / 200) / FMath::Loge(Map / 200), 0.0, 1.0);
 		return FMath::Square(1 - Part);
 	}
+	/** From an eye to the nearest place of a ship, in every direction: it gets quieter when the camera moves away and not only when it zooms out. Length: of the ship, all in metres. */
+	static double Away(const FVector& Eye, const FFlight& Flight, const FShipBody& Body, double Length)
+	{
+		const FVector Nose = Flight.Nose(Body);
+		return FMath::PointDistToSegment(Eye, Nose, Nose - Flight.Turned(FVector(Length, 0, 0)));
+	}
 	static double Clear(double Metres) { return FMath::Exp(-Metres / Dull); }
 
 	/** What goes on all the time: reactors, main drive, and the gas in the thrusters. */

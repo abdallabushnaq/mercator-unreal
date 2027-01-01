@@ -1,4 +1,5 @@
 #include "MercatorEars.h"
+#include "Async/Async.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "Components/AudioComponent.h"
 #include "EngineUtils.h"
@@ -12,6 +13,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogMercatorEars, Log, All);
 
 static TAutoConsoleVariable<float> CVarVolume(TEXT("mercator.Volume"), 1.0f, TEXT("How loud the sounds in a ship are, 1 is normal"));
 
+static TAutoConsoleVariable<float> CVarMusic(TEXT("mercator.Music"), 1.0f, TEXT("How loud the music in a ship is, 1 is normal, 0 is off"));
 static TAutoConsoleVariable<float> CVarBass(TEXT("mercator.Bass"), 1.5f, TEXT("How much bass the hull adds to its groaning, 0 is none"));
 static TAutoConsoleVariable<float> CVarRoom(TEXT("mercator.Room"), 1.0f, TEXT("How much hall and echo the inside of the ship has: 0 none, 1 as designed"));
 static TAutoConsoleVariable<int32> CVarCreak(TEXT("mercator.Groan"), 1, TEXT("How the hull groans: 0 not at all, 1 mostly half bending and half singing and one of four times only singing, 2 never only singing, 3 always only singing"));
@@ -25,7 +27,7 @@ struct FMoment
 	bool bHit = false;
 };
 static const FMoment Moments[] = {
-	{TEXT("1-docked"), EStage::Trading, 9, 8}, {TEXT("2-unloading-and-loading"), EStage::Trading, 4, 60}, {TEXT("3-undocking"), EStage::Held, 4, 45},
+	{TEXT("1-docked"), EStage::Trading, 9, 20}, {TEXT("2-unloading-and-loading"), EStage::Trading, 4, 60}, {TEXT("3-undocking"), EStage::Held, 4, 45},
 	{TEXT("3b-curve-on-the-way-out"), EStage::Leaving, 2, 30}, {TEXT("4-drive-starts"), EStage::Burning, 0, 20}, {TEXT("5-braking"), EStage::Braking, 60, 6}, {TEXT("6-arriving"), EStage::Arriving, 20, 12}, {TEXT("7-docking"), EStage::Grabbing, 0, 45}};
 
 AMercatorEars::AMercatorEars()
@@ -50,6 +52,7 @@ void AMercatorEars::BeginPlay()
 		return;
 	}
 	Voice->SetSound(Look);
+	Radio = FRadio::Load();
 	bNoises = FParse::Value(FCommandLine::Get(), TEXT("Noises="), Folder);
 	if (bNoises || FParse::Value(FCommandLine::Get(), TEXT("Sounds="), Folder))
 	{
@@ -84,6 +87,7 @@ void AMercatorEars::Tick(float DeltaSeconds)
 	}
 	// time may run 20 times faster, but a sound fades as always
 	const double Seconds = DeltaSeconds / FMath::Max(0.01, GetActorTimeDilation());
+	Clock += Seconds;
 	const int32 Wanted = bOn ? Yard->ShipOf(Yard->Chosen.Get()) : INDEX_NONE;
 	const bool bHeard = Wanted != INDEX_NONE && Wanted == Ship && !Yard->Traffic.Ships[Ship].IsAway() && GetActorTimeDilation() < 1.5;  // in fast time it would only be a mess
 	Volume = FMath::FInterpConstantTo(Volume, bHeard ? 1.0 : 0.0, Seconds, 2.5);
@@ -113,12 +117,17 @@ void AMercatorEars::Tick(float DeltaSeconds)
 		return;
 	}
 	if (!Voice->IsPlaying())
+	{
 		Voice->Play();
+		Tuned = nullptr;
+		Playing = 0;
+	}
+	PlayMusic(Seconds);
 	const FVoyage& V = Yard->Traffic.Ships[Ship];
 	double Near = 1;
 	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController(); Player && Folder.IsEmpty())
 		if (const AMercatorPawn* Pawn = Cast<AMercatorPawn>(Player->GetPawn()))
-			Near = FShipSound::Zoomed(Pawn->View.Distance / 100, FStrategyCamera::Map / 100);
+			Near = FShipSound::Zoomed(FShipSound::Away(Pawn->View.Eye() / 100, V.Flight, V.Body, HalfShip * 2), FStrategyCamera::Map / 100);
 	Sound.Watch(Yard->Traffic.Tugs, Ship, [&](int32 Hold)
 	{
 		const FPart& P = V.Assembly.Parts[V.Holds[Hold]];
@@ -131,6 +140,7 @@ void AMercatorEars::Tick(float DeltaSeconds)
 	auto Set = [&](const TCHAR* Name, double Value) { Voice->SetFloatParameter(Name, float(Value)); };
 	Set(TEXT("Volume"), FMath::SmoothStep(0.0, 1.0, Volume) * CVarVolume.GetValueOnGameThread() * Near);
 	Set(TEXT("Bass"), CVarBass.GetValueOnGameThread());
+	Set(TEXT("Music"), CVarMusic.GetValueOnGameThread() * FRadio::Level(V.Stage));
 	Set(TEXT("Room"), CVarRoom.GetValueOnGameThread());
 	Set(TEXT("Reactor"), FMath::Sqrt(Sound.Reactor));  // heard when it idles, and not too loud at full power
 	Set(TEXT("Drive"), Sound.Drive);
@@ -169,6 +179,31 @@ void AMercatorEars::Tick(float DeltaSeconds)
 		Tell(TEXT("bang"), Sound.Bang);
 	}
 	Once(TEXT("Bang"), TEXT("BangForce"), Sound.Bang);
+}
+
+void AMercatorEars::PlayMusic(double Seconds)
+{
+	Playing += Seconds;
+	const FRadio::FNow Now = Radio.Now(Ship, Clock);
+	if (!Now.Track || Now.Track == Tuned || Now.From > Now.Track->Seconds || Playing < 0.2)
+		return;
+	if (Loading != Now.Track)
+	{
+		if (Unpacked.IsValid() && !Unpacked.IsReady())
+			return;  // one after the other
+		Loading = Now.Track;
+		Unpacked = Async(EAsyncExecution::ThreadPool, [File = Now.Track->File] { return FMusic::Load(File); });
+	}
+	// a recording runs faster than a watch
+	if (!Unpacked.IsReady() && Folder.IsEmpty())
+		return;
+	const TSharedPtr<const FMusic, ESPMode::ThreadSafe> Music = Unpacked.Get();
+	UE_CLOG(!Music, LogMercatorEars, Warning, TEXT("cannot play %s. Has git lfs loaded it?"), *Now.Track->File);
+	UE_CLOG(Music.IsValid(), LogMercatorEars, Display, TEXT("MUSIC in %s: %s, from %.0f s"), *Yard->Traffic.Ships[Ship].Name, *Now.Track->Title, Now.From);
+	FLoudspeaker::Give(Music);
+	Voice->SetFloatParameter(TEXT("MusicFrom"), float(Now.From));
+	Voice->SetTriggerParameter(TEXT("Tune"));
+	Tuned = Now.Track;
 }
 
 void AMercatorEars::Finish()

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "GameFramework/Actor.h"
+#include "Radio.h"
 #include "ShipSound.h"
 #include "MercatorEars.generated.h"
 
@@ -39,6 +41,15 @@ private:
 	/** -Noises=folder: every noise alone, one file for each. */
 	void RecordNoise(double Seconds);
 	void Finish();
+	/** The music of this ship goes to the loudspeaker. A track is unpacked beside the game, so it begins a moment later. */
+	void PlayMusic(double Seconds);
+	FRadio Radio;
+	/** Seconds since the game began, as on a watch of the player, and how long the voice has been playing. */
+	double Clock = 0, Playing = 0;
+	/** What the loudspeaker plays, and what is being unpacked. */
+	const FRadio::FTrack* Tuned = nullptr;
+	const FRadio::FTrack* Loading = nullptr;
+	TFuture<TSharedPtr<const FMusic, ESPMode::ThreadSafe>> Unpacked;
 	bool bNoises = false;
 	FString Folder;
 	int32 Scene = INDEX_NONE;
