@@ -169,6 +169,8 @@ public:
 	TWeakObjectPtr<AMercatorBlocks> Chosen;
 	/** The ship is too far away to be anywhere. */
 	bool IsAway(const AMercatorBlocks* Ship) const { const int32 I = Flying.IndexOfByKey(Ship); return I != INDEX_NONE && Traffic.Ships[I].IsAway(); }
+	/** Its number in the traffic, INDEX_NONE for a station or nothing. */
+	int32 ShipOf(const AMercatorBlocks* Ship) const { return Ship ? Flying.IndexOfByKey(Ship) : INDEX_NONE; }
 	/** On the map: the ship or station whose sign is near this place of the picture. */
 	AMercatorBlocks* OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const;
 	/** Ways and arrows: 1 drawn, 0 not. */

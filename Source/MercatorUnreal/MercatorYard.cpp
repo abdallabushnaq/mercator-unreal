@@ -28,6 +28,7 @@
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
 #include "Styling/CoreStyle.h"
+#include "MercatorEars.h"
 #include "Thrusters.h"
 #include "GameFramework/WorldSettings.h"
 
@@ -1213,7 +1214,10 @@ void AMercatorYard::Hit(const AMercatorBlocks* Ship)
 	{
 		const FVector Way = (FMath::VRand() * FVector(1, 1, 0.5)).GetSafeNormal();
 		const double Speed = FMath::FRandRange(0.5, 3.0), Spin = FMath::FRandRange(-0.03, 0.03);
-		HitText = Traffic.Hit(I, Way * Speed, Spin) ? FString::Printf(TEXT("%s was hit: %.1f m/s and %.1f degrees per second"), *Traffic.Ships[I].Name, Speed, FMath::RadiansToDegrees(FMath::Abs(Spin)))
+		const bool bHit = Traffic.Hit(I, Way * Speed, Spin);
+		for (TActorIterator<AMercatorEars> Ears(GetWorld()); bHit && Ears; ++Ears)
+			Ears->Hit(Ship, Speed);
+		HitText = bHit ? FString::Printf(TEXT("%s was hit: %.1f m/s and %.1f degrees per second"), *Traffic.Ships[I].Name, Speed, FMath::RadiansToDegrees(FMath::Abs(Spin)))
 			: FString::Printf(TEXT("%s is held by the dock or far away"), *Traffic.Ships[I].Name);
 	}
 	HitUntil = GetWorld()->GetRealTimeSeconds() + 5;
@@ -1537,9 +1541,12 @@ FString AMercatorYardHUD::Help() const
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
 		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships    V VSync"), AMercatorMap::Square(Seen->View) / 1000);
 	static const IConsoleVariable* Star = IConsoleManager::Get().FindConsoleVariable(TEXT("mercator.Star"));
+	const TActorIterator<AMercatorEars> Ears(GetWorld());
 	const float Stars = Star ? Star->GetFloat() : 0;
-	return FString::Printf(TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster time    P ways of ships    L shows the lines    B breaks a tank    X hits the ship    F dust    G stars: %s    Home start    V VSync    H hide"),
-		Stars <= 0 ? TEXT("none") : Stars < 0.65f ? TEXT("weak") : TEXT("strong"));
+	static const IConsoleVariable* Room = IConsoleManager::Get().FindConsoleVariable(TEXT("mercator.Room"));
+	const float Hall = Room ? Room->GetFloat() : 0;
+	return FString::Printf(TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster    P ways of ships    L lines    B breaks a tank    X hits the ship    F dust    G stars: %s    M sound: %s    R echo: %s    Home start    V VSync    H hide"),
+		Stars <= 0 ? TEXT("none") : Stars < 0.65f ? TEXT("weak") : TEXT("strong"), Ears && !Ears->bOn ? TEXT("off") : TEXT("on"), Hall <= 0 ? TEXT("none") : Hall < 1.5f ? TEXT("normal") : TEXT("strong"));
 }
 
 void AMercatorYardHUD::DrawYard()
@@ -1778,6 +1785,8 @@ void AMercatorYardMode::BeginPlay()
 	Super::BeginPlay();
 	if (FString Into; FParse::Value(FCommandLine::Get(), TEXT("Film="), Into))
 		GetWorld()->SpawnActor<AMercatorFilm>();
+	else
+		GetWorld()->SpawnActor<AMercatorEars>();
 }
 
 TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
