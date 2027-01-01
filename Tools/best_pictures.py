@@ -31,6 +31,8 @@ BEST = [
     ("Yard", "v9-heavy", "yard-heavy"),
     ("Yard", "v2b-undocked","yard-undocking"),
     ("Yard", "s2-towards-sun", "yard-light-and-shadows"),
+    ("Yard", "p6-glint", "yard-sun-glints"),
+    ("Yard", "p8-glint-far", "yard-solar-wings"),
 ]
 FULL, SMALL, RAW = "Screenshots/Best", "docs", "Saved/Best"
 

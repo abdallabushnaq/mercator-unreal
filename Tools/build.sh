@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|speed|all      (Git Bash). UE can point to another place of the engine.
+# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|sounds|listen|noises|speed|all      (Git Bash). UE can point to another place of the engine.
 set -o pipefail
 UE="${UE:-/f/Epic Games/UE_5.9}"
 cd "$(dirname "$0")/.." || exit 1
@@ -23,6 +23,17 @@ yard()  { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_yard.py" -All
           grep -E 'LogPython: (YARD|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/yard.txt | cut -c1-260 | head -40; grep -q 'YARD built' Saved/Logs/yard.txt; }
 studio() { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_studio.py" -AllowCommandletRendering $FAST -abslog="$ROOT/Saved/Logs/studio.txt" > /dev/null 2>&1
           grep -E 'LogPython: (MESH|STUDIO|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/studio.txt | cut -c1-260 | head -40; grep -q 'STUDIO built' Saved/Logs/studio.txt; }
+# the MetaSound of the ships; the engine cannot build one that exists already
+sounds() { rm -f Content/Sounds/MS_Ship.uasset; "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_sounds.py" $FAST -nullrhi -abslog="$ROOT/Saved/Logs/sounds.txt" > /dev/null 2>&1
+          grep -E 'LogPython: (SOUND|Error)|LogMetaSound: Error' Saved/Logs/sounds.txt | cut -c1-260 | head -20; grep -q 'SOUND built' Saved/Logs/sounds.txt; }
+# records what one hears in some moments of a voyage to Saved/Sounds, no loudspeaker plays it, and tells how loud and how high it is
+listen() { local into="${INTO:-$ROOT/Saved/Sounds}"; mkdir -p "$into"; rm -f "$into"/[0-9]*-*.wav
+          MSYS2_ARG_CONV_EXCL="/Game" timeout 300 "$CMD" "$P" /Game/Maps/Yard -game -nullrhi -DeterministicAudio -Sounds="$into" $FAST -abslog="$ROOT/Saved/Logs/listen.txt" > /dev/null 2>&1
+          grep -E 'SOUNDS|HEARD|Error: ' Saved/Logs/listen.txt | cut -c1-260 | head -40; python Tools/sound_levels.py "$into" "$into/levels.png"; }
+# records every noise alone to Saved/Sounds/Alone: valve, thruster, main drive, groaning, thud and so on
+noises() { local into="${INTO:-$ROOT/Saved/Sounds}/Alone"; mkdir -p "$into"; rm -f "$into"/[0-9]*-*.wav
+          MSYS2_ARG_CONV_EXCL="/Game" timeout 300 "$CMD" "$P" /Game/Maps/Yard -game -nullrhi -DeterministicAudio -Noises="$into" $FAST -abslog="$ROOT/Saved/Logs/noises.txt" > /dev/null 2>&1
+          grep -E 'SOUNDS|Error: ' Saved/Logs/noises.txt | cut -c1-260 | head; python Tools/sound_levels.py "$into" "$into/levels.png"; }
 # all tests, or only some: test Flight Traffic. Several runs side by side need their own logs: LOG=test2
 tests() { local which=Mercator log="${LOG:-test}"; [ $# = 0 ] || which=$(printf "+Mercator.%s" "$@"); "$CMD" "$P" -ExecCmds="Automation RunTests ${which#+}; Quit" -nullrhi $FAST -nosound -abslog="$ROOT/Saved/Logs/$log.txt" > /dev/null 2>&1
           grep -E 'Test Completed|Error: ' Saved/Logs/$log.txt | cut -c1-260 | head -20; grep -q 'Result={Success}' Saved/Logs/$log.txt && ! grep -q 'Result={Fail' Saved/Logs/$log.txt; }
@@ -62,6 +73,6 @@ film() { local only="" into="${INTO:-$ROOT/Saved/Film}"; [ "${SIZE%x*}" -lt 3840
          MSYS2_ARG_CONV_EXCL="/Game" timeout "${LIMIT:-7200}" "$CMD" "$P" /Game/Maps/Yard -game -RenderOffScreen -ForceRes -ResX=${SIZE%x*} -ResY=${SIZE#*x} -Film="$into" -Ffmpeg="$(cygpath -m "$(command -v ffmpeg)")" -Rate="${RATE:-60}" $only ${MORE:+"$MORE"} $FAST -nosound -abslog="$ROOT/Saved/Logs/film.txt" > /dev/null 2>&1
          grep -E 'FILM|Error: ' Saved/Logs/film.txt | cut -c1-260; whole film && grep -q 'FILM finished' Saved/Logs/film.txt && { [ -n "${INTO:-}" ] || python Tools/film.py join "$into" Videos/yard.mp4; }; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; film) film "${@:2}";; speed) speed "${@:2}";; level) level;; yard) yard;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; film) film "${@:2}";; speed) speed "${@:2}";; level) level;; yard) yard;; sounds) sounds;; listen) listen;; noises) noises;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac
