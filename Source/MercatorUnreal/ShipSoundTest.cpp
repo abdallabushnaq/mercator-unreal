@@ -84,6 +84,11 @@ bool FShipSoundTest::RunTest(const FString&)
 
 	TestTrue("far away the camera hears less, and on the map nothing", FShipSound::Zoomed(150, 4000) == 1 && FShipSound::Zoomed(1000, 4000) < 0.5 && FShipSound::Zoomed(1000, 4000) > 0.05 && FShipSound::Zoomed(4000, 4000) == 0);
 
+	FFlight Lies;
+	Lies.Yaw = UE_DOUBLE_HALF_PI;  // its nose is at 0 and its tail at Y -120
+	TestTrue("beside its tail one is near", FMath::IsNearlyEqual(FShipSound::Away(FVector(30, -120, 40), Lies, FShipBody(), 120), 50, 1e-6));
+	TestTrue("and far when the camera moves to the side at the same height", FMath::IsNearlyEqual(FShipSound::Away(FVector(300, -60, 400), Lies, FShipBody(), 120), 500, 1e-6));
+
 	// a tug comes to ship 3, takes its container away, and another time brings one
 	TArray<FTug> Tugs;
 	FTug& T = Tugs.AddDefaulted_GetRef();

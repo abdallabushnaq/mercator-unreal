@@ -12,7 +12,7 @@ OK = unreal.MetaSoundBuilderResult.SUCCEEDED
 LOW, HIGH, BAND = 0, 1, 2  # of a biquad filter
 PINK, WHITE = 0, 1
 # the mix: how loud every noise is beside the others
-LOUD = {"vents": .5, "reactor": .075, "pumps": .3, "drive": .6, "gas": .36, "valve": .30, "groan": .42, "tug": 2.4, "container recorded": .8, "container": 1.1, "claws": 1.35, "latch": .77, "hit": .55}
+LOUD = {"vents": .5, "reactor": .075, "pumps": .3, "drive": .6, "gas": .36, "valve": .30, "groan": .42, "tug": 2.4, "container recorded": .8, "container": 1.1, "claws": 1.35, "latch": .77, "hit": .55, "music": .155}
 
 b, on_play, on_finished, speakers, result = SUB.create_source_builder("Ship", unreal.MetaSoundOutputAudioFormat.STEREO, False)
 if result != OK:
@@ -156,11 +156,13 @@ for side in range(2):
     stream = times(mix((sift(gas, LOW, hiss_tone), .30), (sift(gas, BAND, 240.0, .6), .9)), hiss)
     sides.append((mix((air, LOUD["vents"]), (engine, LOUD["drive"]), (stream, LOUD["gas"])), air, engine, stream))
 
-steady = mix((hum, LOUD["reactor"]), (pumps, LOUD["pumps"]))
+# the loudspeaker in the cabin, our own node Source/MercatorUnreal/MusicNode.cpp; the files sound like a small loudspeaker already
+music = times(node(("Mercator", "Music", "Audio"), "Audio", Trigger=moment("Tune"), From=number("MusicFrom", 0.0, 0)), number("Music", 1.0, 2.0))
+steady = mix((hum, LOUD["reactor"]), (pumps, LOUD["pumps"]), (music, LOUD["music"]))
 events = mix((valve, LOUD["valve"]), (groan, LOUD["groan"]), (dock, 1.0), (blow, LOUD["hit"]))
 # the room, our own node, Source/MercatorUnreal/ShipRoom.h: what is short gets its whole hall, what goes on for ever only a little, or it would all become mud
 _, air, engine, stream = sides[0]
-back = node(("Mercator", "Room", "Audio"), ("Left", "Right"), In=mix((events, 1.0), (pumps, LOUD["pumps"] * .5), (air, LOUD["vents"] * .2), (engine, LOUD["drive"] * .1), (stream, LOUD["gas"] * .4)))
+back = node(("Mercator", "Room", "Audio"), ("Left", "Right"), In=mix((events, 1.0), (pumps, LOUD["pumps"] * .5), (air, LOUD["vents"] * .2), (engine, LOUD["drive"] * .1), (stream, LOUD["gas"] * .4), (music, LOUD["music"] * .6)))
 room = number("Room", 1.0)
 for (own, _, _, _), wet, speaker in zip(sides, back, speakers):
     all_ = times(mix((own, 1.0), (steady, 1.0), (events, .85), (times(wet, room), 1.0)), volume)
