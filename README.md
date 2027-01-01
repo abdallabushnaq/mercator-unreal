@@ -46,6 +46,7 @@ and `Traffic` decides who flies where. Click a ship to follow it; T makes time 5
 |---|---|
 | ![Unloading](docs/yard-unloading.jpg) | ![The arm of a pier](docs/yard-arm.jpg) |
 | ![Searchlights at the dock](docs/yard-searchlights.jpg) | ![Main drive](docs/yard-drive.jpg) |
+| ![The sun flashes in solar panels](docs/yard-sun-glints.jpg) | ![Solar wings from far away](docs/yard-solar-wings.jpg) |
 
 ## Get it
 
