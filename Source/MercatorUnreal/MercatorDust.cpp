@@ -16,6 +16,7 @@ static TAutoConsoleVariable<float> CVarDust(TEXT("mercator.Dust"), 1.0f, TEXT("H
 static TAutoConsoleVariable<float> CVarDustLight(TEXT("mercator.DustLight"), 1.3f, TEXT("How bright the sun shines in the dust, 1 is what is right for stone dust"));
 static TAutoConsoleVariable<float> CVarClouds(TEXT("mercator.Clouds"), 1.0f, TEXT("How uneven the dust is: 0 is the same everywhere, 1 is normal"));
 static TAutoConsoleVariable<float> CVarDrift(TEXT("mercator.Drift"), 1.0f, TEXT("How fast the clouds of dust drift, 1 is normal"));
+static TAutoConsoleVariable<float> CVarStar(TEXT("mercator.Star"), 0.3f, TEXT("Small stars of light around very bright places: how strong they are, 0 is the round glow"));
 static TAutoConsoleVariable<float> CVarDistance(TEXT("mercator.Distance"), 1.0f, TEXT("How far one sees: 2 is twice as far, 0 hides nothing"));
 
 AMercatorDust::AMercatorDust()
@@ -48,6 +49,10 @@ void AMercatorDust::BeginPlay()
 		return;
 	Distance = UMaterialInstanceDynamic::Create(Look, this);
 	Picture->Settings.AddBlendable(Distance, 1.0f);
+	Picture->Settings.BloomConvolutionTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Textures/star"));
+	ensureMsgf(Picture->Settings.BloomConvolutionTexture, TEXT("no star, run Tools/build.sh yard"));
+	Picture->Settings.bOverride_BloomConvolutionTexture = Picture->Settings.bOverride_BloomConvolutionSize = true;
+	Picture->Settings.BloomConvolutionSize = 0.25f;  // of the width of the picture
 	UMaterialInterface* Cloudy = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_DustCloud"));
 	UMaterialInterface* Shady = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_DustShade"));
 	if (!ensureMsgf(Cloudy && Shady, TEXT("no M_DustCloud, run Tools/build.sh yard")))
@@ -89,6 +94,16 @@ void AMercatorDust::Tick(float DeltaSeconds)
 		Picture->Settings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
 		Picture->Settings.ReflectionMethod = EReflectionMethod::None;
 	}
+	if (Player->WasInputKeyJustPressed(EKeys::G))
+	{
+		// weak stars, strong ones, the round glow
+		const float Now = CVarStar.GetValueOnGameThread();
+		CVarStar->Set(Now <= 0 ? 0.3f : Now < 0.65f ? 1.0f : 0.0f, ECVF_SetByConsole);
+	}
+	const float Star = CVarStar.GetValueOnGameThread();
+	Picture->Settings.bOverride_BloomMethod = Picture->Settings.bOverride_BloomConvolutionIntensity = Star > 0 && Picture->Settings.BloomConvolutionTexture;
+	Picture->Settings.BloomMethod = BM_FFT;
+	Picture->Settings.BloomConvolutionIntensity = Star;
 	// every asteroid has its own dust; between two stations it changes slowly
 	FLinearColor Colour(0, 0, 0);
 	double All = 0, Thick = 0;
