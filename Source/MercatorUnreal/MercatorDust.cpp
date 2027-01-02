@@ -17,6 +17,7 @@ static TAutoConsoleVariable<float> CVarDustLight(TEXT("mercator.DustLight"), 1.3
 static TAutoConsoleVariable<float> CVarClouds(TEXT("mercator.Clouds"), 1.0f, TEXT("How uneven the dust is: 0 is the same everywhere, 1 is normal"));
 static TAutoConsoleVariable<float> CVarDrift(TEXT("mercator.Drift"), 1.0f, TEXT("How fast the clouds of dust drift, 1 is normal"));
 static TAutoConsoleVariable<float> CVarStar(TEXT("mercator.Star"), 0.3f, TEXT("Small stars of light around very bright places: how strong they are, 0 is the round glow"));
+static TAutoConsoleVariable<int32> CVarGlow(TEXT("mercator.Glow"), 1, TEXT("Very bright places glow, round or as stars. 0 is not at all"));
 static TAutoConsoleVariable<float> CVarDistance(TEXT("mercator.Distance"), 1.0f, TEXT("How far one sees: 2 is twice as far, 0 hides nothing"));
 
 AMercatorDust::AMercatorDust()
@@ -100,7 +101,10 @@ void AMercatorDust::Tick(float DeltaSeconds)
 		const float Now = CVarStar.GetValueOnGameThread();
 		CVarStar->Set(Now <= 0 ? 0.3f : Now < 0.65f ? 1.0f : 0.0f, ECVF_SetByConsole);
 	}
-	const float Star = CVarStar.GetValueOnGameThread();
+	const bool bGlow = CVarGlow.GetValueOnGameThread() != 0;
+	const float Star = bGlow ? CVarStar.GetValueOnGameThread() : 0;
+	Picture->Settings.bOverride_BloomIntensity = !bGlow;
+	Picture->Settings.BloomIntensity = 0;
 	Picture->Settings.bOverride_BloomMethod = Picture->Settings.bOverride_BloomConvolutionIntensity = Star > 0 && Picture->Settings.BloomConvolutionTexture;
 	Picture->Settings.BloomMethod = BM_FFT;
 	Picture->Settings.BloomConvolutionIntensity = Star;

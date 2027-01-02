@@ -169,7 +169,7 @@ AMercatorGameMode::AMercatorGameMode()
 
 FString AMercatorHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    Home start    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    O all keys and settings");
 }
 
 AMercatorHUD::AMercatorHUD()
@@ -190,6 +190,7 @@ void AMercatorHUD::BeginPlay()
 		else
 			Before.Add(0);
 	Wait(false);
+	LoadVideo();
 }
 
 void AMercatorHUD::EndPlay(const EEndPlayReason::Type Why)
@@ -197,6 +198,7 @@ void AMercatorHUD::EndPlay(const EEndPlayReason::Type Why)
 	for (int32 I = 0; I < Before.Num(); ++I)
 		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Waiting[I]))
 			V->Set(Before[I], ECVF_SetByCode);
+	LeaveVideo();  // the editor goes on with its own
 	Super::EndPlay(Why);
 }
 
@@ -222,7 +224,8 @@ void AMercatorHUD::DrawHUD()
 	{
 		if (Since > 0.0)
 		{
-			Speed = FString::Printf(TEXT("%.0f FPS"), Frames / (Now - Since));
+			PerSecond = Frames / (Now - Since);
+			Speed = FString::Printf(TEXT("%.0f FPS"), PerSecond);
 			Worst = FString::Printf(TEXT("max %.0f ms"), Slowest * 1000.0);
 		}
 		Since = Now;
@@ -577,10 +580,16 @@ void AMercatorGameMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	for (TActorIterator<AMercatorShip> Ship(GetWorld()); Ship; ++Ship)
 		if (!Shot.Follow.IsEmpty() && Ship->TraderName == Shot.Follow)
 			Pawn.Follow(*Ship, FVector(0, 0, 1200));
-	if (!Shot.Press.IsEmpty())
+	if (const APlayerController* Player = Cast<APlayerController>(Pawn.GetController()))
+		if (AMercatorHUD* HUD = Cast<AMercatorHUD>(Player->GetHUD()))
+			HUD->Open(false);
+	// O+Tab are two keys
+	TArray<FString> Press;
+	Shot.Press.ParseIntoArray(Press, TEXT("+"));
+	for (const FString& Key : Press)
 	{
-		Pawn.PressKey(Shot.Press, true);
-		Pawn.PressKey(Shot.Press, false);
+		Pawn.PressKey(Key, true);
+		Pawn.PressKey(Key, false);
 	}
 }
 

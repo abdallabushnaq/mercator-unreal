@@ -6,8 +6,11 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Film.h"
+#include "KeyMap.h"
+#include "Scalability.h"
 #include "StatusBar.h"
 #include "StrategyCamera.h"
+#include "VideoSettings.h"
 #include "MercatorGameMode.generated.h"
 
 class AMercatorShip;
@@ -80,6 +83,7 @@ class MERCATORUNREAL_API AMercatorHUD : public AHUD
 public:
 	AMercatorHUD();
 	virtual void DrawHUD() override;
+	virtual void PostRender() override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 
@@ -94,8 +98,11 @@ public:
 	};
 	FShow Film;
 
-	/** The mouse is on the bar at the top, so a click is not for what lies behind it. */
-	bool OnBar(const FVector2D& Mouse) const { return bShow && !Film.bOn && Bar.Has(Mouse); }
+	/** The mouse is on the bar at the top or on the screen with keys and settings, so a click is not for what lies behind it. */
+	bool OnBar(const FVector2D& Mouse) const { return !Film.bOn && ((bShow && Bar.Has(Mouse)) || (bMenu && MenuBox.IsInside(Mouse))); }
+
+	/** Key O: all keys, and the settings of the picture. Time stands still while the keys are shown. */
+	void Open(bool bOpen);
 
 	/** The ship at this place of the picture: the ship itself or its text. */
 	AMercatorShip* ShipAt(const FVector2D& Mouse) const;
@@ -114,6 +121,29 @@ protected:
 	virtual FNews News() const;
 	void DrawBar();
 	FStatusBar Bar;
+
+	/** What the keys do in this level. */
+	virtual TArray<FKeyText> Keys() const;
+	void DrawMenu();
+	void LoadVideo();
+	void UseVideo();
+	/** Gives the engine back what it had before the game. */
+	void LeaveVideo();
+	/** Sets a value of the console and remembers what it was. */
+	void Own(const TCHAR* Name, float Value);
+	TMap<FString, FString> Owned;
+	void HoldTime();
+	/** Page 0 are the keys, 1 the settings. */
+	bool bMenu = false, bStopped = false;
+	/** Shows every setting alone, not only all together. */
+	bool bAdvanced = false;
+	/** Milliseconds for a picture, smoothed. */
+	double CardTime = 0, ProcessorTime = 0;
+	int32 Page = 0;
+	FBox2D MenuBox = FBox2D(ForceInit);
+	FVideo Video;
+	/** The quality that the engine had before ours. */
+	Scalability::FQualityLevels Engine;
 
 	struct FShown
 	{
@@ -138,6 +168,7 @@ protected:
 	double Slowest = 0.0;
 	double Last = 0.0;
 	FString Speed, Worst;
+	double PerSecond = 0;
 };
 
 /** A picture of the camera of the player. Follow is the name of a ship, or nothing. */

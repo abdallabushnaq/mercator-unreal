@@ -299,6 +299,7 @@ public:
 protected:
 	virtual FString Help() const override;
 	virtual FNews News() const override;
+	virtual TArray<FKeyText> Keys() const override;
 };
 
 UCLASS()

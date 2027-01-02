@@ -15,6 +15,7 @@ Open `MercatorUnreal.uproject` with Unreal 5.9 and press Play. You look down at 
 (Shift: faster), the wheel zooms to the mouse, the right button or Q and E turn, the middle button drags. Click on a ship or its text to follow it,
 Home goes back to the start, Esc stops. H hides and shows the texts, with the cargo of every ship.
 The bar at the top shows time and date, how fast time runs, the nearest station, the music of the chosen ship, every switch of the game with its key, and the frames per second. Speeds and switches can be clicked.
+O shows all keys on a keyboard, and with Tab the settings of the picture: from fast to best, or each one alone. Esc does the same when the game runs without the editor.
 V switches VSync: off is as many frames as possible, on is one for every picture of the screen.
 
 `Play.bat` starts the game without the editor, `Play.bat Studio` another level. That needs less memory and is faster. Alt+F4 ends it, F11 makes a window of it.

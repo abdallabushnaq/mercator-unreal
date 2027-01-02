@@ -201,6 +201,7 @@ AMercatorBlocks::AMercatorBlocks()
 
 TAutoConsoleVariable<float> CVarBeams(TEXT("mercator.Beams"), 10.0f, TEXT("How bright the dust is in the light of searchlights. 1 is what the other lamps have."));
 static TAutoConsoleVariable<float> CVarHeat(TEXT("mercator.Heat"), 14.0f, TEXT("Light of a hot radiator in candela for every square metre"));
+static TAutoConsoleVariable<int32> CVarLamps(TEXT("mercator.Lamps"), 1, TEXT("Jets and hot radiators light what is near them. 0 is not at all"));
 
 void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, bool bTrades)
 {
@@ -606,18 +607,21 @@ void AMercatorBlocks::Burn(const FShipBody& Body, TConstArrayView<double> Power,
 	Flames->BatchUpdateInstancesTransforms(0, Places, false, true, true);
 	for (int32 I = 0; I < 5; ++I)
 	{
-		FlameLights[I]->SetVisibility(Sum[I] > 0.01);
-		if (Sum[I] <= 0.01)
+		const bool bShines = Sum[I] > 0.01 && CVarLamps.GetValueOnGameThread();
+		FlameLights[I]->SetVisibility(bShines);
+		if (!bShines)
 			continue;
 		FlameLights[I]->SetRelativeLocation(At[I] / Sum[I]);
 		FlameLights[I]->SetIntensity(I ? 700.0 * Sum[I] : 60000.0 * Sum[I] / FMath::Max(1.0, Mains));
 	}
+	for (URectLightComponent* L : HotLights)
+		if (const bool bShines = Reactor > 0.02 && CVarLamps.GetValueOnGameThread(); L->IsVisible() != bShines)
+			L->SetVisibility(bShines);
 	if (FMath::Abs(Reactor - Hot) > 0.004)
 	{
 		Hot = Reactor;
 		for (URectLightComponent* L : HotLights)
 		{
-			L->SetVisibility(Reactor > 0.02);
 			// as bright as its surface: a larger radiator gives more light
 			L->SetIntensity(CVarHeat.GetValueOnGameThread() * L->SourceWidth * L->SourceHeight / 1e4 * Reactor * Reactor);
 		}
@@ -1597,12 +1601,19 @@ void AMercatorYardHUD::DrawVoice(AMercatorYard& Yard, int32 Ship, const FVector2
 	}
 }
 
+TArray<FKeyText> AMercatorYardHUD::Keys() const
+{
+	TArray<FKeyText> All = Super::Keys();
+	All.Append(FKeyMap::Yard());
+	return All;
+}
+
 FString AMercatorYardHUD::Help() const
 {
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
-		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    Home start    H hide"), AMercatorMap::Square(Seen->View) / 1000);
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster    B breaks a tank    X hits the ship    Home start    H hide");
+		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    O all keys and settings"), AMercatorMap::Square(Seen->View) / 1000);
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    O all keys and settings");
 }
 
 AMercatorHUD::FNews AMercatorYardHUD::News() const
@@ -1635,7 +1646,7 @@ AMercatorHUD::FNews AMercatorYardHUD::News() const
 	}
 	if (Ears)
 		N.Music = Ears->Song();
-	const float Stars = Value(TEXT("mercator.Star")), Hall = Value(TEXT("mercator.Room"));
+	const float Stars = Value(TEXT("mercator.Glow")) > 0 ? Value(TEXT("mercator.Star")) : -1, Hall = Value(TEXT("mercator.Room"));
 	const int32 Thick = Dust ? Dust->Thickness() : 0;
 	const bool bSound = Ears && Ears->bOn, bWays = Yard && Yard->Paths > 0;
 	N.Switches = {
@@ -1679,7 +1690,7 @@ void AMercatorYardHUD::DrawYard()
 		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
 			B->ShowLine(Yard->Catalogue, Line);
 	}
-	if (!bShow || !Canvas || !PlayerOwner || !Yard)
+	if (!bShow || !Canvas || !PlayerOwner || !Yard || (bMenu && Page == 0))  // the keyboard needs the whole picture
 		return;
 	// what the crew of the selected ship says and hears on the radio. Faster time leaves no time to read it
 	if (const int32 Ship = Yard->ShipOf(Selected); Ship != INDEX_NONE && !Film.bOn && GetWorldSettings()->TimeDilation < 1.5f)
@@ -1856,6 +1867,8 @@ void AMercatorYardHUD::DrawYard()
 		Keep.Add(Bar.Middle);
 	if (Selected)
 		Keep.Add(Panel);
+	if (bMenu)
+		Keep.Add(MenuBox);
 	if (LineBox.bIsValid)
 		Keep.Add(LineBox);
 	const TArray<FBox2D> Places = FLabels::Place(Wanted, Screen, 4 * Scale, Keep);
@@ -1948,6 +1961,9 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		{TEXT("Energy"), TEXT("p2-foot"), FVector::ZeroVector, 4500, 125, 32, TEXT("Halden")},
 		{TEXT("Energy"), TEXT("p3-city"), FVector::ZeroVector, 36000, 60, 45, TEXT("Meridian")},
 		{TEXT("Ships"), TEXT("p4-hauler"), FVector::ZeroVector, 9000, 60, 40, TEXT("Hauler Heron")},
+		// what the glass of a bridge mirrors at the dock, from both sides of its nose
+		{TEXT("Glass"), TEXT("q1-bridge"), FVector::ZeroVector, 1000, 65, 24, TEXT("Hauler Heron")},
+		{TEXT("Glass"), TEXT("q2-bridge"), FVector::ZeroVector, 1000, 115, 24, TEXT("Hauler Heron")},
 		{TEXT("Energy"), TEXT("p5-batteries"), FVector::ZeroVector, 5000, 40, 12, TEXT("Halden")},
 		// the wings mirror the sun: exactly at the angle of a mirror, 10 degrees beside it, and from far away
 		{TEXT("Light"), TEXT("p6-glint"), FVector::ZeroVector, 14000, 292, 38, TEXT("Halden")},
@@ -2019,6 +2035,9 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		// every one of these presses L once: first power, then water
 		{TEXT("Energy"), TEXT("y10-power"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Halden"), TEXT("L")},
 		{TEXT("Energy"), TEXT("y11-water"), FVector(0, -135000, Z), 20000, 50, 38, TEXT("Hauler"), TEXT("L")},
+		// all keys, and the settings of the picture
+		{TEXT("Menu"), TEXT("k1-keys"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Halden"), TEXT("O")},
+		{TEXT("Menu"), TEXT("k2-picture"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Halden"), TEXT("O+Tab")},
 		// the last one, because time stays fast
 		{TEXT("Traveling"), TEXT("z1-fast"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Halden"), TEXT("T")},
 		// a tank breaks and the thrusters brake the ring; at the end, because the ring stays disturbed for a while
@@ -2143,6 +2162,9 @@ void AMercatorYardMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 				B->SetRingAngle(3);
 				Pawn.View.Set(B->GetActorLocation() + FVector(Ring.X, Ring.Ceiling + 8, 0) * AMercatorBlocks::Unit, Shot.Distance, Shot.Yaw, Shot.Pitch);
 			}
+			if (B->Assembly.Name == Shot.Follow && Shot.Name.StartsWith(TEXT("q")))
+				if (const FPart* Bridge = B->Assembly.Parts.FindByPredicate([&](const FPart& P) { return Known->Catalogue.Types[P.Type].Look == TEXT("bridge"); }))
+					Pawn.View.Set(B->GetActorTransform().TransformPosition(B->Assembly.Place(*Bridge).GetLocation() * AMercatorBlocks::Unit), Shot.Distance, Shot.Yaw, Shot.Pitch);
 			if (B->Assembly.Name == Shot.Follow && Shot.Name.StartsWith(TEXT("p")) && Shot.Name != TEXT("p5-batteries"))
 			{
 				const FPart* First = B->Assembly.Parts.FindByPredicate([&](const FPart& P) { return P.Type == Known->Catalogue.Find(TEXT("solar_panel")); });
