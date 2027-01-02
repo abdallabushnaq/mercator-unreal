@@ -9,6 +9,8 @@ Tools/build.sh voices night                    first people, then record for eve
                                                Names of ships behind it come first. HOURS=3 in front of it: no ship is begun that would not be ready after 3 hours
 Tools/build.sh voices sheet                    one sentence of everybody, one after the other: Saved/Voices/people.wav
 
+Tools/build.sh voices parts                    the parts of Data/sentences.md that are missing, see join_voices.py
+
 Every sentence has a mood from Data/radio.json, MOODS says how the model is told. A speech recognition hears every take: one with a wrong number is never used.
 Needs 7 GB on the graphics card and nearly two seconds for a second of speech.
 """
@@ -27,8 +29,9 @@ TAKES = os.path.join(RAW, "takes")
 GOOD = 0.88  # so much of the words must be right; names are often written in another way
 LIVELY = 5.5  # half tones; more than that sounds like singing
 FIRST, MORE = 2, 5  # takes of every sentence, and when none of them is good
+# never "quiet": then they whisper in some sentences
 MOODS = {
-    "calm": "calm and quiet, close to the microphone",
+    "calm": "calm and friendly, with a full, clear voice at normal volume",
     "loud": "speaks loudly over the noise of an engine, almost shouting, but friendly",
     "cheerful": "in a very good mood, smiling, lively",
     "tired": "tired after a long shift, slow, a little sleepy",
@@ -40,6 +43,7 @@ SAMPLE = "Halden Control, hello. Hauler, Heron here. We're four one kilometres o
 QUIET = ", speaks quietly and calmly at a normal volume, close to the microphone, never shouts"
 SMALL = dict(zip("0123456789", "zero one two three four five six seven eight nine".split()))
 TENS = dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(), "two three four five six seven eight nine".split()))
+TEENS = dict(zip("ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), "zero one two three four five six seven eight nine".split()))
 EARS = None
 
 
@@ -51,7 +55,17 @@ def words(text):
     text = re.sub(r"\b(uh|um|uhm|er|em|ehm|erm|hmm)\b", " ", text)
     # the recognition writes 64 for sixty-four, and "dock too" for dock two
     text = re.sub(r"\b(%s)(?:[- ](%s))?\b" % ("|".join(TENS), "|".join(list(SMALL.values())[1:])), lambda m: TENS[m.group(1)] + " " + (m.group(2) or "zero"), text)
+    # names that it does not know
+    text = re.sub(r"\b(?:holler|hollar|howler|hauling|haller)\b", "hauler", text)
+    text = re.sub(r"\b(?:held in|hold in|hal den|h[ao]l[dt][aeiou]n|hauled in|all done|halden's)\b", "halden", text)
+    text = re.sub(r"\bdoc\b", "dock", text)
     text = re.sub(r"\b(dock|lane) (?:too|to)\b", r"\1 two", text)
+    text = re.sub(r"\b(dock|lane) for\b(?! (?:us|you))", r"\1 four", text)
+    # two thousand nine hundred is 2900, and fourteen is 14
+    digit = "|".join(SMALL.values())
+    text = re.sub(r"\b(%s) thousand(?:,? (?:and )?(%s) hundred)?\b" % (digit, digit), lambda m: "%s %s zero zero" % (m.group(1), m.group(2) or "zero"), text)
+    text = re.sub(r"\b(%s) hundred\b" % digit, r"\1 zero zero", text)
+    text = re.sub(r"\b(%s)\b" % "|".join(TEENS), lambda m: "one " + TEENS[m.group(1)], text)
     text = re.sub(r"\d", lambda m: " %s " % SMALL[m.group()], text)
     text = text.replace("kilometers", "kilometres").replace("meters", "metres").replace("tonnes", "tons").replace("breaking", "braking")
     return re.findall(r"[a-z']+", text)
@@ -274,6 +288,12 @@ if __name__ == "__main__":
         people()
     elif sys.argv[1:] == ["sheet"]:
         sheet()
+    elif sys.argv[1:2] == ["parts"]:
+        import join_voices
+        join_voices.record(sys.argv[2:])
+    elif sys.argv[1:2] == ["talk"] and len(sys.argv) == 7:
+        import join_voices
+        join_voices.talk(*sys.argv[2:])
     elif sys.argv[1:2] == ["night"]:
         night(sys.argv[2:])
     elif sys.argv[1:2] == ["record"] and len(sys.argv) > 2:

@@ -5,25 +5,54 @@
 /** Who talks on the radio: the ship, control of the station, or the one who looks after the lane, the dock and its arm. Every lane has somebody else. */
 enum class ESpeaker : uint8 { Ship, Control, Lane };
 
-/** What can be said, in the order of a voyage. The words are in Data/radio.json. */
-enum class ECall : uint8 { AskDock, GiveDock, TakeDock, CallLane, LaneAnswers, LaneBack, DriveOff, ComeIn, ComesIn, Got, ThrustersOff, Locked, Docked, AskLeave, MayLeave, ReadyForArm, Free, AskDrive, MayDrive, Goodbye, Num };
+/** What can be said, in the order of a voyage. The words are in Data/sentences.md. */
+enum class ECall : uint8 { AskDock, GiveDock, TakeDock, CallLane, LaneAnswers, LaneBack, DriveOff, ComeIn, ComesIn, Got, ThrustersOff, Locked, Docked, AskLeave, MayLeave, ReadyForArm, Free, AskDrive, MayDrive, DriveBack, LaneFree, Goodbye, Num };
 
-/** The names of ships and all sentences, four for every call. */
+/** A recorded part of a sentence: somebody speaks From here To there in this file, and in the sentence it begins At. All in seconds. */
+struct FPiece
+{
+	FString File;
+	double From = 0, To = 0, At = 0;
+	/** What is left out, from where to where: pauses that are too long. */
+	TArray<FVector2D> Cuts;
+};
+
+/** What is true at the moment when somebody speaks. */
+struct FFacts
+{
+	/** Containers on board, places for them, the good that more than half of them have, and the hour of the day. */
+	int32 Count = 0, Places = 0, Good = INDEX_NONE, Hour = 8;
+	/** When: a word like "empty" or "morning" from Data/sentences.md. Nothing is always true. Tools/join_voices.py has the same rules. */
+	bool Fit(const FString& When) const;
+};
+
+/** The names of ships, all sentences, and the recordings of their parts. */
 struct FTalkBook
 {
-	struct FCall { ESpeaker Who = ESpeaker::Ship; TArray<FString> Says; };
-	/** A recorded sentence. Often: with a hesitation, and so often the speaker has one. 0 for the plain one. */
-	struct FClip { FString File; double Seconds = 0, Often = 0; };
-	/** All takes, by who speaks and what: "Hauler Heron|Thrusters are off. Heron." From Data/voices.json, made by Tools/make_voices.py. */
-	TMap<FString, TArray<FClip>> Clips;
-	TArray<FString> Ships;
+	/** A sentence in its parts, with places like {dock}, and when it may be said. */
+	struct FLine { FString When; TArray<FString> Parts; };
+	struct FCall { ESpeaker Who = ESpeaker::Ship; TArray<FLine> Says; };
 	FCall Calls[int32(ECall::Num)];
+	/** Hesitations: while somebody looks up a number, and when somebody is nervous. */
+	TArray<FString> Looking, Nervous;
+	/** By person and words: see Find. From Data/parts.json, made by Tools/join_voices.py. */
+	TMap<FString, FPiece> Pieces;
+	/** Who speaks for whom, and how often this person hesitates. */
+	TMap<FString, FString> People;
+	TMap<FString, double> Often;
+	TArray<FString> Ships;
 
 	static const FTalkBook& Get();
+	/** The recording of this part by this speaker. The sign at its end does not matter. */
+	const FPiece* Find(const FString& Speaker, const FString& Part) const;
 	/** The word that a ship is called by: every one another, and with a number when there are more ships than words. */
 	FString ShipName(int32 Index) const;
-	/** 7 is seven: numbers are written as they are spoken. Up to 99. */
+	/** 7 is seven, 2300 is two thousand three hundred: numbers as they are spoken. Above 99 only whole hundreds, up to 9900. */
 	static FString Spell(int32 Number);
+	/** Tons as one says them: to 100, from 3000 on to 500. */
+	static int32 Rounded(double Tons);
+	/** The parts as one text to read, with capitals where a sentence begins. Of the marks for the voice, <Uhm> can be read and <sigh> cannot. */
+	static FString Join(const TArray<FString>& Parts);
 };
 
 /**
@@ -37,6 +66,8 @@ struct FTalk
 {
 	/** Seconds until somebody answers, at least and at most, and so many letters are spoken in a second. */
 	static constexpr double Quick = 1.2, Slow = 2.6, Letters = 15.0;
+	/** Seconds until the same one goes on, on another channel. A longer pause sounds as if somebody has to answer. */
+	static constexpr double Same = 0.5;
 
 	/** These are said one after the other, after everything that is still to be said. */
 	void Say(std::initializer_list<ECall> Calls);
@@ -53,14 +84,20 @@ struct FTalk
 	ECall Call = ECall::AskDock;
 	int32 Words = 0, Number = 0;
 	double Gone = 1000;
-	/** Which recording is heard, INDEX_NONE for none. */
-	int32 Take = INDEX_NONE;
-	/** Other words for the call that has just begun, when these have no voice yet but others of its Count wordings do. Not those of last time, if possible. */
-	void Reword(int32 Count, TFunctionRef<bool(int32)> HasVoice);
-	/** Takes one of these: seldom one with a hesitation, and never twice in a row. What is said lasts as long as the recording. */
-	void Record(const TArray<FTalkBook::FClip>* Clips);
-	/** The numbers of this conversation, measured at the moment when the ship says them: tons, kilometres to the station, containers. */
-	int32 Tons = 0, Away = 0, Load = 0;
+	/** What is said, with all numbers, and how it is spoken. Without a voice there are no pieces, it is only written. */
+	TArray<FString> Parts;
+	TArray<FPiece> Pieces;
+	/** Takes one of the sentences for the call that has just begun: one that is true, with a voice if there is any, and not that of last time if there is another. */
+	void Choose(const TArray<bool>& True, const TArray<bool>& Voiced);
+	/** Somebody who hesitates so often does it now. Never twice in a row. */
+	bool Hesitates(double Often);
+	/** Speaks these parts. Found are their recordings, with a pause between two of them that fits to the sign; what is said lasts as long as they do. */
+	void Speak(const TArray<FString>& Said, const TArray<const FPiece*>& Found, bool bStation = false);
+	/** So long one hears only the click and the noise of a station before its first word, and the hiss after its last one. */
+	static constexpr double Lead = 0.28, Tail = 0.18;
+	/** The numbers of this conversation, measured at the moment when the ship says them: tons, and kilometres to the station. */
+	int32 Tons = 0, Away = 0;
+	FFacts Facts;
 	FRandomStream Chance;
 
 private:

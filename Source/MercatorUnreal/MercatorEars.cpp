@@ -15,6 +15,7 @@ static TAutoConsoleVariable<float> CVarVolume(TEXT("mercator.Volume"), 1.0f, TEX
 
 static TAutoConsoleVariable<float> CVarMusic(TEXT("mercator.Music"), 1.0f, TEXT("How loud the music in a ship is, 1 is normal, 0 is off"));
 static TAutoConsoleVariable<float> CVarTalk(TEXT("mercator.Talk"), 1.0f, TEXT("How loud the voices on the radio are, 1 is normal, 0 is off"));
+static TAutoConsoleVariable<float> CVarRadio(TEXT("mercator.Radio"), 1.0f, TEXT("How much the voices sound like a small radio: 0 clean, 1 as designed, 2 very much"));
 static TAutoConsoleVariable<float> CVarBass(TEXT("mercator.Bass"), 1.5f, TEXT("How much bass the hull adds to its groaning, 0 is none"));
 static TAutoConsoleVariable<float> CVarRoom(TEXT("mercator.Room"), 1.0f, TEXT("How much hall and echo the inside of the ship has: 0 none, 1 as designed"));
 static TAutoConsoleVariable<int32> CVarCreak(TEXT("mercator.Groan"), 1, TEXT("How the hull groans: 0 not at all, 1 mostly half bending and half singing and one of four times only singing, 2 never only singing, 3 always only singing"));
@@ -228,10 +229,15 @@ void AMercatorEars::PlayTalk(const FVoyage& V)
 	if (!V.Talk.bSpeaks || V.Talk.Number == Said || Playing < 0.2)
 		return;
 	Said = V.Talk.Number;
-	const FTalkBook::FClip* Clip = Yard->Traffic.Clip(V);
 	// a sentence is short, so it is unpacked at once
-	const TSharedPtr<const FMusic, ESPMode::ThreadSafe> Words = Clip ? FMusic::Load(Clip->File) : nullptr;
-	UE_CLOG(Clip && !Words, LogMercatorEars, Warning, TEXT("cannot play %s. Has git lfs loaded it?"), *Clip->File);
+	TSharedPtr<const FMusic, ESPMode::ThreadSafe> Words = FMusic::Join(V.Talk.Pieces);
+	if (Words)
+	{
+		const TSharedRef<FMusic, ESPMode::ThreadSafe> Heard = MakeShared<FMusic, ESPMode::ThreadSafe>(*Words);
+		Heard->ThroughRadio(CVarRadio.GetValueOnGameThread(), FTalkBook::Get().Calls[int32(V.Talk.Call)].Who != ESpeaker::Ship);
+		Words = Heard;
+	}
+	UE_CLOG(!V.Talk.Pieces.IsEmpty() && !Words, LogMercatorEars, Warning, TEXT("cannot play %s and the rest of it. Has git lfs loaded it?"), *V.Talk.Pieces[0].File);
 	UE_LOG(LogMercatorEars, Display, TEXT("RADIO %s from %.1f s: %s"), Words ? TEXT("spoken") : TEXT("only written"), V.Talk.Gone, *Yard->Traffic.Words(V));
 	FLoudspeaker::Give(Words, 1);
 	Voice->SetFloatParameter(TEXT("TalkFrom"), float(V.Talk.Gone));

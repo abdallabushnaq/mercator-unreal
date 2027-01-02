@@ -101,6 +101,11 @@ bool AMercatorPawn::Below(APlayerController& Player, const FVector2D& Mouse, FVe
 
 void AMercatorPawn::Input(APlayerController& Player, float DeltaSeconds)
 {
+	if (const AMercatorHUD* HUD = Cast<AMercatorHUD>(Player.GetHUD()); HUD && HUD->IsReading())
+	{
+		bHadMouse = false;
+		return;
+	}
 	auto Down = [&](const FKey& A, const FKey& B) { return Player.IsInputKeyDown(A) || Player.IsInputKeyDown(B) ? 1.0 : 0.0; };
 	const FVector2D Way(Down(EKeys::W, EKeys::Up) - Down(EKeys::S, EKeys::Down), Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left));
 	if (!Way.IsZero())
@@ -169,7 +174,7 @@ AMercatorGameMode::AMercatorGameMode()
 
 FString AMercatorHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    O all keys and settings");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    C all components    O all keys and settings");
 }
 
 AMercatorHUD::AMercatorHUD()
@@ -588,6 +593,13 @@ void AMercatorGameMode::Show(const FPlayerShot& Shot, AMercatorPawn& Pawn)
 	Shot.Press.ParseIntoArray(Press, TEXT("+"));
 	for (const FString& Key : Press)
 	{
+		// =reactor opens the encyclopedia there
+		if (const APlayerController* Player = Cast<APlayerController>(Pawn.GetController()); Key.StartsWith(TEXT("=")) && Player)
+		{
+			if (AMercatorHUD* HUD = Cast<AMercatorHUD>(Player->GetHUD()))
+				HUD->Read(Key.Mid(1));
+			continue;
+		}
 		Pawn.PressKey(Key, true);
 		Pawn.PressKey(Key, false);
 	}

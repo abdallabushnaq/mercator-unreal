@@ -32,6 +32,7 @@ struct FKeyMap
 			{TEXT("LeftShift"), TEXT("move faster"), K::Camera}, {TEXT("RightShift"), TEXT("move faster"), K::Camera}, {TEXT("Home"), TEXT("to the start"), K::Camera},
 			{TEXT("Pause"), TEXT("stop time"), K::Time},
 			{TEXT("Escape"), TEXT("this screen"), K::Picture}, {TEXT("O"), TEXT("this screen"), K::Picture}, {TEXT("Tab"), TEXT("next page"), K::Picture},
+			{TEXT("C"), TEXT("all components"), K::Ship},
 			{TEXT("H"), TEXT("hide all texts"), K::Picture}, {TEXT("V"), TEXT("VSync"), K::Picture}, {TEXT("F11"), TEXT("window"), K::Picture}};
 	}
 	/** Only in the level with the ships and stations from the factory. */

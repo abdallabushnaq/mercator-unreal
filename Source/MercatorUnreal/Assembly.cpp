@@ -42,6 +42,7 @@ FCatalogue FCatalogue::FromJson(const FString& Text)
 		T.Number = (int32)O->GetNumberField(TEXT("number"));
 		T.Category = O->GetStringField(TEXT("category"));
 		T.Group = O->GetStringField(TEXT("group"));
+		T.About = O->GetStringField(TEXT("about"));
 		T.Size = FIntVector((int32)S[0]->AsNumber(), (int32)S[1]->AsNumber(), (int32)S[2]->AsNumber());
 		T.Mass = O->GetNumberField(TEXT("mass"));
 		// the file has the numbers that a painting program shows

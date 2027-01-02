@@ -1,8 +1,8 @@
 # Traffic control: the plan
 
-Ticket #32. The names, the conversation and its voices are in the game; some wordings are still to be recorded (section 7). Decisions are in `DESIGN.md`, the sentences in `Data/radio.json`, the rules in `Talk.h`.
+Ticket #32. The names, the conversation and its voices are in the game; most ships still have to be recorded (section 7). Decisions are in `DESIGN.md`, the sentences in `Data/sentences.md`, the rules in `Talk.h`.
 
-- **What you hear is true.** Mass, containers, distance, height, dock and lane are measured when somebody says them. No number may stand in `Data/radio.json`; a test checks both, for a whole voyage of every ship.
+- **What you hear is true.** Mass, containers, distance, height, dock and lane are measured when somebody says them. No number may stand in `Data/sentences.md`; a test checks both, for a whole voyage of every ship.
 - **Talking takes time.** An answer comes 1 to 3 seconds later. So a ship asks early, and does nothing that needs a permission before it has repeated it or heard it.
 - **Always friendly, no jokes.** One recognizes a joke the second time.
 
@@ -70,17 +70,22 @@ Looked up in the manual of British aviation (CAP 413) and the Standard Marine Co
 
 **What is recorded**
 
-- Every sentence is one recording with its numbers. A ship and its partners need 160, and about 38 more with a hesitation.
-- Every call has 8 wordings, each with its mood: loud while the main drive burns, later calmer. Few people with many wordings are better than many people who all say the same.
-- Every sentence is spoken twice, up to five times when it is not understood. Speech recognition checks words and numbers, and the take with the most melody wins. Nobody can check thousands by ear.
+- Parts of sentences, each spoken alone, which the game joins: section 8. Each is spoken three times, up to six when it is not good. Speech recognition checks words and numbers; of the takes the one wins that has no gap and the usual speed of this person. Nobody can check thousands by ear.
 - Real hesitations are *uh* and *ehm*; *um* is so-so, *em*, *erm* and *er* are bad, *hmm* and dots are a short pause. Only the normal speed is natural.
-- Pauses before an answer are made by the game, of another length every time.
+- Pauses before an answer and between two parts are made by the game, a little different every time.
 
-**How.** The test `Talk` writes everything that can be said to `Saved/Voices/wanted.json`. `Tools/build.sh voices record "Hauler Heron"` speaks what is missing of one ship and its partners, `voices night` that of all ships: `Voices/*.ogg`, and the list `Data/voices.json`. In `Data/radio.json`, `~` is a place for a hesitation and `^` one for an *ehm* or *uh* at the beginning. When some wordings of a call have no recording yet, others are said; a call without any is only written on the screen. `mercator.Talk` is the loudness of the voices.
+**State, 2027-01-02.** *Heron*, Halden Control and Halden lane one have their parts. All others are only text on the screen until `Night.bat` has recorded them. The 1,359 whole sentences of the first recording (`Voices/*.ogg`, `Data/voices.json`, and the calls in `Data/radio.json`) are no longer used by the game; they go away when the user likes the joined ones.
 
-**State, 2027-01-02.** 1,359 recordings, every ship can speak in every call. *Heron*, *Albatross* and *Pelican* have all 8 wordings, the other eight ships the first 4 (*Wren* and *Plover* miss one sentence each). The rest takes about 5 hours. "Thrusters off. Thank you! Tern." is hard to understand.
+**How to direct the model.** From the [cookbook of VoxCPM2](https://voxcpm.readthedocs.io/en/latest/cookbook.html), and what we learned:
 
-**Limit: every ship has a fixed dock.** Names, dock, mass, load and distance are inside of the recordings; 794 of 1,359 say the number of a dock or lane. When ships get any free dock (#17), the sentences that are missing are only text on the screen. Then either more is recorded, or fewer calls say a number, or sentences are joined from pieces. See #32.
+- The direction stands in brackets before the text. With a cloned voice it changes only feeling, speed and manner, not the person. Their example: "speaking very fast, bright and full".
+- *Quiet*, *low volume* and *breathy* are directions for a soft, whispering voice. Our mood *calm* was "calm and quiet, close to the microphone", and the captain of *Heron* whispered in some sentences ("We're forty-one kilometres out."). So never say quiet; say that the voice is full and clear.
+- A new person is described with a base (age, gender, role), a texture (low, raspy) and a manner (feeling, speed, situation), all in one direction.
+- The sample for cloning must be clean and at least 5 seconds long.
+- Marks in the text make sounds that are no words: `[Uhm]`, `[sigh]`, `[laughing]`, `[Surprise-wa]`, `[Dissatisfaction-hnn]`. Few of them, never several in one sentence, in small letters where the cookbook has them. The user finds `[Uhm]`, `[sigh]` and our written "Uh," and "Ehm," all natural (2027-01-02), so we use all of them. In `Data/sentences.md` they are written `<Uhm>` and `<sigh>`.
+- Every take is a little different, also with the same direction. So a check has to find the ones that do not fit: words, numbers, speed, pauses.
+
+**Names.** A ship says its name once. Who has just closed one talk and begins the next does not say it in both: `TakeDock` has no name, `CallLane` has it. A name at the end stands behind a comma.
 
 **What was tried, 2027-01-01**
 
@@ -92,3 +97,47 @@ Looked up in the manual of British aviation (CAP 413) and the Standard Marine Co
 | Chatterbox, and Turbo | MIT | too stiff to be human, dropped; not developed further since August 2026 |
 
 **No formant filter.** Shifting the real formants (rubberband) sounded bad, moving five resonances (Unreal forum, topic 2719646) changed almost nothing. Unreal has no node for it.
+
+## 8. Voices for traders who fly everywhere (on trial)
+
+Traders will fly from station to station, take any free dock, and carry every kind of container: full, half full or empty. There will be about 400 stations and many more ships. The recordings of section 7 hold the names and numbers of 11 fixed ships, so most of them become wrong.
+
+**1. A sentence is a template with places** (the user, 2027-01-02). New ones are easy to add, and there should be many:
+
+> Hello, {station} Control! | Hauler Heron here. | We're {distance} kilometres out, | and braking. | We've got {count} containers on board.
+> Morning, {station} Control! | Hauler Heron here. | We're {distance} kilometres out, | and braking. | What lane can we use?
+> {station} Control, | good afternoon! Hauler Heron calling. | We're {distance} kilometres out. | Can you assign a free lane to us?
+
+**2. The parts between two `|` are recorded alone**, once for every voice, and used in every sentence. Rules of the user:
+
+- Every part has two or three words or more. Single words sound worse. So a number stays with the words around it, and a station is always "Halden Control".
+- The timing is the difficult part: no pause inside of a phrase, a short one after a comma, a longer one after a full stop. Of five takes the one is used that has no gap and the speed of the others.
+
+All sentences are in `Data/sentences.md`, with the conditions when they are true.
+
+- A number stands apart from the text before it: "Our mass is | two thousand three hundred tons." So the text has several wordings, and the number fits behind each. The user heard that the same mass sentence every time sounds strange.
+- **Hesitations** are parts of their own, "Ehm, let me see.", and come before a number or at the beginning, never in a permission.
+- **One mood** for every speaker for now (`mood` in `Data/people.json`). A known sentence in another mood sounds strange.
+
+**Only what is needed now is recorded.** The test `Talk` writes which ship comes to which dock with which load. From that and the sentences, `Tools/join_voices.py` calculates the parts of every speaker:
+
+| | Today | If every ship could fly everywhere |
+|---|---|---|
+| A ship | 135 | 242 to 318 |
+| A lane | 72 | 133 |
+| Control | 23 to 59 | 47 to 79 |
+| All 25 speakers | 2,394 | about 4,600 |
+
+**After a new ship, station, route or sentence:** `Tools/build.sh test Talk`, then `Tools/build.sh voices parts`. It records only what is missing, says who has no voice yet, and can be stopped and started again. `python Tools/join_voices.py missing` only tells. Without a person are now: Lantern lane two, Halden lane four, Meridian lanes eight to ten; no ship flies there today.
+
+Every station has its own ten channels: Lantern 11 and 12, Halden 21 to 24, Meridian 31 to 40.
+
+**3. What is said must be true.** "Morning" only in the morning. Distance is measured, so it is different every time; many sentences do not mention it. Mass is rounded to 100 tons. An empty ship does not say "zero containers", it has sentences of its own.
+
+**4. A recording belongs to a person**, not to a ship or a station: who works in a lane can do that at every station. So 25 people can be enough.
+
+**5. Nothing breaks when a recording is missing**: the game takes another sentence. So new stations and sentences can come before their recordings.
+
+**To listen:** `Tools/build.sh voices talk "Hauler Heron" Halden 1 20 2100` joins a whole visit to `Saved/Voices/talk.wav`; `SEED=2` in front of it takes other sentences.
+
+**In the game** (`FTraffic::Speak`, `FTalk`, `FMusic::Join`): when a call begins, the game takes a sentence that is true now and has a recording for each part, and not the one of last time. Sometimes it puts a hesitation in. Without a recording the sentence is only written. New calls are `DriveBack`, `LaneFree` and the answer of the lane; the main drive waits until the ship has repeated its permission. Free docks come with #17. `mercator.Talk` is the loudness of the voices.

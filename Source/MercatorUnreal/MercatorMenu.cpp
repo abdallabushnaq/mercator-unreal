@@ -16,8 +16,10 @@
 #include "RenderTimer.h"
 #include "Scalability.h"
 #include "Styling/CoreStyle.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "MercatorShowcase.h"
 
-/** The screen behind key O: all keys on a keyboard, and the settings of the picture. */
+/** The screen behind key O: all keys on a keyboard, the settings of the picture, and the encyclopedia of all components. */
 
 static FString SettingsFile() { return FPaths::ProjectSavedDir() / TEXT("Video.txt"); }
 
@@ -160,13 +162,49 @@ void AMercatorHUD::Open(bool bOpen)
 	if (bOpen == bMenu || !PlayerOwner)
 		return;
 	bMenu = bOpen;
+	Turn(Page);
+}
+
+void AMercatorHUD::Turn(int32 To)
+{
+	Page = To;
+	bTurns = false;
+	if (Showcase && !IsReading())
+	{
+		Showcase->Destroy();
+		Showcase = nullptr;
+	}
 	HoldTime();
+}
+
+void AMercatorHUD::Read(const FString& Component)
+{
+	if (!PlayerOwner)
+		return;
+	if (!Book)
+	{
+		const double Began = FPlatformTime::Seconds();
+		Book = MakeUnique<FEncyclopedia>(FEncyclopedia::Make(FCatalogue::Load(), FDesigns::Load()));
+		UE_LOG(LogTemp, Display, TEXT("The encyclopedia is ready after %.0f ms"), (FPlatformTime::Seconds() - Began) * 1000);
+	}
+	const int32 Earlier = Shows;
+	if (!Component.IsEmpty())
+		Shows = Book->Catalogue.Find(*Component);
+	else if (Shows == INDEX_NONE)
+		Shows = Book->Chapters[0].Types[0];
+	bMenu = true;
+	Turn(2);
+	if (!Showcase)
+		Showcase = AMercatorShowcase::Make(GetWorld());
+	else if (Shows == Earlier)
+		return;
+	Showcase->Show(*Book, Shows);
 }
 
 void AMercatorHUD::HoldTime()
 {
 	// for the settings time goes on, or the frames per second would be better than in the game
-	const bool bHold = bMenu && Page == 0;
+	const bool bHold = bMenu && Page != 1;
 	if (bHold && !PlayerOwner->IsPaused())
 		bStopped = PlayerOwner->SetPause(true);
 	else if (!bHold && bStopped)
@@ -207,14 +245,173 @@ void AMercatorHUD::PostRender()
 	if (!PlayerOwner || Film.bOn)
 		return;
 	if (PlayerOwner->WasInputKeyJustPressed(EKeys::O) || PlayerOwner->WasInputKeyJustPressed(EKeys::Escape))
+	{
+		// the encyclopedia has its own key, this one always shows keys or settings
+		if (!bMenu && Page == 2)
+			Page = 0;
 		Open(!bMenu);
+	}
 	if (bMenu && PlayerOwner->WasInputKeyJustPressed(EKeys::Tab))
 	{
-		Page = 1 - Page;
-		HoldTime();
+		if (Page == 1)
+			Read();
+		else
+			Turn(Page == 0 ? 1 : 0);
+	}
+	if (PlayerOwner->WasInputKeyJustPressed(EKeys::C))
+	{
+		if (IsReading())
+			Open(false);
+		else
+			Read();
 	}
 	if (bMenu && Canvas)
 		DrawMenu();
+}
+
+struct AMercatorHUD::FPen
+{
+	double Scale;
+	TFunctionRef<FSlateFontInfo(const char*, double)> Font;
+	TFunctionRef<double(const FString&, const FSlateFontInfo&)> Wide;
+	TFunctionRef<void(const FString&, const FSlateFontInfo&, double, double, const FLinearColor&)> Write;
+	FVector2D Mouse;
+	bool bClick;
+};
+
+void AMercatorHUD::DrawBook(FPen& Pen, const FBox2D& Into)
+{
+	const double S = Pen.Scale;
+	const FLinearColor Blue(0.08f, 0.65f, 1.0f), Orange(1.0f, 0.45f, 0.06f), White(0.9f, 0.93f, 0.96f), Dim(0.42f, 0.48f, 0.55f), Ink(0.005f, 0.01f, 0.02f);
+	const FSlateFontInfo Small = Pen.Font("Regular", 10), Text = Pen.Font("Regular", 12), Bold = Pen.Font("Bold", 10), Name = Pen.Font("Bold", 20);
+	int32 Wanted = Shows;
+	if (PlayerOwner->WasInputKeyJustPressed(EKeys::Down))
+		Wanted = Book->Beside(Shows, 1);
+	if (PlayerOwner->WasInputKeyJustPressed(EKeys::Up))
+		Wanted = Book->Beside(Shows, -1);
+
+	// the list in two columns: what only stations have is as long as the rest of ships in parts
+	const double Column = 196 * S, Line = 20.5 * S;
+	double X = Into.Min.X, Y = Into.Min.Y;
+	for (int32 C = 0; C < Book->Chapters.Num(); ++C)
+	{
+		if (C == 4)
+		{
+			X += Column + 6 * S;
+			Y = Into.Min.Y;
+		}
+		Pen.Write(Book->Chapters[C].Title.ToUpper(), Bold, X + 6 * S, Y + 2 * S, Orange);
+		Y += Line;
+		for (const int32 T : Book->Chapters[C].Types)
+		{
+			const FBox2D Row(FVector2D(X, Y), FVector2D(X + Column, Y + Line));
+			const bool bOver = Row.IsInside(Pen.Mouse) && !bTurns;
+			if (T == Shows || bOver)
+				DrawRect(T == Shows ? Blue : FLinearColor(0.07f, 0.1f, 0.14f), Row.Min.X, Row.Min.Y, Column, Line);
+			// grey is what no ship and no station has yet
+			Pen.Write(Book->Catalogue.Types[T].Name, Small, X + 6 * S, Y + 2 * S, T == Shows ? Ink : Book->Uses[T].IsEmpty() ? Dim : White);
+			if (bOver && Pen.bClick)
+				Wanted = T;
+			Y += Line;
+		}
+		Y += 9 * S;
+	}
+	const double Left = Into.Min.X + 2 * Column + 24 * S, Side = Into.GetSize().Y, Right = Left + Side + 24 * S;
+
+	// the thing itself
+	const FBox2D Window(FVector2D(Left, Into.Min.Y), FVector2D(Left + Side, Into.Min.Y + Side));
+	if (Showcase)
+	{
+		const bool bIn = Window.IsInside(Pen.Mouse);
+		const bool bHeld = PlayerOwner->IsInputKeyDown(EKeys::LeftMouseButton) || PlayerOwner->IsInputKeyDown(EKeys::RightMouseButton);
+		if (bIn && (Pen.bClick || PlayerOwner->WasInputKeyJustPressed(EKeys::RightMouseButton)))
+			bTurns = true;
+		else if (bTurns && bHeld && Pen.Mouse.X >= 0)
+			Showcase->Table.Turn((Pen.Mouse.X - LastMouse.X) * 0.3 / S, (Pen.Mouse.Y - LastMouse.Y) * 0.3 / S);
+		if (!bHeld)
+			bTurns = false;
+		if (bIn)
+			Showcase->Table.Zoom((PlayerOwner->WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1 : 0) - (PlayerOwner->WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1 : 0));
+		const int32 Points = FMath::Max(64, FMath::RoundToInt(Side));
+		DrawTexture(Showcase->Picture(FIntPoint(Points)), Window.Min.X, Window.Min.Y, Side, Side, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque);
+		Pen.Write(TEXT("drag to turn     wheel zooms     Up and Down go through the list     the person is 1.8 m tall"), Small, Window.Min.X + 10 * S, Window.Max.Y - 24 * S, Dim);
+	}
+	LastMouse = Pen.Mouse;
+
+	// what there is to say about it
+	const FComponentType& T = Book->Catalogue.Types[Shows];
+	const double Width = Into.Max.X - Right;
+	Y = Into.Min.Y - 4 * S;
+	auto Lines = [&](const FString& Says, const FSlateFontInfo& F, double At, double High, const FLinearColor& Color)
+	{
+		TArray<FString> Words;
+		Says.ParseIntoArray(Words, TEXT(" "));
+		FString Row;
+		for (const FString& W : Words)
+		{
+			if (!Row.IsEmpty() && Pen.Wide(Row + TEXT(" ") + W, F) > Into.Max.X - At)
+			{
+				Pen.Write(Row, F, At, Y, Color);
+				Y += High;
+				Row.Empty();
+			}
+			Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + W;
+		}
+		Pen.Write(Row, F, At, Y, Color);
+		Y += High;
+	};
+	auto Title = [&](const FString& Says)
+	{
+		Y += 15 * S;
+		Pen.Write(Says, Bold, Right, Y, Orange);
+		DrawRect(Dim * 0.4f, Right, Y + 19 * S, Width, FMath::Max(1.0, S));
+		Y += 25 * S;
+	};
+	Lines(T.Name, Name, Right, 31 * S, White);
+	Y += 2 * S;
+	Pen.Write(Book->Measures(Shows), Small, Right, Y, Dim);
+	Y += 28 * S;
+	Lines(T.About, Text, Right, 21 * S, White);
+	auto Supply = [&](const TCHAR* Head, uint8 Set, bool bNeeds)
+	{
+		Title(Head);
+		if (!Set)
+			Lines(TEXT("nothing"), Small, Right, 19 * S, Dim);
+		for (int32 L = 0; L < MercatorLines::Num; ++L)
+			if (Set >> L & 1)
+			{
+				Pen.Write(MercatorLines::Names[L], Bold, Right, Y, Blue);
+				TArray<int32> Others = bNeeds ? Book->Givers(L) : Book->Takers(L);
+				Others.Remove(Shows);
+				Lines(Others.IsEmpty() ? FString(bNeeds ? TEXT("nothing makes it yet") : TEXT("nothing needs it yet")) : (bNeeds ? TEXT("from ") : TEXT("for ")) + Book->Names(Others, 6), Small, Right + 68 * S, 19 * S, White);
+			}
+	};
+	Supply(TEXT("NEEDS"), T.Needs, true);
+	Supply(TEXT("PROVIDES"), T.Gives, false);
+	if (T.Leads)
+	{
+		Title(TEXT("PASSES ON"));
+		Lines(MercatorLines::List(T.Leads), Small, Right, 19 * S, White);
+	}
+	Title(TEXT("USED IN"));
+	if (Book->Uses[Shows].IsEmpty())
+		Lines(TEXT("No ship and no station has one yet."), Small, Right, 19 * S, Dim);
+	else
+		for (const bool bStation : {false, true})
+		{
+			double At = Y;
+			const double X0 = Right + (bStation ? Width / 2 : 0);
+			for (const FEncyclopedia::FUse& U : Book->Uses[Shows])
+				if (U.bStation == bStation)
+				{
+					const FString Number = FString::FromInt(U.Count);
+					Pen.Write(Number, Bold, X0 + 34 * S - Pen.Wide(Number, Bold), At, Blue);
+					Pen.Write(U.Name, Small, X0 + 44 * S, At, White);
+					At += 19 * S;
+				}
+		}
+	if (Wanted != Shows)
+		Read(Book->Catalogue.Types[Wanted].Id);
 }
 
 void AMercatorHUD::DrawMenu()
@@ -250,25 +447,27 @@ void AMercatorHUD::DrawMenu()
 	const double Pad = 18 * Scale, Head = 62 * Scale, Unit = 84 * Scale, Row = 54 * Scale;
 	const TArray<FVideo::FItem>& Items = FVideo::All();
 	// the keyboard is in the middle. The settings are at the left edge, so one sees what they change
-	const FVector2D Size = Page == 0 ? FVector2D(FKeyMap::Wide * Unit + 2 * Pad, Head + FKeyMap::High * Unit + 92 * Scale) : FVector2D(690 * Scale, Head + ((bAdvanced ? Items.Num() + 1 : 1) + (GIsEditor ? 0 : 1)) * Row + 196 * Scale);
+	const FVector2D Size = Page == 2 ? FVector2D(1590 * Scale, Head + 768 * Scale) : Page == 0 ? FVector2D(FKeyMap::Wide * Unit + 2 * Pad, Head + FKeyMap::High * Unit + 92 * Scale) : FVector2D(690 * Scale, Head + ((bAdvanced ? Items.Num() + 1 : 1) + (GIsEditor ? 0 : 1)) * Row + 196 * Scale);
 	const double Top = (2 * FStatusBar::Edge + FStatusBar::Height) * FMath::Max(0.8, Canvas->ClipY / 1080.0);
-	const FVector2D At = Page == 0 ? FVector2D((Canvas->ClipX - Size.X) / 2, FMath::Max(Top, (Canvas->ClipY - Size.Y) / 2)) : FVector2D(FStatusBar::Edge * Scale, Top);
+	const FVector2D At = Page != 1 ? FVector2D((Canvas->ClipX - Size.X) / 2, FMath::Max(Top, (Canvas->ClipY - Size.Y) / 2)) : FVector2D(FStatusBar::Edge * Scale, Top);
 	MenuBox = FBox2D(At, At + Size);
 	Fill(MenuBox, Back);
 	Fill(Box(At.X, At.Y + Size.Y - 2 * Scale, Size.X, 2 * Scale), Blue * 0.6f);
 	double X = At.X + Pad;
-	for (int32 P = 0; P < 2; ++P)
+	for (int32 P = 0; P < 3; ++P)
 	{
-		const FString Title = P == 0 ? TEXT("KEYS") : TEXT("PICTURE");
+		const FString Title = P == 0 ? TEXT("KEYS") : P == 1 ? TEXT("PICTURE") : TEXT("COMPONENTS");
 		const double W = Wide(Title, Bold) + 30 * Scale;
 		if (Button(Box(X, At.Y + 16 * Scale, W, 28 * Scale), Title, Bold, Page == P))
 		{
-			Page = P;
-			HoldTime();
+			if (P == 2)
+				Read();
+			else
+				Turn(P);
 		}
 		X += W + 6 * Scale;
 	}
-	const FString Close = TEXT("O  back to the game"), Time = bStopped ? TEXT("Time stands still") : TEXT("");
+	const FString Close = Page == 2 ? TEXT("C  back to the game") : TEXT("O  back to the game"), Time = bStopped ? TEXT("Time stands still") : TEXT("");
 	const double CloseWide = Wide(Close, Small) + 24 * Scale;
 	Write(Time, Small, X + 12 * Scale, At.Y + 21 * Scale, Dim);
 	if (Button(Box(At.X + Size.X - Pad - CloseWide, At.Y + 16 * Scale, CloseWide, 28 * Scale), Close, Small, false))
@@ -284,6 +483,12 @@ void AMercatorHUD::DrawMenu()
 			return;
 		}
 	const FVector2D From = At + FVector2D(Pad, Head);
+	if (Page == 2 && Book)
+	{
+		FPen Pen{Scale, Font, Wide, Write, Mouse, bClick};
+		DrawBook(Pen, FBox2D(From, At + Size - FVector2D(Pad, 16 * Scale)));
+		return;
+	}
 
 	if (Page == 0)
 	{

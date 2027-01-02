@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|release|sounds|listen|noises|voices|speed|all      (Git Bash). UE can point to another place of the engine.
+# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|book|best|film|release|sounds|listen|noises|voices|speed|all      (Git Bash). UE can point to another place of the engine.
 set -o pipefail
 UE="${UE:-/f/Epic Games/UE_5.9}"
 cd "$(dirname "$0")/.." || exit 1
@@ -69,6 +69,9 @@ studioshots() { rm -rf Screenshots/Studio/Rows; take studioshots Studio; }
 # or only some: closeups air_tank fuel_tank
 closeups() { local only=""; if [ $# = 0 ]; then rm -rf Screenshots/Studio/Components; else only="-Only=$(printf "+c-%s" "$@")"; only="${only/=+/=}"; fi
           take closeups0 Studio -Close=0 $only & local one=$!; take closeups1 Studio -Close=1 $only; local two=$?; wait $one && [ $two = 0 ]; }
+# every page of the encyclopedia (key C), and all its things on one sheet: Screenshots/Yard/Book/sheet.jpg. Or only some: book reactor beam
+book()  { local only=""; if [ $# = 0 ]; then rm -rf Screenshots/Yard/Book; else only="-Only=$(printf "+e-%s" "$@")"; only="${only/=+/=}"; fi
+          take book0 Yard -Book=0 $only & local one=$!; take book1 Yard -Book=1 $only; local two=$?; wait $one && [ $two = 0 ] && python Tools/book_sheet.py; }
 # the dust is calculated for pieces of 8 pixels, in 4K they are 16, or the beams of searchlights get grainy
 # the most beautiful ones in 4K without texts: Screenshots/Best, and small ones for the README in docs/. The list is in Tools/best_pictures.py
 best()  { local level ok=0; rm -rf Saved/Best
@@ -86,6 +89,6 @@ film() { local only="" into="${INTO:-$ROOT/Saved/Film}"; [ "${SIZE%x*}" -lt 3840
          MSYS2_ARG_CONV_EXCL="/Game" timeout "${LIMIT:-7200}" "$CMD" "$P" /Game/Maps/Yard -game -RenderOffScreen -ForceRes -ResX=${SIZE%x*} -ResY=${SIZE#*x} -Film="$into" -Ffmpeg="$(cygpath -m "$(command -v ffmpeg)")" -Rate="${RATE:-60}" $only ${MORE:+"$MORE"} $FAST -nosound -abslog="$ROOT/Saved/Logs/film.txt" > /dev/null 2>&1
          grep -E 'FILM|Error: ' Saved/Logs/film.txt | cut -c1-260; whole film && grep -q 'FILM finished' Saved/Logs/film.txt && { [ -n "${INTO:-}" ] || python Tools/film.py join "$into" Videos/yard.mp4; }; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; film) film "${@:2}";; release) release;; speed) speed "${@:2}";; level) level;; yard) yard;; sounds) sounds;; listen) listen "${@:2}";; noises) noises;; voices) voices "${@:2}";; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; book) book "${@:2}";; best) best;; film) film "${@:2}";; release) release;; speed) speed "${@:2}";; level) level;; yard) yard;; sounds) sounds;; listen) listen "${@:2}";; noises) noises;; voices) voices "${@:2}";; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac

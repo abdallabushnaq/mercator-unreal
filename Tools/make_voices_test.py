@@ -13,9 +13,15 @@ assert best_of([(1.0, False, 3.0, "")]) is None
 assert words("sixty-four containers, 41 kilometres, twenty") == words("64 containers, forty-one kilometers, 20")
 assert numbers("You're cleared to dock two, the arm") == numbers("You're cleared to dock too, the arm") == ["two"]
 assert numbers("sixty-four") != numbers("46")
+assert words("two thousand nine hundred tons, channel fourteen") == words("2,900 tons, channel 14")
+assert words("Hello Held In, holler Heron here.") == words("Hello Halden, Hauler Heron here.") == words("Hello Holden, hauler heron here")
+assert words("three thousand tons") == words("3000 tons") and words("Dock four.") == words("Doc for.")
+assert words("Is there a dock for us?") == ["is", "there", "a", "dock", "for", "us"]
 for c in load("Data", "radio.json")["calls"]:
     assert len(c["moods"]) == len(c["says"]) and set(c["moods"]) <= set(MOODS), c["id"]
 data = load("Data", "people.json")
 assert set(data["cast"].values()) <= {p["id"] for p in data["people"]}
+assert {p["mood"] for p in data["people"]} <= set(MOODS) - {"loud"}
+assert words("six hundred tons") == words("600 tons")
 assert len(set(data["cast"].values())) == len(data["cast"]), "somebody speaks for two"
 print("TEST make_voices is fine")
