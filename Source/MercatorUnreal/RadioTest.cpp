@@ -36,6 +36,15 @@ bool FRadioTest::RunTest(const FString&)
 		TestEqual("every track of the album is heard", Heard.Num(), Album->Tracks.Num());
 	}
 	TestEqual("these ships have different albums", Liked.Num(), FMath::Min(8, Radio.Albums.Num()));
+	// half a second of silence, then half a second of sound
+	FMusic Voice;
+	for (int32 I = 0; I < 16000; ++I)
+		Voice.Samples.Add(I < 8000 ? 0 : I % 2 ? 9000 : -9000);
+	const FWave Wave = FWave::Of(Voice);
+	TestTrue("the wave is silent when the voice is, and full when it is loudest", Wave.At(0.3) == 0 && Wave.At(0.7) > 0.99f);
+	TestTrue("nothing before and after it", Wave.At(-0.1) == 0 && Wave.At(1.1) == 0);
+	TestTrue("it runs from the middle to both sides", Wave.Bar(FWave::Bars / 2, 0.55) > 0.99f && Wave.Bar(0, 0.55) == 0 && Wave.Bar(FWave::Bars - 1, 0.55) == 0 && Wave.Bar(0, 0.9) > 0.99f);
+
 	TestTrue("the crew turns it down to dock and undock", FRadio::Level(EStage::Pulling) < 0.5 && FRadio::Level(EStage::Backing) < 0.5 && FRadio::Level(EStage::Trading) == 1 && FRadio::Level(EStage::Braking) == 1);
 	TestTrue("without music it is silent", FRadio().Now(3, 50).Track == nullptr);
 

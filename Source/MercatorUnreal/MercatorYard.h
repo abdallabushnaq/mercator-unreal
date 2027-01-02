@@ -10,6 +10,7 @@
 #include "RingKeeper.h"
 #include "Traffic.h"
 #include "MercatorPath.h"
+#include "Radio.h"
 #include "Searchlight.h"
 #include "MercatorYard.generated.h"
 
@@ -173,6 +174,8 @@ public:
 	int32 ShipOf(const AMercatorBlocks* Ship) const { return Ship ? Flying.IndexOfByKey(Ship) : INDEX_NONE; }
 	/** Ships that are at the docks of this station now, and the people who live there. */
 	int32 DockedAt(int32 Port) const;
+	/** The loudness of what is said now on the radio of this ship. Nothing when nobody speaks, when there is no recording, or while it is still unpacked. */
+	const FWave* Voice(int32 Ship);
 	int32 PeopleOf(int32 Port) const { return People.IsValidIndex(Port) ? People[Port] : 0; }
 	/** On the map: the ship or station whose sign is near this place of the picture. */
 	AMercatorBlocks* OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const;
@@ -245,6 +248,8 @@ private:
 	/** The way that is drawn, and the one that is being calculated beside the game. */
 	TArray<int32> ShownLeg, AskedLeg;
 	TArray<TFuture<TArray<FPathPoint>>> Asked;
+	struct FVoice { int32 Number = INDEX_NONE; TFuture<FWave> Wave; };
+	TMap<int32, FVoice> Voices;
 	/** Carriage, upper arm and fore arm for every berth of every station. */
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Arms;
@@ -283,6 +288,8 @@ class MERCATORUNREAL_API AMercatorYardHUD : public AMercatorHUD
 public:
 	virtual void DrawHUD() override { DrawYard(); DrawFilm(); }
 	void DrawYard();
+	/** The moving wave of the radio of this ship, from its left end and its middle line. */
+	void DrawVoice(AMercatorYard& Yard, int32 Ship, const FVector2D& At, double Scale);
 
 	UPROPERTY()
 	TObjectPtr<AMercatorBlocks> Selected;

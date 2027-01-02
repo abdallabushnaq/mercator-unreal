@@ -164,6 +164,9 @@ struct FTraffic
 	/** A ship that comes or leaves near its station lights the port with its searchlights. False: they are off. At is in the world. */
 	bool Lights(const FVoyage& Ship, FVector& At) const;
 
+	/** Tugs of its dock are not at home yet. The arm does not move before. */
+	bool HasTugs(const FVoyage& Ship) const;
+
 	/** One line for the player: what the ship does now. */
 	FString Tell(const FVoyage& Ship) const;
 	/** What is said now on the frequency of this ship, or was said last, and who says it. */

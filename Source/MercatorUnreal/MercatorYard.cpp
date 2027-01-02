@@ -1565,6 +1565,38 @@ int32 AMercatorYard::DockedAt(int32 Port) const
 	return N;
 }
 
+const FWave* AMercatorYard::Voice(int32 Ship)
+{
+	const FVoyage& V = Traffic.Ships[Ship];
+	const FTalkBook::FClip* Clip = V.Talk.bSpeaks ? Traffic.Clip(V) : nullptr;
+	if (!Clip)
+		return nullptr;
+	FVoice& Its = Voices.FindOrAdd(Ship);
+	if (Its.Number != V.Talk.Number)
+	{
+		Its.Number = V.Talk.Number;
+		Its.Wave = Async(EAsyncExecution::ThreadPool, [File = Clip->File]
+		{
+			const TSharedPtr<const FMusic, ESPMode::ThreadSafe> Music = FMusic::Load(File);
+			return Music ? FWave::Of(*Music) : FWave();
+		});
+	}
+	return Its.Wave.IsReady() ? &Its.Wave.Get() : nullptr;
+}
+
+void AMercatorYardHUD::DrawVoice(AMercatorYard& Yard, int32 Ship, const FVector2D& At, double Scale)
+{
+	const FVoyage& V = Yard.Traffic.Ships[Ship];
+	const FWave* Wave = Yard.Voice(Ship);
+	// a flat line while the other one thinks about the answer
+	const FLinearColor Color = !V.Talk.bSpeaks ? FLinearColor(0.5f, 0.55f, 0.6f) : FTalkBook::Get().Calls[int32(V.Talk.Call)].Who == ESpeaker::Ship ? FLinearColor(0.08f, 0.65f, 1.0f) : FLinearColor(1.0f, 0.45f, 0.06f);
+	for (int32 I = 0; I < FWave::Bars; ++I)
+	{
+		const double High = FMath::Max(2.0, FWave::High * (Wave ? Wave->Bar(I, V.Talk.Gone) : 0)) * Scale;
+		DrawRect(Color, At.X + I * 4 * Scale, At.Y - High / 2, 2.5 * Scale, High);
+	}
+}
+
 FString AMercatorYardHUD::Help() const
 {
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
@@ -1672,7 +1704,28 @@ void AMercatorYardHUD::DrawYard()
 		}
 	if (Pawn && Pawn->View.Distance > FStrategyCamera::Map)
 	{
-		// the map has its own names, no labels and no list
+		// the map has its own names, no labels and no list. Only who talks is shown, above the ship
+		const double Big = FMath::Max(0.8f, Canvas->ClipY / 1080.0f);
+		const FVector2D Half((FWave::Wide / 2 + 5) * Big, (FWave::High / 2 + 3) * Big), All(Canvas->ClipX, Canvas->ClipY);
+		TArray<int32> Talkers;
+		TArray<FBox2D> Near, Keep = {Bar.Left, Bar.Right, Bar.Middle};
+		Keep.RemoveAll([](const FBox2D& B) { return B.GetSize().X <= 0; });
+		for (int32 I = 0; I < Yard->Traffic.Ships.Num(); ++I)
+			if (const FVoyage& V = Yard->Traffic.Ships[I]; !V.Talk.IsQuiet() && !V.IsAway())
+			{
+				const FVector P = Project(FVector(V.Flight.Position.X * 100, V.Flight.Position.Y * 100, FStrategyCamera::Plane - AMercatorPath::Below), false);
+				const FVector2D Middle(P.X, P.Y - 30 * Big);
+				if (P.Z <= 0 || P.X < 0 || P.Y < 0 || P.X > All.X || P.Y > All.Y || Keep.ContainsByPredicate([&](const FBox2D& B) { return B.IsInside(FVector2D(P)); }))
+					continue;
+				Talkers.Add(I);
+				Near.Add(FBox2D(Middle - Half, Middle + Half));
+			}
+		const TArray<FBox2D> Free = FLabels::Place(Near, All, 2 * Big, Keep);
+		for (int32 I = 0; I < Free.Num(); ++I)
+		{
+			DrawRect(FLinearColor(0.01f, 0.015f, 0.025f, 0.78f), Free[I].Min.X, Free[I].Min.Y, 2 * Half.X, 2 * Half.Y);
+			DrawVoice(**Yard, Talkers[I], FVector2D(Free[I].Min.X + 5 * Big, Free[I].GetCenter().Y), Big);
+		}
 		FVector2D At;
 		if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton) && PlayerOwner->GetMousePosition(At.X, At.Y) && !OnBar(At))
 			if (AMercatorBlocks* Hit = Yard->OnMap(*PlayerOwner, At, 0.02 * Canvas->ClipX))
@@ -1721,7 +1774,8 @@ void AMercatorYardHUD::DrawYard()
 		if (Film.bOn && !Film.bNames)
 			continue;
 		const FVector2D A(Measure->Measure(B->Assembly.Name, Name)), F(Measure->Measure(B->Facts, Small));
-		const FVector2D Size = FVector2D(FMath::Max(A.X, F.X), A.Y + (B->Facts.IsEmpty() ? 0 : F.Y)) + Pad * 2;
+		// beside the name of a ship is always space for its radio, so the label does not jump
+		const FVector2D Size = FVector2D(FMath::Max(A.X + (Yard->ShipOf(*B) != INDEX_NONE ? (FWave::Wide + 12) * Scale : 0), F.X), A.Y + (B->Facts.IsEmpty() ? 0 : F.Y)) + Pad * 2;
 		const FVector2D At(P.X - Size.X / 2, P.Y - Size.Y - 12 * Scale);
 		Who.Add(*B);
 		Wanted.Add(FBox2D(At, At + Size));
@@ -1814,6 +1868,8 @@ void AMercatorYardHUD::DrawYard()
 		Write(Who[I]->Assembly.Name, Name, Box.Min + Pad, Color);
 		if (!Who[I]->Facts.IsEmpty())
 			Write(Who[I]->Facts, Small, Box.Min + Pad + FVector2D(0, Measure->Measure(Who[I]->Assembly.Name, Name).Y), FLinearColor::White);
+		if (const int32 Ship = Yard->ShipOf(Who[I]); Ship != INDEX_NONE && !Yard->Traffic.Ships[Ship].Talk.IsQuiet())
+			DrawVoice(**Yard, Ship, FVector2D(Box.Max.X - Pad.X - FWave::Wide * Scale, Box.Min.Y + Pad.Y + Measure->Measure(Who[I]->Assembly.Name, Name).Y / 2), Scale);
 		if (bMouse && Box.IsInside(Mouse))
 			Under = Who[I];
 	}

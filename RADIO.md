@@ -20,7 +20,7 @@ Ticket #32. The names, the conversation and its voices are in the game; some wor
 - **Control** of the station gives the dock, far outside, and sends the ship to the frequency of its lane.
 - **The lane**: every lane has its own partner, who looks after the lane, the dock and its arm.
 
-One hears only what the selected ship hears. Every ship has a partner for itself, so nobody waits until others have finished.
+One hears only what the selected ship hears. Every ship has a partner for itself, so nobody waits until others have finished. All conversations go on while nobody listens: who chooses a ship in the middle of a sentence hears the rest of it. A small wave beside the name shows on which ships somebody talks.
 
 ## 3. What real traffic control does
 
@@ -51,8 +51,8 @@ Looked up in the manual of British aviation (CAP 413) and the Standard Marine Co
 
 | What the ship does | Radio |
 |---|---|
-| loaded, tanks full, tugs at home | asks for departure: containers, mass |
-| | the lane approves, the ship repeats it. **Before that the arm does not begin** |
+| loaded, tanks full; the last tugs fly home | asks for departure: containers, mass |
+| | the lane approves, the ship repeats it. **Before that, and before all tugs are at home, the arm does not begin** |
 | the arm has let go | "you are free" |
 | is in the lane, the reactors start | asks for the main drive; the lane approves, the ship repeats it. **Before that the drive does not burn** |
 
