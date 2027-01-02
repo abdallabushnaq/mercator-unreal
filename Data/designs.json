@@ -7,8 +7,8 @@
 		{"name": "Heavy hauler", "containers": 64, "thrusters": 8, "crew": 6, "passengers": 0, "cargo": [24, 8, 8, 24]}
 	],
 	"stations": [
-		{"name": "Outpost", "people": 150, "food": 0.3, "berths": 2, "pier": 20, "ice": true, "makes": ["Water"], "dust": [0.80, 0.92, 1.0], "thick": 1.0, "asteroid": {"name": "2204 KD7", "size": 1400, "color": [0.115, 0.130, 0.145]}, "docked": ["Courier"]},
-		{"name": "Town", "people": 1200, "food": 1.2, "berths": 4, "pier": 20, "ice": true, "makes": ["Food", "Medicine"], "dust": [0.86, 1.0, 0.91], "thick": 1.4, "asteroid": {"name": "2196 QF3", "size": 2000, "color": [0.120, 0.105, 0.085]}, "docked": ["Hauler", "Hauler", "Passenger ship"]},
-		{"name": "City", "people": 4500, "food": 0.7, "berths": 10, "pier": 26, "ice": false, "makes": ["Machines", "Electronics", "Media"], "dust": [1.0, 0.92, 0.80], "thick": 1.0, "asteroid": {"name": "2189 TB", "size": 2300, "color": [0.170, 0.118, 0.082]}, "docked": ["Heavy hauler", "Hauler", "Hauler", "Courier", "Hauler", "Passenger ship", "Heavy hauler"]}
+		{"name": "Lantern", "people": 150, "food": 0.3, "berths": 2, "pier": 20, "ice": true, "makes": ["Water"], "dust": [0.80, 0.92, 1.0], "thick": 1.0, "asteroid": {"name": "2204 KD7", "size": 1400, "color": [0.115, 0.130, 0.145]}, "docked": ["Courier"]},
+		{"name": "Halden", "people": 1200, "food": 1.2, "berths": 4, "pier": 20, "ice": true, "makes": ["Food", "Medicine"], "dust": [0.86, 1.0, 0.91], "thick": 1.4, "asteroid": {"name": "2196 QF3", "size": 2000, "color": [0.120, 0.105, 0.085]}, "docked": ["Hauler", "Hauler", "Passenger ship"]},
+		{"name": "Meridian", "people": 4500, "food": 0.7, "berths": 10, "pier": 26, "ice": false, "makes": ["Machines", "Electronics", "Media"], "dust": [1.0, 0.92, 0.80], "thick": 1.0, "asteroid": {"name": "2189 TB", "size": 2300, "color": [0.170, 0.118, 0.082]}, "docked": ["Heavy hauler", "Hauler", "Hauler", "Courier", "Hauler", "Passenger ship", "Heavy hauler"]}
 	]
 }

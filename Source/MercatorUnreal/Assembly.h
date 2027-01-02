@@ -146,7 +146,13 @@ struct FAssembly
 	static constexpr double CargoTons = 50.0;
 
 	/** Where ships dock: the place of the nose and the direction to the spine, +1 or -1 on Y. Only stations. */
-	struct FBerth { FIntVector Nose; int32 Side = 1; };
+	struct FBerth
+	{
+		FIntVector Nose;
+		int32 Side = 1;
+		/** The middle of the top of the last cell of its pier, there its number is painted. In units. */
+		FVector Plate = FVector::ZeroVector;
+	};
 	TArray<FBerth> Berths;
 
 	FPart& Add(const FCatalogue& Catalogue, const TCHAR* Id, FIntVector At, int32 Frame = 0, bool bInRing = false);

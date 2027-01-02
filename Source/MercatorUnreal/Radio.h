@@ -95,9 +95,10 @@ struct FMusic
 	}
 };
 
-/** Gives the track from the game to the sound, which runs at its own time. */
+/** Gives a track from the game to the sound, which runs at its own time. Channel 0 is the music, 1 is what is said on the radio. */
 struct FLoudspeaker
 {
-	static void Give(const TSharedPtr<const FMusic, ESPMode::ThreadSafe>& Music);
-	static TSharedPtr<const FMusic, ESPMode::ThreadSafe> Take();
+	static constexpr int32 Channels = 2;
+	static void Give(const TSharedPtr<const FMusic, ESPMode::ThreadSafe>& Music, int32 Channel = 0);
+	static TSharedPtr<const FMusic, ESPMode::ThreadSafe> Take(int32 Channel = 0);
 };

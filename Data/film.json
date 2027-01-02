@@ -1,75 +1,75 @@
 {
 	"comment": "The film of the level Yard, Tools/build.sh film. Metres, degrees, seconds. ship, stage, after: time jumps until this ship is so many seconds in this stage. look: a station, a ship or tug; at is beside it. fast: seconds of the game in one second of the film. stops: brighter than in the game, like with a camera. The test Film checks that everybody has enough time to read. Source/MercatorUnreal/Film.h knows all words.",
 	"scenes": [
-		{"name": "intro", "seconds": 10, "look": "Town", "in": 3, "out": 0.4,
+		{"name": "intro", "seconds": 10, "look": "Halden", "in": 3, "out": 0.4,
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 1900, "yaw": 262, "pitch": 22}, {"t": 10, "at": [0, 0, 0], "far": 1350, "yaw": 246, "pitch": 20}],
 			"texts": [
 				{"t": 2, "for": 6.8, "card": true, "title": "mercator", "lines": ["A trading game in the asteroid belt, in the year 2357", "A first look at its ships and stations"]}]},
-		{"name": "station", "seconds": 29, "look": "Town", "stops": 0.8,
+		{"name": "station", "seconds": 29, "look": "Halden", "stops": 0.8,
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 900, "yaw": 30, "pitch": 34}, {"t": 29, "at": [-40, 0, 0], "far": 560, "yaw": 122, "pitch": 30}],
 			"texts": [
 				{"t": 1, "for": 12.5, "title": "Every part has its needs", "lines": ["Homes, greenhouses and factories need power, water, air or cooling.", "Thrusters need hydrogen and oxygen, reactors need deuterium and cooling.", "Every part is connected to what it needs."]},
 				{"t": 14.5, "for": 13.1, "title": "Everything is based on real physics", "lines": ["Every part has a mass. A full ship is slower than an empty one,", "and its thrusters burn hydrogen and oxygen to move it.", "The ring turns once in 41 seconds: that gives half of the weight on Earth."]}]},
-		{"name": "ring", "seconds": 15, "look": "Town", "stops": 0.8,
+		{"name": "ring", "seconds": 15, "look": "Halden", "stops": 0.8,
 			"camera": [{"t": 0.0, "at": [255, -205, 0], "far": 95, "yaw": 64, "pitch": 14}, {"t": 15, "at": [255, -205, 10], "far": 190, "yaw": 38, "pitch": 24}],
 			"texts": [
 				{"t": 1, "for": 13, "title": "Nothing is decoration", "lines": ["Food, water and air for the people hang on the outer rim,", "with hydrogen and oxygen for the thrusters of the ring.", "Deuterium feeds the reactors. They and solar panels make electricity."]}]},
-		{"name": "light", "seconds": 20, "look": "Town",
+		{"name": "light", "seconds": 20, "look": "Halden",
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 760, "yaw": 300, "pitch": 8}, {"t": 20, "at": [0, 0, 0], "far": 560, "yaw": 236, "pitch": 16}],
 			"texts": [
 				{"t": 1, "for": 8.5, "title": "Light and dust", "lines": ["The sun has only a fifth of the strength that it has at Earth.", "Dust from the asteroid makes its rays visible."]},
 				{"t": 10.5, "for": 8.8, "title": "Unreal Engine 5.9", "lines": ["Nanite, Lumen and MegaLights: lamps and flames light what is around them.", "It runs at about 80 frames per second on an RTX 2080 Ti."]}]},
-		{"name": "asteroid", "seconds": 11, "look": "Town", "stops": 1,
+		{"name": "asteroid", "seconds": 11, "look": "Halden", "stops": 1,
 			"camera": [{"t": 0.0, "at": [0, 0, -60], "far": 1300, "yaw": 60, "pitch": 50}, {"t": 11, "at": [0, 0, -250], "far": 2300, "yaw": 88, "pitch": 26}],
 			"texts": [
 				{"t": 1, "for": 8.9, "title": "The asteroid", "lines": ["Every station works on its own asteroid. This one is 2 km large.", "Its stones drift slowly, and their shadows wander over the station."]}]},
-		{"name": "hauler", "seconds": 22, "look": "Hauler 1", "selected": "Hauler 1", "list": true, "stops": 0.4,
+		{"name": "hauler", "seconds": 22, "look": "Hauler Heron", "selected": "Hauler Heron", "list": true, "stops": 0.4,
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 120, "yaw": 20, "pitch": 24}, {"t": 22, "at": [0, 0, 0], "far": 150, "yaw": 160, "pitch": 34}],
 			"texts": [
 				{"t": 1.5, "for": 9, "title": "A hauler", "lines": ["It carries up to 20 containers. You see exactly what is on board:", "every colour is a different good."]},
 				{"t": 11, "for": 10.1, "title": "Every part has a job", "lines": ["Ships and stations are built from the same parts. The list on the right", "shows them. Without its radiators, for example, the reactor would overheat."]}]},
-		{"name": "docking", "seconds": 26, "look": "Hauler 1", "ship": "Hauler 1", "stage": "Berthing", "after": 30, "stops": 0.5,
+		{"name": "docking", "seconds": 26, "look": "Hauler Heron", "ship": "Hauler Heron", "stage": "Berthing", "after": 30, "stops": 0.5,
 			"camera": [{"t": 0.0, "at": [30, 0, 0], "far": 210, "yaw": 70, "pitch": 34}, {"t": 26, "at": [45, 0, 0], "far": 120, "yaw": 100, "pitch": 26}],
 			"texts": [
 				{"t": 1, "for": 10.2, "title": "Newton's laws are the base of all movements", "lines": ["In space nothing speeds up, brakes or turns without thrust.", "An autopilot decides thirty times a second which thrusters to burn."]},
 				{"t": 11.6, "for": 13.9, "title": "Only thrusters near a station", "lines": ["One thruster pushes with 100 kN, the whole main drive with 480 kN.", "But the main drive runs on nuclear fusion: its plasma jet has 12 gigawatts,", "and its radiation is deadly. No pier and no crew nearby would survive it."]}]},
-		{"name": "arm", "seconds": 14, "look": "Hauler 1", "ship": "Hauler 1", "stage": "Pulling", "after": 1, "stops": 0.3,
+		{"name": "arm", "seconds": 14, "look": "Hauler Heron", "ship": "Hauler Heron", "stage": "Pulling", "after": 1, "stops": 0.3,
 			"camera": [{"t": 0, "at": [55, 0, 0], "far": 75, "yaw": 60, "pitch": 26}, {"t": 14, "at": [60, 0, 0], "far": 62, "yaw": 96, "pitch": 24}],
 			"texts": [
 				{"t": 1.5, "for": 9, "title": "Searchlights and an arm", "lines": ["Two lamps look for the port. The arm of the pier catches the ship", "and pulls it in, so that no hot gas hits the station."]}]},
-		{"name": "unloading", "seconds": 13, "look": "Hauler 1", "ship": "Hauler 1", "stage": "Trading", "after": 60, "stops": 0.6,
+		{"name": "unloading", "seconds": 13, "look": "Hauler Heron", "ship": "Hauler Heron", "stage": "Trading", "after": 60, "stops": 0.6,
 			"camera": [{"t": 0.0, "at": [0, 0, 5], "far": 200, "yaw": 40, "pitch": 36}, {"t": 13, "at": [0, 0, 5], "far": 125, "yaw": 70, "pitch": 30}],
 			"texts": [
 				{"t": 1, "for": 11.5, "title": "Cargo tugs", "lines": ["Every docking lane has four cargo tugs.", "Each one transports a container to its place on the pier."]}]},
-		{"name": "tug", "seconds": 23, "look": "tug", "ship": "Hauler 1", "after": 8, "stops": 0.7,
+		{"name": "tug", "seconds": 23, "look": "tug", "ship": "Hauler Heron", "after": 8, "stops": 0.7,
 			"camera": [{"t": 0.0, "at": [0, 0, -1], "far": 34, "yaw": 72, "pitch": 30}, {"t": 10.0, "at": [0, 0, 1.5], "far": 31, "yaw": 90, "pitch": 31}, {"t": 23, "at": [0, 0, 2.5], "far": 29, "yaw": 112, "pitch": 32}],
 			"texts": [
 				{"t": 1, "for": 11.7, "title": "Moving masses", "lines": ["Each container has a mass of 50 tons. There is no gravity at the docks,", "but a tug still has to overcome the inertia of the container.", "Sixteen thrusters burning hydrogen and oxygen do that."]},
 				{"t": 13.1, "for": 8.5, "title": "Fuel is counted", "lines": ["A full tank is enough for four containers.", "After that the tug refuels its tanks at its refueling dock."]}]},
-		{"name": "lines", "seconds": 14, "look": "Town", "line": "power", "selected": "Town",
+		{"name": "lines", "seconds": 14, "look": "Halden", "line": "power", "selected": "Halden",
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 760, "yaw": 50, "pitch": 38}, {"t": 14, "at": [0, 0, 0], "far": 620, "yaw": 80, "pitch": 30}],
 			"texts": [
 				{"t": 1, "for": 12.4, "title": "The beams carry more than weight", "lines": ["Power, water, air, fuel, gas and cooling run through them.", "Light yellow components generate power, dark yellow ones use it or carry it.", "Black components have nothing to do with power."]}]},
-		{"name": "parts", "seconds": 14, "look": "Hauler 1", "selected": "Hauler 1", "list": true, "stops": 0.5,
+		{"name": "parts", "seconds": 14, "look": "Hauler Heron", "selected": "Hauler Heron", "list": true, "stops": 0.5,
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 120, "yaw": 40, "pitch": 34}, {"t": 14, "at": [0, 0, 0], "far": 112, "yaw": 46, "pitch": 34}],
 			"pointer": [[0.93, 0.5, 0.75], [2.8, 0.35, 0.6], [4.67, 0.35, 0.6], [6.07, 0.5, 0.5], [7.93, 0.5, 0.5], [9.33, 0.62, 0.38], [11.2, 0.62, 0.38], [12.6, 0.7, 0.3]],
 			"texts": [
 				{"t": 1.5, "for": 9, "title": "Everything has a meaning", "lines": ["Everything is a component with a function.", "Point at it, and you see which resources it needs and which it generates."]}]},
-		{"name": "undocking", "seconds": 25, "look": "Hauler 1", "selected": "Hauler 1", "way": true, "ship": "Hauler 1", "stage": "Pushing", "after": 1, "stops": 0.4,
+		{"name": "undocking", "seconds": 25, "look": "Hauler Heron", "selected": "Hauler Heron", "way": true, "ship": "Hauler Heron", "stage": "Pushing", "after": 1, "stops": 0.4,
 			"camera": [{"t": 0, "at": [30, 0, 0], "far": 130, "yaw": 100, "pitch": 30}, {"t": 25, "at": [0, 0, 0], "far": 330, "yaw": 60, "pitch": 42}],
 			"texts": [
 				{"t": 1, "for": 9.5, "title": "Leaving", "lines": ["The arm pushes the ship away and lets it go.", "The navigation line shows the plan of the autopilot."]},
 				{"t": 12.5, "for": 10.5, "title": "Force and speed", "lines": ["The yellow arrow shows the force. The white arrow is the speed.", "Every dash of the line is 10 seconds."]}]},
-		{"name": "turning", "seconds": 15, "look": "Hauler 1", "selected": "Hauler 1", "way": true, "fast": 4, "ship": "Hauler 1", "stage": "Backing", "after": 45, "stops": 0.4,
+		{"name": "turning", "seconds": 15, "look": "Hauler Heron", "selected": "Hauler Heron", "way": true, "fast": 4, "ship": "Hauler Heron", "stage": "Backing", "after": 45, "stops": 0.4,
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 420, "yaw": 60, "pitch": 40}, {"t": 15, "at": [0, 0, 0], "far": 240, "yaw": 20, "pitch": 28}],
 			"texts": [
 				{"t": 1.5, "for": 12, "title": "A computer keeps the ship on track", "lines": ["It calculates the trajectory with Newton's laws", "and adjusts all thrusters to follow it, thirty times a second.", "Here you see it four times faster."]}]},
-		{"name": "drive", "seconds": 28, "look": "Hauler 1", "selected": "Hauler 1", "ship": "Hauler 1", "stage": "Burning", "after": -4,
+		{"name": "drive", "seconds": 28, "look": "Hauler Heron", "selected": "Hauler Heron", "ship": "Hauler Heron", "stage": "Burning", "after": -4,
 			"camera": [{"t": 0.0, "at": [-20, 0, 0], "far": 170, "yaw": 215, "pitch": 24}, {"t": 28, "at": [-20, 0, 0], "far": 260, "yaw": 250, "pitch": 20}],
 			"texts": [
 				{"t": 2.5, "for": 12.5, "title": "The main drive is a fusion drive", "lines": ["Deuterium atoms fuse and heat water to a plasma of about 100,000 °C.", "No wall survives that, so magnetic fields hold it and guide it", "out of the engine at 50 km/s. That pushes the ship forwards."]},
 				{"t": 15.5, "for": 12, "title": "Accelerating a very large mass", "lines": ["Push = 2 x power / exhaust speed = 2 x 12 GW / 50 km/s = 480 kN", "It speeds up 2900 tons by 0.17 m/s². After 15 hours that is 10 km/s,", "and a station 1 million km away is 1.7 days away."]}]},
-		{"name": "map", "seconds": 31, "look": "Hauler 1", "selected": "Hauler 1", "way": true, "names": true, "ship": "Hauler 1", "stage": "Burning", "after": 25, "out": 4,
+		{"name": "map", "seconds": 31, "look": "Hauler Heron", "selected": "Hauler Heron", "way": true, "names": true, "ship": "Hauler Heron", "stage": "Burning", "after": 25, "out": 4,
 			"camera": [{"t": 0.0, "at": [0, 0, 0], "far": 300, "yaw": 60, "pitch": 34}, {"t": 4.7, "at": [0, 0, 0], "far": 700, "yaw": 60, "pitch": 40}, {"t": 15.97, "at": [900, 0, 0], "far": 14000, "yaw": 60, "pitch": 54}, {"t": 31, "at": [900, 0, 0], "far": 26000, "yaw": 66, "pitch": 56}],
 			"texts": [
 				{"t": 8.5, "for": 9.5, "title": "The map", "lines": ["Zoom out, and the game switches to the tactical view: all ships,", "their planned ways, the stations and the asteroids are shown."]},

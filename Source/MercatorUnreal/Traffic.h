@@ -3,6 +3,7 @@
 #include "Factory.h"
 #include "Flight.h"
 #include "Tug.h"
+#include "Talk.h"
 
 /**
  * Ships that come to stations, change their containers and leave again. Without the engine: a test flies whole voyages, and the level only draws what happens here.
@@ -61,7 +62,8 @@ struct FPathPoint
 
 struct FVoyage
 {
-	FString Name;
+	/** Hauler Heron; the radio calls it only Heron. */
+	FString Name, Called;
 	FAssembly Assembly;
 	/** The parts that are places for containers, and what is in them. */
 	TArray<int32> Holds;
@@ -92,6 +94,8 @@ struct FVoyage
 	bool bOutside = false;
 	int32 Containers() const { int32 N = 0; for (int32 G : Goods) N += G != INDEX_NONE; return N; }
 	bool IsAway() const { return Stage == EStage::Away; }
+	/** What it says to its station, and hears. */
+	FTalk Talk;
 };
 
 struct FTraffic
@@ -162,10 +166,23 @@ struct FTraffic
 
 	/** One line for the player: what the ship does now. */
 	FString Tell(const FVoyage& Ship) const;
+	/** What is said now on the frequency of this ship, or was said last, and who says it. */
+	FString Words(const FVoyage& Ship) const;
+	/** With the places where somebody may hesitate, for the recording: see Tools/say.py. */
+	FString Marked(const FVoyage& Ship) const;
+	/** The recording of it, if there is one. */
+	const FTalkBook::FClip* Clip(const FVoyage& Ship) const;
+	FString Speaker(const FVoyage& Ship) const;
+	/** Metres above the lane of its dock. */
+	double AboveLane(const FVoyage& Ship) const { return Ship.Flight.Position.Z - Gate(Ship).Z; }
 
 private:
 	void Step();
 	void Trade(int32 Index);
+	/** A new stage has begun: what there is to say about it. */
+	static void Talk(FVoyage& Ship, EStage Before);
+	/** The numbers for what is said now. */
+	void Measure(FVoyage& Ship) const;
 	void Restock(FPort& Port, FPortBerth& Berth);
 	void Fly(int32 Index);
 	/** The arm moves the ship towards To. When it lets go there the ship keeps its speed, else it rests there. True when it is there. */

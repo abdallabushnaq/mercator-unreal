@@ -121,6 +121,17 @@ namespace
 	}
 }
 
+UTextRenderComponent* MercatorLetters::Paint(AActor* Owner, USceneComponent* On, const FString& Text, double Size, const FTransform& At)
+{
+	UTextRenderComponent* T = MakeText(Owner, TEXT("/Game/Materials/M_Painted"));
+	T->AttachToComponent(On, FAttachmentTransformRules::KeepRelativeTransform);
+	T->SetText(FText::FromString(Text));
+	T->SetWorldSize(Size);
+	T->SetTextRenderColor(FColor::White);
+	T->SetRelativeTransform(At);
+	return T;
+}
+
 AMercatorPath::AMercatorPath()
 {
 	RootComponent = CreateDefaultSubobject<USceneComponent>("Root");

@@ -296,7 +296,7 @@ bool FFactoryTest::RunTest(const FString&)
 
 		// a beam lies in the direction of its row, so its model is turned the right way: spine, piers, racks and spokes
 		{
-			const FAssembly A = Factory.Station(*Designs.Stations.FindByPredicate([](const FStationPlan& P) { return P.Name == TEXT("Town"); }));
+			const FAssembly A = Factory.Station(*Designs.Stations.FindByPredicate([](const FStationPlan& P) { return P.Name == TEXT("Halden"); }));
 			const TArray<int32> Runs = A.Runs(Catalogue);
 			const int32 BeamType = Catalogue.Find(TEXT("beam"));
 			int32 Count[3] = {0, 0, 0}, Wrong = 0;

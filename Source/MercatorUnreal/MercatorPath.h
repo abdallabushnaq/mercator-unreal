@@ -1,9 +1,16 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/TextRenderComponent.h"
 #include "GameFramework/Actor.h"
 #include "Traffic.h"
 #include "MercatorPath.generated.h"
+
+namespace MercatorLetters
+{
+	/** Letters painted on something, lit like paint. They look along X of the place and stand upright along its Z. Size in cm. */
+	UTextRenderComponent* Paint(AActor* Owner, USceneComponent* On, const FString& Text, double Size, const FTransform& At);
+}
 
 /**
  * The way of one ship, drawn on a plane below it: what it will really fly, from FTraffic::Predict. A dash in the middle is 10 seconds long, a line across

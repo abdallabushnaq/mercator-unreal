@@ -43,6 +43,10 @@ private:
 	void Finish();
 	/** The music of this ship goes to the loudspeaker. A track is unpacked beside the game, so it begins a moment later. */
 	void PlayMusic(double Seconds);
+	/** What is said on the radio of this ship. Somebody who chooses the ship in the middle of a sentence hears the rest. */
+	void PlayTalk(const struct FVoyage& Ship);
+	/** The number of the call that is played. */
+	int32 Said = INDEX_NONE;
 	FRadio Radio;
 	/** Seconds since the game began, as on a watch of the player, and how long the voice has been playing. */
 	double Clock = 0, Playing = 0;

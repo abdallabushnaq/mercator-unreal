@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|sounds|listen|noises|speed|all      (Git Bash). UE can point to another place of the engine.
+# Tools/build.sh models|components|shapes|rocks|code|level|yard|studio|test|shots|yardshots|studioshots|closeups|best|film|sounds|listen|noises|voices|speed|all      (Git Bash). UE can point to another place of the engine.
 set -o pipefail
 UE="${UE:-/f/Epic Games/UE_5.9}"
 cd "$(dirname "$0")/.." || exit 1
@@ -20,7 +20,7 @@ code()  { "$UE/Engine/Build/BatchFiles/Build.bat" MercatorUnrealEditor Win64 Dev
 level() { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_level.py" -AllowCommandletRendering $FAST -abslog="$ROOT/Saved/Logs/level.txt" > /dev/null 2>&1
           grep -E 'LogPython: (MESH|LEVEL|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/level.txt | grep -v LogInit | cut -c1-260 | head -40; grep -q 'LEVEL built' Saved/Logs/level.txt; }
 yard()  { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_yard.py" -AllowCommandletRendering $FAST -abslog="$ROOT/Saved/Logs/yard.txt" > /dev/null 2>&1
-          grep -E 'LogPython: (YARD|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/yard.txt | cut -c1-260 | head -40; grep -q 'YARD built' Saved/Logs/yard.txt; }
+          grep -E 'LogPython: (YARD|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/yard.txt | cut -c1-260 | head -40; grep -q 'YARD built' Saved/Logs/yard.txt || { echo 'YARD NOT FINISHED, some things have no paint now: run it again, it needs 3 minutes'; return 1; }; }
 studio() { "$CMD" "$P" -run=pythonscript -script="$ROOT/Tools/build_studio.py" -AllowCommandletRendering $FAST -abslog="$ROOT/Saved/Logs/studio.txt" > /dev/null 2>&1
           grep -E 'LogPython: (MESH|STUDIO|Error)|Failed to compile|LogMaterial: Error' Saved/Logs/studio.txt | cut -c1-260 | head -40; grep -q 'STUDIO built' Saved/Logs/studio.txt; }
 # the MetaSound of the ships; the engine cannot build one that exists already
@@ -28,17 +28,25 @@ sounds() { rm -f Content/Sounds/MS_Ship.uasset; "$CMD" "$P" -run=pythonscript -s
           grep -E 'LogPython: (SOUND|Error)|LogMetaSound: Error' Saved/Logs/sounds.txt | cut -c1-260 | head -20; grep -q 'SOUND built' Saved/Logs/sounds.txt; }
 # records what one hears in some moments of a voyage to Saved/Sounds, no loudspeaker plays it, and tells how loud and how high it is
 listen() { local into="${INTO:-$ROOT/Saved/Sounds}"; mkdir -p "$into"; rm -f "$into"/[0-9]*-*.wav
-          MSYS2_ARG_CONV_EXCL="/Game" timeout 300 "$CMD" "$P" /Game/Maps/Yard -game -nullrhi -DeterministicAudio -Sounds="$into" $FAST -abslog="$ROOT/Saved/Logs/listen.txt" > /dev/null 2>&1
-          grep -E 'SOUNDS|HEARD|Error: ' Saved/Logs/listen.txt | cut -c1-260 | head -40; python Tools/sound_levels.py "$into" "$into/levels.png"; }
+          MSYS2_ARG_CONV_EXCL="/Game" timeout 300 "$CMD" "$P" /Game/Maps/Yard -game -nullrhi -DeterministicAudio -Sounds="$into" ${1:+-Moments=$(IFS=+; echo "$*")} $FAST -abslog="$ROOT/Saved/Logs/listen.txt" > /dev/null 2>&1
+          grep -E 'SOUNDS|HEARD|RADIO|Error: ' Saved/Logs/listen.txt | cut -c1-260 | head -80; python Tools/sound_levels.py "$into" "$into/levels.png"; }
 # records every noise alone to Saved/Sounds/Alone: valve, thruster, main drive, groaning, thud and so on
 noises() { local into="${INTO:-$ROOT/Saved/Sounds}/Alone"; mkdir -p "$into"; rm -f "$into"/[0-9]*-*.wav
           MSYS2_ARG_CONV_EXCL="/Game" timeout 300 "$CMD" "$P" /Game/Maps/Yard -game -nullrhi -DeterministicAudio -Noises="$into" $FAST -abslog="$ROOT/Saved/Logs/noises.txt" > /dev/null 2>&1
           grep -E 'SOUNDS|Error: ' Saved/Logs/noises.txt | cut -c1-260 | head; python Tools/sound_levels.py "$into" "$into/levels.png"; }
+# the voices of the radio, with VoxCPM2 in its own Python, see Tools/make_voices.py: voices install once, voices people, voices record "Hauler Heron"
+voices() { local home="$ROOT/Raw/voices" py="Raw/voices/vox/env/Scripts/python.exe"
+          if [ "${1:-}" = install ]; then
+            mkdir -p Raw/voices/vox/model; [ -e "$py" ] || uv venv --python 3.11 Raw/voices/vox/env || return 1
+            uv pip install --python "$py" torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124 && uv pip install --python "$py" voxcpm==2.0.3 faster-whisper || return 1
+            local f; for f in audiovae.pth config.json special_tokens_map.json tokenization_voxcpm2.py tokenizer.json tokenizer_config.json model.safetensors; do
+              curl -sfL -C - --retry 5 -o Raw/voices/vox/model/$f https://huggingface.co/openbmb/VoxCPM2/resolve/main/$f || [ $? = 22 ] || { echo "cannot load $f, run it again"; return 1; }; done; return; fi
+          HF_HOME="$home/models" PYTHONUTF8=1 "$py" Tools/make_voices.py "$@" 2>&1 | grep --line-buffered -E '^VOICE|Error|error'; }
 # all tests, or only some: test Flight Traffic. Several runs side by side need their own logs: LOG=test2
 tests() { local which=Mercator log="${LOG:-test}"; [ $# = 0 ] || which=$(printf "+Mercator.%s" "$@"); "$CMD" "$P" -ExecCmds="Automation RunTests ${which#+}; Quit" -nullrhi $FAST -nosound -abslog="$ROOT/Saved/Logs/$log.txt" > /dev/null 2>&1
           grep -E 'Test Completed|Error: ' Saved/Logs/$log.txt | cut -c1-260 | head -20; grep -q 'Result={Success}' Saved/Logs/$log.txt && ! grep -q 'Result={Fail' Saved/Logs/$log.txt; }
 # a material that does not compile is drawn grey and everything else goes on, so it has to be an error here
-whole() { ! grep -E 'Failed to compile Material' "Saved/Logs/$1.txt" | cut -c1-260; }
+whole() { ! grep -E 'Failed to compile Material|Material /Game/.* missing usage flag' "Saved/Logs/$1.txt" | cut -c1-260; }
 # Pictures go to Screenshots/LEVEL/TOPIC. take LOG LEVEL [options]: no window opens, so they may be larger than the screen. SIZE=3840x2160 for others.
 # One run at a time: several games together need more video memory than there is.
 # MORE=-dpcvars=mercator.Dust=3,r.ShadowQuality=0 changes values of the engine; no spaces
@@ -73,6 +81,6 @@ film() { local only="" into="${INTO:-$ROOT/Saved/Film}"; [ "${SIZE%x*}" -lt 3840
          MSYS2_ARG_CONV_EXCL="/Game" timeout "${LIMIT:-7200}" "$CMD" "$P" /Game/Maps/Yard -game -RenderOffScreen -ForceRes -ResX=${SIZE%x*} -ResY=${SIZE#*x} -Film="$into" -Ffmpeg="$(cygpath -m "$(command -v ffmpeg)")" -Rate="${RATE:-60}" $only ${MORE:+"$MORE"} $FAST -nosound -abslog="$ROOT/Saved/Logs/film.txt" > /dev/null 2>&1
          grep -E 'FILM|Error: ' Saved/Logs/film.txt | cut -c1-260; whole film && grep -q 'FILM finished' Saved/Logs/film.txt && { [ -n "${INTO:-}" ] || python Tools/film.py join "$into" Videos/yard.mp4; }; }
 case "$1" in
-  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; film) film "${@:2}";; speed) speed "${@:2}";; level) level;; yard) yard;; sounds) sounds;; listen) listen;; noises) noises;; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
+  models) models;; code) code;; components) components "${@:2}";; shapes) shapes "${@:2}";; rocks) rocks;; studio) studio;; studioshots) studioshots;; closeups) closeups "${@:2}";; best) best;; film) film "${@:2}";; speed) speed "${@:2}";; level) level;; yard) yard;; sounds) sounds;; listen) listen "${@:2}";; noises) noises;; voices) voices "${@:2}";; test) tests "${@:2}";; shots) shots "${@:2}";; yardshots) yardshots "${@:2}";; all) models; code && level && yard && tests && shots && yardshots;;
   *) sed -n 2p "$0"; exit 2;;
 esac

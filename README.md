@@ -82,3 +82,5 @@ Apache 2.0, see [LICENSE](LICENSE).
 
 The asteroid is made from the shape model of Bennu, NASA's Scientific Visualization Studio, https://svs.gsfc.nasa.gov/5069. NASA does not endorse this game.
 The stones (`moon_rock_01` to `07`) and the surface (`rock_boulder_dry`) are from [Poly Haven](https://polyhaven.com), CC0.
+
+The voices on the radio are computed with [VoxCPM2](https://github.com/OpenBMB/VoxCPM) (Apache 2.0). The people do not exist, they are invented from descriptions.
