@@ -119,7 +119,8 @@ namespace
 			Mesh.CreatePolygon(Group, Ring4);
 		}
 		UStaticMesh* Result = NewObject<UStaticMesh>();
-		Result->GetStaticMaterials().Add(FStaticMaterial(nullptr, TEXT("Block"), TEXT("Block")));
+		Result->GetStaticMaterials().Add(FStaticMaterial(nullptr, TEXT("Block")));
+		Result->GetStaticMaterials().Last().UVChannelData = FMeshUVChannelInfo(1.0f);  // how dense its texture is: only the editor finds that out itself
 		UStaticMesh::FBuildMeshDescriptionsParams How;
 		How.bFastBuild = true;
 		How.bAllowCpuAccess = false;

@@ -67,6 +67,16 @@ bool FKeyMapTest::RunTest(const FString&)
 		TestEqual("a preset is known again", V.Preset(), P);
 	}
 
+	// the first start
+	const FIntPoint Hd(1920, 1080), Middle(2560, 1440), Large(3840, 2160);
+	TestEqual("the card that everything was measured on takes the best", FVideo::Suits(510, Middle), 3);
+	TestEqual("but not in 4K", FVideo::Suits(510, Large), 2);
+	TestEqual("a card with half its speed takes the medium one in Full HD", FVideo::Suits(255, Hd), 1);
+	TestEqual("a slow card takes the fastest", FVideo::Suits(60, Hd), 0);
+	TestEqual("a card that cannot be measured takes the medium one", FVideo::Suits(0, Hd), 1);
+	for (double Card = 20; Card < 2000; Card *= 1.2)
+		TestTrue("a faster card never gets less, a larger screen never more", FVideo::Suits(Card * 1.2, Middle) >= FVideo::Suits(Card, Middle) && FVideo::Suits(Card, Large) <= FVideo::Suits(Card, Hd));
+
 	// the window
 	FScreenChoice C;
 	TestTrue("without a choice the game takes the full screen", C.IsFull() && FScreenChoice::Read(FVideo().Text()).IsFull());

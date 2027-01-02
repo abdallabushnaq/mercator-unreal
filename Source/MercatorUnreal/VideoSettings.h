@@ -61,6 +61,20 @@ struct FVideo
 		}
 		return INDEX_NONE;
 	}
+	/** The preset for a computer that plays the first time: the best one that should reach 60 frames per second also close to a bridge, where a frame costs the most.
+	 *  Card is how fast the graphics card is, as the engine measures it. What a preset costs was measured on an RTX 2080 Ti in Full HD, 2560 x 1440 and 4K (medium only in the middle one). */
+	static int32 Suits(double Card, const FIntPoint& Screen)
+	{
+		// milliseconds: always, and for the points of 2560 x 1440
+		static constexpr double Costs[Presets][2] = {{3.4, 2.8}, {5.6, 4.0}, {6.5, 4.6}, {11.4, 3.9}}, Here = 510;
+		if (Card <= 0)
+			return 1;  // it could not be measured
+		const double Points = double(Screen.X) * Screen.Y / (2560 * 1440);
+		for (int32 P = Presets - 1; P > 0; --P)
+			if ((Costs[P][0] + Costs[P][1] * Points) * Here / Card < 1000.0 / 58)
+				return P;
+		return 0;
+	}
 	bool operator==(const FVideo& V) const { return FMemory::Memcmp(Value, V.Value, sizeof(Value)) == 0; }
 
 	/** Frames per second: 0 is bad (below 40), 1 is so-so (below 60), 2 is good. 59.9 with VSync is good. */

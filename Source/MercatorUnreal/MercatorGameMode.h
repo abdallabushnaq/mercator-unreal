@@ -148,6 +148,8 @@ protected:
 	/** What it is now: F11 changes it too. */
 	FScreenChoice ScreenNow() const;
 	void SaveVideo() const;
+	/** Chooses the settings that suit this graphics card. */
+	void MeasureCard();
 	/** The quality that the engine had before ours. */
 	Scalability::FQualityLevels Engine;
 

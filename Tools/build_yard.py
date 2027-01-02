@@ -496,6 +496,8 @@ def rock_look():
         if not nanite.get_editor_property("enabled"):
             nanite.set_editor_property("enabled", True)
             mesh.set_editor_property("nanite_settings", nanite)
+        if name == "asteroid":
+            mesh.set_editor_property("allow_cpu_access", True)  # the game measures it for the circle on the map; without this a release has thrown the points away
         EAL.save_loaded_asset(mesh)
 
 
