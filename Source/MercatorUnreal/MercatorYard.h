@@ -98,6 +98,8 @@ public:
 	double Thick = 0;
 	/** Its position lamps blink. On the sheet of all components they shine all the time. */
 	bool bBlinks = true;
+	/** It stands in the encyclopedia and not in the world, see AMercatorShowcase. */
+	bool bExhibit = false;
 	void SetRingAngle(double Degrees);
 	double RingAngle() const { return Angles.Num() > 1 ? Angles[1] : 0.0; }
 	/** In units. */

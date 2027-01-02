@@ -393,6 +393,8 @@ void AMercatorBlocks::Build(const FCatalogue& Catalogue, const FAssembly& What, 
 			B.Make(this, Pivots[P.Frame], T.GetLocation() + FVector(0, 0, 6), 1, 26000, 500, 9);
 			B.Search.Set(FVector::ForwardVector, 80, 12);
 			B.Show(false, FVector::ForwardVector, 0);
+			if (bExhibit)
+				B.Dust->SetVisibility(false);  // it is 300 m long, also while the lamp is off
 		}
 		if (Catalogue.Types[P.Type].Id == TEXT("flood_light"))
 		{
@@ -1613,8 +1615,8 @@ FString AMercatorYardHUD::Help() const
 {
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
-		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    O all keys and settings"), AMercatorMap::Square(Seen->View) / 1000);
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    O all keys and settings");
+		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    C all components    O all keys and settings"), AMercatorMap::Square(Seen->View) / 1000);
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    C all components    O all keys and settings");
 }
 
 AMercatorHUD::FNews AMercatorYardHUD::News() const
@@ -1689,9 +1691,10 @@ void AMercatorYardHUD::DrawYard()
 	{
 		Line = Line + 1 < MercatorLines::Num ? Line + 1 : INDEX_NONE;
 		for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
-			B->ShowLine(Yard->Catalogue, Line);
+			if (!B->bExhibit)
+				B->ShowLine(Yard->Catalogue, Line);
 	}
-	if (!bShow || !Canvas || !PlayerOwner || !Yard || (bMenu && Page == 0))  // the keyboard needs the whole picture
+	if (!bShow || !Canvas || !PlayerOwner || !Yard || (bMenu && Page != 1))  // the keyboard and the encyclopedia need the whole picture
 		return;
 	// what the crew of the selected ship says and hears on the radio. Faster time leaves no time to read it
 	if (const int32 Ship = Yard->ShipOf(Selected); Ship != INDEX_NONE && !Film.bOn && GetWorldSettings()->TimeDilation < 1.5f)
@@ -1769,7 +1772,7 @@ void AMercatorYardHUD::DrawYard()
 	TArray<FBox2D> Wanted;
 	for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
 	{
-		if (B->IsHidden())
+		if (B->IsHidden() || B->bExhibit)
 			continue;
 		if (!Selected && B->Assembly.bStation)
 			Selected = *B;
@@ -1951,6 +1954,15 @@ void AMercatorYardMode::BeginPlay()
 TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 {
 	const double Z = FStrategyCamera::Plane;
+	// every page of the encyclopedia: -Book=0 the first half, -Book=1 the second
+	if (int32 Half = 0; FParse::Value(FCommandLine::Get(), TEXT("Book="), Half))
+	{
+		TArray<FPlayerShot> Pages;
+		const FCatalogue Catalogue = FCatalogue::Load();
+		for (int32 I = Half; I < Catalogue.Types.Num(); I += 2)
+			Pages.Add({TEXT("Book"), TEXT("e-") + Catalogue.Types[I].Id, FVector(0, 0, Z), 110000, 35, 30, TEXT(""), TEXT("=") + Catalogue.Types[I].Id, 1.2});
+		return Pages;
+	}
 	return {
 		// the outer rim of a ring: thrusters and stores
 		{TEXT("Rings"), TEXT("g1-rim"), FVector::ZeroVector, 9000, 60, 20, TEXT("Halden")},
@@ -2039,6 +2051,8 @@ TArray<FPlayerShot> AMercatorYardMode::PlayerShots() const
 		// all keys, and the settings of the picture
 		{TEXT("Menu"), TEXT("k1-keys"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Halden"), TEXT("O")},
 		{TEXT("Menu"), TEXT("k2-picture"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Halden"), TEXT("O+Tab")},
+		{TEXT("Menu"), TEXT("k3-engine"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Halden"), TEXT("=drive_engine"), 6.0},
+		{TEXT("Menu"), TEXT("k4-lamp"), FVector(0, 0, Z), 110000, 35, 30, TEXT("Halden"), TEXT("=position_lamp"), 6.0},
 		// the last one, because time stays fast
 		{TEXT("Traveling"), TEXT("z1-fast"), FVector(0, 0, Z), 120000, 90, 52, TEXT("Halden"), TEXT("T")},
 		// a tank breaks and the thrusters brake the ring; at the end, because the ring stays disturbed for a while

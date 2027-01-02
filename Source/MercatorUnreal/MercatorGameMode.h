@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Encyclopedia.h"
 #include "Film.h"
 #include "KeyMap.h"
 #include "Scalability.h"
@@ -14,6 +15,7 @@
 #include "MercatorGameMode.generated.h"
 
 class AMercatorShip;
+class AMercatorShowcase;
 class UCameraComponent;
 
 /**
@@ -103,6 +105,10 @@ public:
 
 	/** Key O: all keys, and the settings of the picture. Time stands still while the keys are shown. */
 	void Open(bool bOpen);
+	/** Key C: the encyclopedia of all components. */
+	void Read(const FString& Component = FString());
+	/** It has the mouse and the keys now, the camera stays. */
+	bool IsReading() const { return bMenu && Page == 2; }
 
 	/** The ship at this place of the picture: the ship itself or its text. */
 	AMercatorShip* ShipAt(const FVector2D& Mouse) const;
@@ -125,6 +131,19 @@ protected:
 	/** What the keys do in this level. */
 	virtual TArray<FKeyText> Keys() const;
 	void DrawMenu();
+	/** What the pages of the screen use to draw, see MercatorMenu.cpp. */
+	struct FPen;
+	void DrawBook(FPen& Pen, const FBox2D& Into);
+	/** Goes to a page and takes away what only the encyclopedia needs. */
+	void Turn(int32 To);
+	TUniquePtr<FEncyclopedia> Book;
+	/** The component that it shows. */
+	int32 Shows = INDEX_NONE;
+	/** The mouse has taken the thing and turns it. */
+	bool bTurns = false;
+	FVector2D LastMouse = FVector2D::ZeroVector;
+	UPROPERTY()
+	TObjectPtr<AMercatorShowcase> Showcase;
 	void LoadVideo();
 	void UseVideo();
 	/** Gives the engine back what it had before the game. */
@@ -133,7 +152,7 @@ protected:
 	void Own(const TCHAR* Name, float Value);
 	TMap<FString, FString> Owned;
 	void HoldTime();
-	/** Page 0 are the keys, 1 the settings. */
+	/** Page 0 are the keys, 1 the settings, 2 the encyclopedia. */
 	bool bMenu = false, bStopped = false;
 	/** Shows every setting alone, not only all together. */
 	bool bAdvanced = false;

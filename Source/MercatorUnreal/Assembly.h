@@ -27,6 +27,8 @@ namespace MercatorLines
 struct FComponentType
 {
 	FString Id, Name, Group;
+	/** What the encyclopedia says about it. */
+	FString About;
 	/** To talk about it. It never changes and is never used again. */
 	int32 Number = 0;
 	/** A: nothing works without it, B: probably important soon, C: not known when. */
