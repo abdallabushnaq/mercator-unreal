@@ -1180,6 +1180,7 @@ void AMercatorYard::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	{
 		CSV_SCOPED_TIMING_STAT(Mercator, Traffic);
+		Traffic.Hour = FGameClock::At(GetWorld()->GetTimeSeconds()).GetHour();
 		Traffic.Advance(DeltaSeconds);
 	}
 	for (int32 I = 0; I < Stations.Num(); ++I)
@@ -1573,16 +1574,15 @@ int32 AMercatorYard::DockedAt(int32 Port) const
 const FWave* AMercatorYard::Voice(int32 Ship)
 {
 	const FVoyage& V = Traffic.Ships[Ship];
-	const FTalkBook::FClip* Clip = V.Talk.bSpeaks ? Traffic.Clip(V) : nullptr;
-	if (!Clip)
+	if (!V.Talk.bSpeaks || V.Talk.Pieces.IsEmpty())
 		return nullptr;
 	FVoice& Its = Voices.FindOrAdd(Ship);
 	if (Its.Number != V.Talk.Number)
 	{
 		Its.Number = V.Talk.Number;
-		Its.Wave = Async(EAsyncExecution::ThreadPool, [File = Clip->File]
+		Its.Wave = Async(EAsyncExecution::ThreadPool, [Pieces = V.Talk.Pieces]
 		{
-			const TSharedPtr<const FMusic, ESPMode::ThreadSafe> Music = FMusic::Load(File);
+			const TSharedPtr<const FMusic, ESPMode::ThreadSafe> Music = FMusic::Join(Pieces);
 			return Music ? FWave::Of(*Music) : FWave();
 		});
 	}

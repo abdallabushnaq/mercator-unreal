@@ -12,27 +12,64 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTalkTest, "Mercator.Talk", EAutomationTestFlag
 bool FTalkTest::RunTest(const FString&)
 {
 	const FTalkBook& Book = FTalkBook::Get();
-	for (const FTalkBook::FCall& C : Book.Calls)
+	for (int32 C = 0; C < int32(ECall::Num); ++C)
 	{
-		TestTrue("every call has several wordings", C.Says.Num() >= 3);
-		for (const FString& Says : C.Says)
-			for (TCHAR L : Says)
-				if (FChar::IsDigit(L))
-					AddError("a number that nobody measured: " + Says);
+		int32 Always = 0;
+		for (const FTalkBook::FLine& L : Book.Calls[C].Says)
+		{
+			Always += L.When.IsEmpty();
+			for (TCHAR Letter : FString::Join(L.Parts, TEXT(" ")))
+				if (FChar::IsDigit(Letter) || Letter == '|' || Letter == '[')
+					AddError("this cannot be spoken: " + FString::Join(L.Parts, TEXT(" ")));
+		}
+		TestTrue(FString::Printf(TEXT("call %d has several wordings that are always true, %d"), C, Always), Always >= 2);
 	}
+	TestTrue("somebody can hesitate", Book.Looking.Num() >= 3 && Book.Nervous.Num() >= 3);
+	TestEqual("big numbers", FTalkBook::Spell(2300) + TEXT("|") + FTalkBook::Spell(600) + TEXT("|") + FTalkBook::Spell(5000), FString(TEXT("two thousand three hundred|six hundred|five thousand")));
+	TestTrue("tons as one says them", FTalkBook::Rounded(2050) == 2100 && FTalkBook::Rounded(2949) == 2900 && FTalkBook::Rounded(4930) == 5000);
+	TestEqual("parts become sentences", FTalkBook::Join({TEXT("one container on board."), TEXT("we weigh"), TEXT("Uh, okay."), TEXT("come in!")}), FString(TEXT("One container on board. We weigh Uh, okay. Come in!")));
+	TestEqual("marks for the voice", FTalkBook::Join({TEXT("<Uhm> one moment."), TEXT("<sigh> docked at last.")}), FString(TEXT("Uhm, one moment. Docked at last.")));
+	const FFacts Empty{0, 20, INDEX_NONE, 8}, Middle{10, 20, 2, 15}, All{20, 20, INDEX_NONE, 23};
+	TestTrue("what is said about an empty ship", Empty.Fit(TEXT("empty")) && !Empty.Fit(TEXT("loaded")) && !Empty.Fit(TEXT("half")) && !Empty.Fit(TEXT("mostly")) && Empty.Fit(TEXT("morning")) && Empty.Fit(FString()));
+	TestTrue("about one that is half full", Middle.Fit(TEXT("half")) && Middle.Fit(TEXT("loaded")) && Middle.Fit(TEXT("mostly")) && Middle.Fit(TEXT("afternoon")) && !Middle.Fit(TEXT("full")));
+	TestTrue("about a full one", All.Fit(TEXT("full")) && !All.Fit(TEXT("half")) && All.Fit(TEXT("evening")) && !All.Fit(TEXT("nonsense")));
+
 	TestEqual("numbers are words", FTalkBook::Spell(7) + FTalkBook::Spell(20) + FTalkBook::Spell(64), FString(TEXT("seventwentysixty-four")));
 	TestNotEqual("more ships than words get other names", Book.ShipName(0), Book.ShipName(Book.Ships.Num()));
 	TestEqual("no name twice", TSet<FString>(Book.Ships).Num(), Book.Ships.Num());
 
 	FTalk Half;
-	Half.Words = 1;
-	Half.Reword(4, [](int32 W) { return W == 1 || W == 2; });
-	TestEqual("words with a voice stay", Half.Words, 1);
-	Half.Words = 0;
-	Half.Reword(4, [](int32 W) { return W == 2; });
-	TestEqual("words without a voice become others that have one", Half.Words, 2);
-	Half.Reword(4, [](int32) { return false; });
-	TestEqual("without any voice they stay and are only written", Half.Words, 2);
+	Half.Say({ECall::AskDock});
+	Half.Step(2);
+	Half.Choose({true, true, true, false}, {false, true, false, false});
+	TestEqual("words with a voice are taken", Half.Words, 1);
+	Half.Say({ECall::AskDock});
+	for (const int32 Number = Half.Number; Half.Number == Number;)
+		Half.Step(1);
+	Half.Choose({true, true, true, false}, {false, true, true, false});
+	TestEqual("not the same twice", Half.Words, 2);
+	Half.Choose({false, true, false, false}, {false, false, false, false});
+	TestEqual("without any voice it is only written, and true", Half.Words, 1);
+	const FPiece Piece{TEXT("a.ogg"), 0.1, 1.1};
+	Half.Speak({TEXT("Hello,"), TEXT("we weigh"), TEXT("two tons.")}, {&Piece, &Piece, &Piece});
+	TestTrue("a short pause after a comma, and hardly any before a number", Half.Pieces.Num() == 3 && Half.Pieces[1].At >= 1.03 && Half.Pieces[1].At <= 1.08 && Half.Pieces[2].At - Half.Pieces[1].At <= 1.031);
+	const FPiece Slow{TEXT("a.ogg"), 0.1, 2.1, 0, {FVector2D(1.0, 1.5)}};
+	Half.Speak({TEXT("We're docked, Heron.")}, {&Slow});
+	TestTrue("a long pause is left out", Half.Pieces.Num() == 2 && FMath::IsNearlyEqual(Half.Pieces[1].At, 0.9) && Half.Pieces[1].From == 1.5 && Half.Pieces[1].To == 2.1);
+	Half.Speak({TEXT("Hello,"), TEXT("we weigh")}, {&Piece, nullptr});
+	TestTrue("with one part missing nothing is heard, but everything can be read", Half.Pieces.IsEmpty() && Half.Parts.Num() == 2);
+
+	// TakeDock and CallLane are both said by the ship, LaneAnswers by the lane
+	FTalk Turns;
+	Turns.Say({ECall::TakeDock, ECall::CallLane, ECall::LaneAnswers});
+	TArray<double> Gaps;
+	for (double Silent = 0; Turns.Number < 3; Turns.Step(0.01))
+	{
+		if (Turns.bSpeaks && Silent > 0)
+			Gaps.Add(Silent);
+		Silent = Turns.bSpeaks ? 0 : Silent + 0.01;
+	}
+	TestTrue("who goes on does not wait for an answer", Gaps.Num() == 2 && FMath::Abs(Gaps[1] - FTalk::Same) < 0.05);
 
 	// a whole voyage of every ship: nothing happens before it was allowed, and the words are true
 	const FCatalogue Catalogue = FCatalogue::Load();
@@ -52,7 +89,9 @@ bool FTalkTest::RunTest(const FString&)
 	double Height = 0;
 	int32 Asked = 0, Early = 0;
 	int32 Numbered = 0, Silent = 0;
-	TSet<FString> Wanted;
+	struct FNeeds { int32 Port = 0, Berth = 0; TSet<int32> Counts, Tons, Away, Goods; };
+	TMap<FString, FNeeds> Needs;
+	TMultiMap<int32, int32> Channels;
 	int32 Twice = 0, Together = 0, Wrong = 0, Said = 0;
 	// so long that even the slowest ship has said everything once, or it gets no voice for it
 	TSet<int32> Calls;
@@ -89,27 +128,41 @@ bool FTalkTest::RunTest(const FString&)
 			LastWords.Add(Key, V.Talk.Words);
 			Calls.Add(Key);
 			const FString Text = Traffic.Words(V);
-			// all wordings with the numbers of this moment go to the list of Tools/make_voices.py
-			FVoyage Other;
-			Other.Port = V.Port; Other.Berth = V.Berth; Other.Name = V.Name; Other.Called = V.Called; Other.Assembly.Name = V.Assembly.Name; Other.Talk = V.Talk;
-			for (Other.Talk.Words = 0; Other.Talk.Words < Book.Calls[int32(V.Talk.Call)].Says.Num(); ++Other.Talk.Words)
-				Wanted.Add(FString::Printf(TEXT("{\"ship\": \"%s\", \"call\": %d, \"words\": %d, \"who\": \"%s\", \"text\": \"%s\", \"marked\": \"%s\"}"), *V.Name, int32(V.Talk.Call), Other.Talk.Words, *Traffic.Speaker(Other), *Traffic.Words(Other), *Traffic.Marked(Other)));
-			if (I == 1 && !Book.Clips.IsEmpty())
-				Silent += Traffic.Clip(V) == nullptr;
+			// which ship comes where with which load goes to the list of Tools/join_voices.py
+			FNeeds& Its = Needs.FindOrAdd(V.Name);
+			Its.Port = V.Port;
+			Its.Berth = V.Berth;
+			if (V.Talk.Call == ECall::AskDock || V.Talk.Call == ECall::AskLeave)
+			{
+				Its.Counts.Add(V.Talk.Facts.Count);
+				if (V.Talk.Facts.Good != INDEX_NONE)
+					Its.Goods.Add(V.Talk.Facts.Good);
+			}
+			if (V.Talk.Call == ECall::AskDock)
+				Its.Away.Add(V.Talk.Away);
+			if (V.Talk.Call == ECall::DriveOff || V.Talk.Call == ECall::AskLeave)
+				// another time it may have a little more or less water
+				for (const double More : {-40.0, 0.0, 40.0})
+					Its.Tons.Add(FTalkBook::Rounded(V.Body.Mass + More));
+			if (I == 1 && !Book.Pieces.IsEmpty())
+				Silent += V.Talk.Pieces.IsEmpty();
 			if (I == 1)
-				UE_LOG(LogTemp, Display, TEXT("TALK %5.0f s, stage %d, %s: %s"), Clock, int32(V.Stage), *Traffic.Speaker(V), *Text);
-			TestFalse("nothing is left open in: " + Text, Text.Contains(TEXT("{")));
+				UE_LOG(LogTemp, Display, TEXT("TALK %5.0f s, stage %d, %s%s: %s"), Clock, int32(V.Stage), V.Talk.Pieces.IsEmpty() ? TEXT("WITHOUT VOICE ") : TEXT(""), *Traffic.Speaker(V), *Text);
+			TestFalse("nothing is left open in: " + Text, Text.Contains(TEXT("{")) || Text.IsEmpty());
 			const EStage S = V.Stage;
-			if (Text.Contains(TEXT("tons")))
+			if (Text.Contains(TEXT(" tons")))
 			{
 				++Numbered;
-				TestTrue(FString::Printf(TEXT("%s weighs %.0f t: %s"), *V.Name, V.Body.Mass, *Text), FMath::Abs(V.Talk.Tons - V.Body.Mass) < 15);
+				TestTrue(FString::Printf(TEXT("%s weighs %.0f t: %s"), *V.Name, V.Body.Mass, *Text), FMath::Abs(V.Talk.Tons - V.Body.Mass) <= (V.Talk.Tons < 3000 ? 65 : 265) && Text.ToLower().Contains(FTalkBook::Spell(V.Talk.Tons) + TEXT(" tons")));
 			}
-			if (V.Talk.Call == ECall::AskLeave || V.Talk.Call == ECall::AskDock)
-				TestTrue("all its containers are there: " + Text, V.Talk.Load == V.Containers() && Text.ToLower().Contains(FTalkBook::Spell(V.Containers()) + TEXT(" container")));
+			if (Text.Contains(TEXT("containers on board")))
+				TestTrue("all its containers are there: " + Text, Text.ToLower().Contains(FTalkBook::Spell(V.Containers()) + TEXT(" containers")));
+			if (Text.Contains(TEXT("four zero metres")))
+				TestTrue("the height that it flies: " + Text, Text.ToLower().Contains(TEXT("two four zero")) && FTraffic::Higher == 240);
 			if (V.Talk.Call == ECall::AskDock)
 				TestTrue("so far is it: " + Text, FMath::Abs(FVector::Dist(V.Flight.Position, Traffic.Ports[V.Port].At) / 1000 - V.Talk.Away) <= 0.51);
-			TestTrue("its own dock: " + Text, Traffic.Ports[V.Port].Berths.IsValidIndex(V.Berth) && (!Text.Contains(TEXT("dock ")) || Text.Contains(TEXT("dock ") + FTalkBook::Spell(V.Berth + 1)) || Text.Contains(TEXT("a dock"))));
+			Channels.Add(Traffic.Channel(V), V.Port * 100 + V.Berth);
+			TestTrue("its own dock: " + Text, Traffic.Ports[V.Port].Berths.IsValidIndex(V.Berth) && (!Text.Contains(TEXT("dock ")) || Text.Contains(TEXT("dock ") + FTalkBook::Spell(V.Berth + 1)) || Text.Contains(TEXT("a dock")) || Text.Contains(TEXT("free dock"))));
 			if (V.Talk.Call == ECall::AskLeave)
 			{
 				++Asked;
@@ -117,11 +170,13 @@ bool FTalkTest::RunTest(const FString&)
 			}
 			switch (V.Talk.Call)
 			{
+			case ECall::CallLane: Wrong += S != EStage::Braking; break;
 			case ECall::DriveOff: Wrong += S == EStage::Braking; break;
 			case ECall::Got: case ECall::ThrustersOff: Wrong += S != EStage::Grabbing && S != EStage::Pulling; break;
 			case ECall::Locked: Wrong += S != EStage::Trading; break;
 			case ECall::Free: Wrong += S != EStage::Backing && S != EStage::Leaving; break;
-			case ECall::AskDrive: case ECall::MayDrive: case ECall::Goodbye: Wrong += S != EStage::Leaving && !(S == EStage::Burning && V.Talk.Call == ECall::Goodbye); break;
+			case ECall::AskDrive: case ECall::MayDrive: case ECall::DriveBack: Wrong += S != EStage::Leaving; break;
+			case ECall::LaneFree: case ECall::Goodbye: Wrong += S != EStage::Burning; break;
 			default: break;
 			}
 		}
@@ -136,7 +191,20 @@ bool FTalkTest::RunTest(const FString&)
 	TestEqual("nobody repeats the words of last time", Twice, 0);
 	TestTrue("several ships talk at once, each on its own frequency", Together > 1);
 	TestTrue(FString::Printf(TEXT("Hauler Heron has a voice for everything, %d are missing"), Silent), Silent == 0);
-	FFileHelper::SaveStringToFile(TEXT("[\n") + FString::Join(Wanted, TEXT(",\n")) + TEXT("\n]\n"), *(FPaths::ProjectSavedDir() / TEXT("Voices/wanted.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	TMap<int32, TSet<int32>> Lanes;
+	for (const auto& C : Channels)
+		Lanes.FindOrAdd(C.Key).Add(C.Value);
+	for (const auto& L : Lanes)
+		TestEqual(FString::Printf(TEXT("channel %d belongs to one lane"), L.Key), L.Value.Num(), 1);
+	TArray<FString> Visits;
+	for (const auto& N : Needs)
+	{
+		auto List = [](const TSet<int32>& Of) { return FString::JoinBy(Of, TEXT(", "), [](int32 V) { return FString::FromInt(V); }); };
+		const FString Goods = FString::JoinBy(N.Value.Goods, TEXT(", "), [&](int32 G) { return TEXT("\"") + Catalogue.Goods[G].Name.ToLower() + TEXT("\""); });
+		Visits.Add(FString::Printf(TEXT("{\"ship\": \"%s\", \"port\": \"%s\", \"dock\": %d, \"channel\": %d, \"counts\": [%s], \"tons\": [%s], \"distances\": [%s], \"goods\": [%s]}"), *N.Key, *Traffic.Ports[N.Value.Port].Name, N.Value.Berth + 1,
+			Traffic.Ports[N.Value.Port].Channels + N.Value.Berth + 1, *List(N.Value.Counts), *List(N.Value.Tons), *List(N.Value.Away), *Goods));
+	}
+	FFileHelper::SaveStringToFile(TEXT("[\n") + FString::Join(Visits, TEXT(",\n")) + TEXT("\n]\n"), *(FPaths::ProjectSavedDir() / TEXT("Voices/visits.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	return true;
 }
 

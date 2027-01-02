@@ -41,6 +41,6 @@ for f in files:
         silent.append(name)
 if len(sys.argv) > 2:
     chain = "".join("[%d:a]aformat=channel_layouts=mono,showspectrumpic=s=900x260:legend=0:scale=log:stop=6000[s%d];" % (i, i) for i in range(len(files)))
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *sum((["-i", f] for f in files), []), "-filter_complex", chain + "".join("[s%d]" % i for i in range(len(files))) + "vstack=inputs=%d" % len(files), "-frames:v", "1", sys.argv[2]], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *sum((["-i", f] for f in files), []), "-filter_complex", chain + "".join("[s%d]" % i for i in range(len(files))) + ("vstack=inputs=%d" % len(files) if len(files) > 1 else "null"), "-frames:v", "1", sys.argv[2]], check=True)
 if silent:
     sys.exit("silent: " + ", ".join(silent))

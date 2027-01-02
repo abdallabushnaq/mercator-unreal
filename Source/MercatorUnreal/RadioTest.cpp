@@ -62,6 +62,22 @@ bool FRadioTest::RunTest(const FString&)
 	}
 	TestTrue("and is sound", FMath::Sqrt(Energy / (20 * 48000)) > 0.02 && Loudest < 1.3);
 	TestTrue("after its end it is silent", Music->At(First.Seconds + 5) == 0 && Music->At(-1) == 0);
+	// the voice of a station through its radio: 0.28 s before the first word one hears that its transmitter is on
+	FMusic Talker;
+	for (int32 I = 0; I < 32000; ++I)
+		Talker.Samples.Add(I < FTalk::Lead * 16000 ? 0 : int16(3000 * (FMath::Sin(I * UE_TWO_PI * 1000 / 16000) + FMath::Sin(I * UE_TWO_PI * 150 / 16000))));
+	auto Loud = [](const FMusic& M, double From, double To) { double Sum = 0; for (double T = From; T < To; T += 1 / 16000.0) Sum += FMath::Square(M.At(T)); return FMath::Sqrt(Sum / ((To - From) * 16000)); };
+	auto Deep = [](const FMusic& M) { double S = 0, C = 0; for (double T = 0.5; T < 1.5; T += 1 / 16000.0) { S += M.At(T) * FMath::Sin(T * UE_TWO_PI * 150); C += M.At(T) * FMath::Cos(T * UE_TWO_PI * 150); } return FMath::Sqrt(S * S + C * C); };
+	FMusic Ship = Talker, Station = Talker, Clean = Talker;
+	Clean.ThroughRadio(0, true);
+	Ship.ThroughRadio(1, false);
+	Station.ThroughRadio(1, true);
+	TestTrue("without the radio nothing changes", Clean.Samples == Talker.Samples);
+	TestTrue("a radio has no deep sounds", Deep(Ship) < 0.05 * Deep(Talker));
+	TestTrue(FString::Printf(TEXT("it is as loud as before, %.3f and %.3f"), Loud(Ship, 0.5, 1.5), Loud(Talker, 0.5, 1.5)), FMath::Abs(Loud(Ship, 0.5, 1.5) / Loud(Talker, 0.5, 1.5) - 1) < 0.25);
+	TestTrue("a ship is silent before it speaks", Loud(Ship, 0.01, 0.2) < 0.0005);
+	TestTrue(FString::Printf(TEXT("a station clicks, %.4f, and then it hisses, %.4f"), Loud(Station, 0.001, 0.02), Loud(Station, 0.1, 0.25)), Loud(Station, 0.001, 0.02) > 2 * Loud(Station, 0.1, 0.25) && Loud(Station, 0.1, 0.25) > 0.002);
+	TestTrue("and once more after its last word", Loud(Station, 2.01, 2.05) > Loud(Station, 0.1, 0.25) && Station.Samples.Num() > 32000);
 	TestFalse("a file that is no music is nothing", FMusic::Load(TEXT("README.md")).IsValid());
 	TestFalse("nor is one that is not there", FMusic::Load(TEXT("Music/nothing.ogg")).IsValid());
 	return true;

@@ -41,6 +41,8 @@ struct FPort
 {
 	FString Name;
 	FVector At = FVector::ZeroVector;
+	/** Its channels on the radio begin with this: 20 is 21, 22 and so on, one for every lane. */
+	int32 Channels = 10;
 	/** What it makes and sells. */
 	TArray<int32> Makes;
 	TArray<FPortBerth> Berths;
@@ -171,10 +173,10 @@ struct FTraffic
 	FString Tell(const FVoyage& Ship) const;
 	/** What is said now on the frequency of this ship, or was said last, and who says it. */
 	FString Words(const FVoyage& Ship) const;
-	/** With the places where somebody may hesitate, for the recording: see Tools/say.py. */
-	FString Marked(const FVoyage& Ship) const;
-	/** The recording of it, if there is one. */
-	const FTalkBook::FClip* Clip(const FVoyage& Ship) const;
+	/** Every lane has a channel of its own, and every station its own ten: Lantern 11 and 12, Halden 21 to 24. Tools/join_voices.py has the same. */
+	int32 Channel(const FVoyage& Ship) const;
+	/** The hour of the day, for "Good morning". */
+	int32 Hour = 8;
 	FString Speaker(const FVoyage& Ship) const;
 	/** Metres above the lane of its dock. */
 	double AboveLane(const FVoyage& Ship) const { return Ship.Flight.Position.Z - Gate(Ship).Z; }
@@ -186,6 +188,10 @@ private:
 	static void Talk(FVoyage& Ship, EStage Before);
 	/** The numbers for what is said now. */
 	void Measure(FVoyage& Ship) const;
+	/** A call has begun: chooses a sentence that is true, puts in the numbers and perhaps a hesitation. */
+	void Speak(FVoyage& Ship) const;
+	/** One part of a sentence with its numbers, in words. */
+	FString Filled(const FVoyage& Ship, const FString& Part) const;
 	void Restock(FPort& Port, FPortBerth& Berth);
 	void Fly(int32 Index);
 	/** The arm moves the ship towards To. When it lets go there the ship keeps its speed, else it rests there. True when it is there. */

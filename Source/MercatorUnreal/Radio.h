@@ -82,6 +82,13 @@ struct FMusic
 	double Rate = 16000;
 	/** Reads and unpacks an ogg file in mono. Nothing when it is not there or is no music, for example when git lfs has not loaded it. */
 	static TSharedPtr<const FMusic, ESPMode::ThreadSafe> Load(const FString& File);
+	/** One sentence from its recorded parts. Nothing when one of them cannot be read. */
+	static TSharedPtr<const FMusic, ESPMode::ThreadSafe> Join(const TArray<FPiece>& Pieces);
+	/**
+	 * Makes a small radio of it: a narrow sound that is pushed too hard. Strength 0 changes nothing, 1 is usual.
+	 * A station is far away: it sounds still narrower, and one also hears its transmitter: a click before it speaks, noise as long as it is on, and a short hiss when it goes off. FTalk leaves the time for that.
+	 */
+	void ThroughRadio(double Strength, bool bStation);
 
 	/** The sound at this second, with a smooth curve between the samples. */
 	float At(double Seconds) const
