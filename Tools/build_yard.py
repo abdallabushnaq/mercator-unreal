@@ -154,6 +154,18 @@ def clear_glass(name, see, shine, **more):
     return level.finish(m)
 
 
+def cockpit_glass():
+    """More a mirror than a window: it really mirrors the station, see AMercatorHUD::UseVideo. Nothing is painted on it.
+    Do not bend its normals to show more: it then mirrors its own cabin, and the picture moves wrong."""
+    m = level.new_material("M_Clear", used_with_instanced_static_meshes=True, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT,
+                           translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    level.end(level.node(m, "Constant3Vector", constant=unreal.LinearColor(.80, .87, .92)), "BASE_COLOR")
+    look = {"N": (level.node(m, "PixelNormalWS"), ""), "W": (level.node(m, "CameraVectorWS"), "")}
+    level.end(level.custom(m, MIRROR + "return lerp(0.72, 0.97, side);", look, "FLOAT1"), "OPACITY")
+    constant(m, 0, "ROUGHNESS"), constant(m, 1, "METALLIC")
+    return level.finish(m)
+
+
 def room_looks():
     """The glass of the rooms, one look for every kind; clear glass for the bridge; the cells of a solar panel."""
     m = fresh("M_Room")
@@ -176,10 +188,9 @@ def room_looks():
         EAL.save_loaded_asset(i)
         looks["pane_" + name] = i
 
-    # the bridge has thick glass, a greenhouse has thin panes that let one see the plants
-    for name, where, see, shine in (("clear", "M_Clear", "saturate(lerp(0.34, 0.9, side) + 0.22 * band + 0.2 * sky * sky)", "0.75 + 1.4 * side"),
-                                    ("farm_glass", "M_FarmGlass", "saturate(lerp(0.06, 0.6, side) + 0.08 * band)", "0.12 + 0.6 * side")):
-        looks[name] = clear_glass(where, see, shine, **({"shading_model": unreal.MaterialShadingModel.MSM_UNLIT} if name == "farm_glass" else {}))  # there are a thousand greenhouses
+    looks["clear"] = cockpit_glass()
+    # a greenhouse has thin panes that let one see the plants; there are a thousand of them
+    looks["farm_glass"] = clear_glass("M_FarmGlass", "saturate(lerp(0.06, 0.6, side) + 0.08 * band)", "0.12 + 0.6 * side", shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
 
     m = fresh("M_Screen")
     level.end(level.custom(m, SCREEN, {"P": (level.node(m, "LocalPosition"), "")}), "EMISSIVE_COLOR")
@@ -457,9 +468,11 @@ return float4(colour * 1.3, saturate(a) * Strong);
 ROCK = """
 // the picture is laid on from three sides, in three sizes, so that it does not repeat. P in metres, N and the result in the space of the stone
 struct K {
-  static float3 T(Texture2D t, SamplerState s, float3 p, float3 w) { return Texture2DSample(t, s, p.yz).rgb * w.x + Texture2DSample(t, s, p.xz).rgb * w.y + Texture2DSample(t, s, p.xy).rgb * w.z; }
+  // the setting "textures" of the picture, see AMercatorHUD::UseVideo; 0 is the best
+  static float Coarse() { return max(0, View.MaterialTextureMipBias); }
+  static float3 T(Texture2D t, SamplerState s, float3 p, float3 w) { return Texture2DSampleBias(t, s, p.yz, Coarse()).rgb * w.x + Texture2DSampleBias(t, s, p.xz, Coarse()).rgb * w.y + Texture2DSampleBias(t, s, p.xy, Coarse()).rgb * w.z; }
   static float3 B(Texture2D t, SamplerState s, float3 p, float3 w) {
-    float2 a = Texture2DSample(t, s, p.yz).xy * 2 - 1, b = Texture2DSample(t, s, p.xz).xy * 2 - 1, c = Texture2DSample(t, s, p.xy).xy * 2 - 1;
+    float2 a = Texture2DSampleBias(t, s, p.yz, Coarse()).xy * 2 - 1, b = Texture2DSampleBias(t, s, p.xz, Coarse()).xy * 2 - 1, c = Texture2DSampleBias(t, s, p.xy, Coarse()).xy * 2 - 1;
     return float3(0, a) * w.x + float3(b.x, 0, b.y) * w.y + float3(c, 0) * w.z; }
 };
 float3 p = P * 0.01 * Scale, n = normalize(N), w = pow(abs(n), 4);

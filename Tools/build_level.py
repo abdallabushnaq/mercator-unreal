@@ -122,7 +122,7 @@ COMMON = """
 struct F {
   // a picture seen from three sides, w says how much each side counts
   static float3 T(Texture2D t, SamplerState s, float3 p, float3 w) {
-    return Texture2DSample(t, s, p.yz).rgb * w.x + Texture2DSample(t, s, p.xz).rgb * w.y + Texture2DSample(t, s, p.xy).rgb * w.z;
+    return Texture2DSampleBias(t, s, p.yz, max(0, View.MaterialTextureMipBias)).rgb * w.x + Texture2DSampleBias(t, s, p.xz, max(0, View.MaterialTextureMipBias)).rgb * w.y + Texture2DSampleBias(t, s, p.xy, max(0, View.MaterialTextureMipBias)).rgb * w.z;
   }
 };
 float3 w = pow(abs(LN), 6); w /= w.x + w.y + w.z;
@@ -143,9 +143,9 @@ Ao = lerp(1, ao, 0.8);
 Light = Colour * Glow;
 """
 BAKED = COMMON + """
-float3 m = Texture2DSample(Mask, MaskSampler, UV).rgb;
+float3 m = Texture2DSampleBias(Mask, MaskSampler, UV, max(0, View.MaterialTextureMipBias)).rgb;
 float ao = m.r, edge = m.g, tone = 1;
-float3 n = Texture2DSample(Normal, NormalSampler, UV).rgb * 2 - 1;
+float3 n = Texture2DSampleBias(Normal, NormalSampler, UV, max(0, View.MaterialTextureMipBias)).rgb * 2 - 1;
 Bump = normalize(float3(n.x, -n.y, n.z));
 """ + FINISH + "return c;"
 # Hull plates. Around the ring and the tower they follow the curve, on the docks they are straight. 24 m is one repetition.
@@ -162,7 +162,7 @@ if (round_) {
 } else if (a.z > 0.6) { uv = P.xy / 2400; tu = float3(1, 0, 0); tv = float3(0, 1, 0); }
 else if (a.x > a.y) { uv = float2(P.y, -P.z) / 2400; tu = float3(0, 1, 0); tv = float3(0, 0, -1); }
 else { uv = float2(P.x, -P.z) / 2400; tu = float3(1, 0, 0); tv = float3(0, 0, -1); }
-float2 dx = ddx(uv), dy = ddy(uv); dx -= round(dx); dy -= round(dy);  // no seam where the circle closes
+float2 dx = ddx(uv), dy = ddy(uv); dx -= round(dx); dy -= round(dy); dx *= exp2(max(0, View.MaterialTextureMipBias)); dy *= exp2(max(0, View.MaterialTextureMipBias));  // no seam where the circle closes
 float3 n = Normal.SampleGrad(NormalSampler, uv, dx, dy).rgb * 2 - 1;
 float3 m = Mask.SampleGrad(MaskSampler, uv, dx, dy).rgb;
 Bump = normalize(WN + TransformLocalVectorToWorld(Parameters, tu * n.x + tv * n.y) * Plates);
@@ -177,8 +177,8 @@ if (a.z > 0.6) { uv = P.xy; tu = float3(1, 0, 0); tv = float3(0, 1, 0); }
 else if (a.x > a.y) { uv = float2(P.y, -P.z); tu = float3(0, 1, 0); tv = float3(0, 0, -1); }
 else { uv = float2(P.x, -P.z); tu = float3(1, 0, 0); tv = float3(0, 0, -1); }
 uv = uv / 2400 + frac(Copy * float2(7.13, 3.77));
-float3 n = Texture2DSample(Normal, NormalSampler, uv).rgb * 2 - 1;
-float3 m = Texture2DSample(Mask, MaskSampler, uv).rgb;
+float3 n = Texture2DSampleBias(Normal, NormalSampler, uv, max(0, View.MaterialTextureMipBias)).rgb * 2 - 1;
+float3 m = Texture2DSampleBias(Mask, MaskSampler, uv, max(0, View.MaterialTextureMipBias)).rgb;
 Bump = normalize(WN + TransformLocalVectorToWorld(Parameters, tu * n.x + tv * n.y) * Plates);
 float3 corner = pow(VC, 2.2);  // see Tools/make_station.py
 float ao = saturate(corner.r * 1.15) * (1 - m.r * Plates * 0.8), edge = saturate(corner.g), tone = lerp(0.84, 1.08, corner.b) * lerp(0.93, 1.05, Copy);

@@ -29,7 +29,9 @@ void AMercatorFilm::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("Rate="), Rate);
 	if (!FParse::Value(FCommandLine::Get(), TEXT("Ffmpeg="), Program))
 		Program = TEXT("ffmpeg");
-	FFileHelper::LoadFileToString(Json, *(FPaths::ProjectDir() / TEXT("Data/film.json")));
+	FString Script = FPaths::ProjectDir() / TEXT("Data/film.json");
+	FParse::Value(FCommandLine::Get(), TEXT("Script="), Script);  // another film, for a try
+	FFileHelper::LoadFileToString(Json, *Script);
 	const FString Wrong = Film.Load(Json);
 	if (FParse::Value(FCommandLine::Get(), TEXT("Scenes="), Only))
 	{
@@ -120,7 +122,7 @@ bool AMercatorFilm::Begin(const FFilmScene& Scene)
 			Line = I;
 	for (TActorIterator<AMercatorBlocks> B(GetWorld()); B; ++B)
 	{
-		if (B->Assembly.Name == Scene.Look)
+		if (B->Assembly.Name == Scene.Look || TEXT("bridge of ") + B->Assembly.Name == Scene.Look)
 			Seen = *B;
 		if (B->Assembly.Name == Scene.Selected)
 			HUD->Selected = *B;
@@ -165,6 +167,8 @@ void AMercatorFilm::Pose(const FFilmScene& Scene, double Time)
 			LastTug = At;
 		Middle = LastTug + V.At * 100;
 	}
+	else if (const FPart* Bridge = Scene.Look.StartsWith(TEXT("bridge of ")) ? Seen->Assembly.Parts.FindByPredicate([&](const FPart& P) { return Yard->Catalogue.Types[P.Type].Look == TEXT("bridge"); }) : nullptr)
+		Middle = Seen->GetActorTransform().TransformPosition(Seen->Assembly.Place(*Bridge).GetLocation() * AMercatorBlocks::Unit + V.At * 100);
 	else if (Seen->Assembly.bStation)
 		Middle = Seen->GetActorTransform().TransformPosition(FVector(Seen->Bounds.GetCenter().X, 0, 0) * AMercatorBlocks::Unit + V.At * 100);
 	else
