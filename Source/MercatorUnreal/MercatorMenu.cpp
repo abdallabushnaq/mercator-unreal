@@ -56,6 +56,16 @@ FScreenChoice AMercatorHUD::ScreenNow() const
 	return Now;
 }
 
+void AMercatorHUD::MeasureCard()
+{
+	const UGameUserSettings* Settings = GEngine->GetGameUserSettings();
+	const FIntPoint Size = Chosen.IsFull() && Settings ? Settings->GetDesktopResolution() : Chosen.Window;
+	const double Began = FPlatformTime::Seconds();
+	const double Card = Scalability::BenchmarkQualityLevels().GPUBenchmarkResults;
+	Video.Take(FVideo::Suits(Card, Size));
+	UE_LOG(LogTemp, Display, TEXT("CARD %.1f measured in %.1f s, for %d x %d: %s"), Card, FPlatformTime::Seconds() - Began, Size.X, Size.Y, FVideo::PresetNames()[Video.Preset()]);
+}
+
 void AMercatorHUD::SaveVideo() const
 {
 	if (!IsRecorded())
@@ -73,13 +83,22 @@ void AMercatorHUD::LoadVideo()
 		Chosen = FScreenChoice::Read(TEXT("Screen=") + Text);
 	UseScreen();
 	Text.Empty();
-	// -Video=Shadows=0+Light=1 is for measuring: it is not saved
+	// -Video=Shadows=0+Light=1 is for measuring: it is not saved. -Video=auto chooses as at the first start
 	if (FParse::Value(FCommandLine::Get(), TEXT("Video="), Text))
 	{
-		Video = FVideo::Read(Text.Replace(TEXT("+"), TEXT("\n")));
+		if (Text == TEXT("auto"))
+			MeasureCard();
+		else
+			Video = FVideo::Read(Text.Replace(TEXT("+"), TEXT("\n")));
 	}
 	else if (!IsRecorded() && FFileHelper::LoadFileToString(Text, *SettingsFile(), FFileHelper::EHashOptions::None, FILEREAD_Silent))
 		Video = FVideo::Read(Text);
+	else if (!IsRecorded() && !GIsEditor)
+	{
+		// the first start on this computer
+		MeasureCard();
+		SaveVideo();
+	}
 	bAdvanced = Video.Preset() == INDEX_NONE;
 	// also without any choice: the engine saves the levels of the last game, and a picture must not depend on them
 	UseVideo();

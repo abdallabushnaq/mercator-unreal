@@ -1,0 +1,36 @@
+MERCATOR - a look at the technology, not a game yet
+
+Ships dock, unload and leave at space stations in the asteroid belt, in the year 2357.
+You can look around and follow them. There is nothing to win or to trade.
+
+START
+  MercatorUnreal.exe
+  Windows may warn, because the program is not signed: "More info", then "Run anyway".
+  The first start takes longer, while the graphics card prepares itself.
+
+NEEDS
+  Windows 10 or 11 with 64 bit, and a graphics card with DirectX 12 and Shader Model 6.
+  Developed on an NVIDIA RTX 2080 Ti: about 80 frames per second in 2560 x 1440.
+  The first start measures your graphics card for some seconds and chooses the settings.
+  Too slow, or not beautiful enough? Esc, then Tab: from "fast" to "best".
+  Your settings are in %LOCALAPPDATA%\MercatorUnreal\Saved\Video.txt; delete it to measure again.
+
+KEYS
+  Esc or O       all keys, the settings of the picture, and the exit
+  W A S D        move, with Shift faster
+  Mouse wheel    zoom, far out it becomes a map
+  Right button   turn
+  Click a ship   follow it, and hear its radio, its music and its engines
+  T, Pause       faster time, stop time
+
+LICENCES
+  Program: Apache 2.0, source at https://github.com/abdallabushnaq/mercator-unreal
+  Music: composed and performed by the author of this game. Free for private use,
+    for commercial use please ask first. See Music/README.md in the source.
+  Asteroid: from the shape model of Bennu, NASA's Scientific Visualization Studio.
+    NASA does not endorse this game.
+  Stones and their surface: Poly Haven, CC0. Noises: opengameart.org, CC0.
+  Voices on the radio: computed with VoxCPM2 (Apache 2.0). The people do not exist.
+  This program uses Unreal(R) Engine. Unreal(R) is a trademark or registered trademark
+    of Epic Games, Inc. in the United States of America and elsewhere.
+    Unreal(R) Engine, Copyright 1998 - 2027, Epic Games, Inc. All rights reserved.

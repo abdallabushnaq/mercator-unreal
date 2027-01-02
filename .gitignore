@@ -30,3 +30,6 @@ reference/
 
 # Tools/build.sh film
 /Videos/
+
+# the cook writes in which order files were opened
+/Build/Windows/FileOpenOrder/

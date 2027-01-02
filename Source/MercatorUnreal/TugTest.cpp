@@ -1,6 +1,8 @@
 #include "Misc/AutomationTest.h"
 #include "Traffic.h"
 
+#if WITH_DEV_AUTOMATION_TESTS
+
 using MercatorGrid::Metres;
 
 /** The world of the level Yard, in FlightTest.cpp. */
@@ -192,3 +194,5 @@ bool FTugFlightTest::RunTest(const FString&)
 	TestEqual("nothing is touched", Hits, 0);
 	return true;
 }
+
+#endif
