@@ -66,6 +66,16 @@ bool FKeyMapTest::RunTest(const FString&)
 		V.Take(P);
 		TestEqual("a preset is known again", V.Preset(), P);
 	}
+
+	// the window
+	FScreenChoice C;
+	TestTrue("without a choice the game takes the full screen", C.IsFull() && FScreenChoice::Read(FVideo().Text()).IsFull());
+	C.Window = FIntPoint(1600, 900);
+	TestEqual("a window is the same after saving", FScreenChoice::Read(V.Text() + C.Text()).Window, C.Window);
+	TestTrue("and the settings beside it too", FVideo::Read(V.Text() + C.Text()) == V);
+	TestTrue("nonsense is the full screen", FScreenChoice::Read(TEXT("Screen=axb")).IsFull() && FScreenChoice::Read(TEXT("Screen=3x2")).IsFull() && FScreenChoice::Read(TEXT("Screen=")).IsFull());
+	TestEqual("windows are smaller than the screen", FScreenChoice::Windows(FIntPoint(2560, 1440)).Last(), FIntPoint(1920, 1080));
+	TestEqual("never more than four", FScreenChoice::Windows(FIntPoint(7680, 4320)).Num(), 4);
 	return true;
 }
 

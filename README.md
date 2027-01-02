@@ -18,7 +18,8 @@ The bar at the top shows time and date, how fast time runs, the nearest station,
 O shows all keys on a keyboard, and with Tab the settings of the picture: from fast to best, or each one alone. Esc does the same when the game runs without the editor.
 V switches VSync: off is as many frames as possible, on is one for every picture of the screen.
 
-`Play.bat` starts the game without the editor, `Play.bat Studio` another level. That needs less memory and is faster. Alt+F4 ends it, F11 makes a window of it.
+`Play.bat` starts the game without the editor, `Play.bat Studio` another level. That needs less memory and is faster.
+It starts on the full screen; Esc and Tab show the page where you can choose a window instead, and the next start is the same. Esc also has the button that exits the game (or Alt+F4). F11 changes between both for now.
 
 Every container you see is one container of cargo. A ship has 20 places. At a dock it unloads one container after the other onto the stacks and
 loads what it buys; the same model and colour is used on ships and docks: Food is sand (cooled), Medicine red, Media teal, Electronics blue.
