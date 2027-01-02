@@ -169,7 +169,7 @@ AMercatorGameMode::AMercatorGameMode()
 
 FString AMercatorHUD::Help() const
 {
-	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    Home start    V VSync    H hide");
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    Home start    H hide");
 }
 
 AMercatorHUD::AMercatorHUD()
@@ -221,7 +221,10 @@ void AMercatorHUD::DrawHUD()
 	if (Now - Since > 0.5)
 	{
 		if (Since > 0.0)
-			Speed = FString::Printf(TEXT("%.0f FPS   slowest frame %.1f ms"), Frames / (Now - Since), Slowest * 1000.0);
+		{
+			Speed = FString::Printf(TEXT("%.0f FPS"), Frames / (Now - Since));
+			Worst = FString::Printf(TEXT("max %.0f ms"), Slowest * 1000.0);
+		}
 		Since = Now;
 		Frames = 0;
 		Slowest = 0.0;
@@ -255,11 +258,11 @@ void AMercatorHUD::DrawHUD()
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 10 * Scale, Y - 3 * Scale, Size.X + 12 * Scale, Size.Y + 6 * Scale);
 		Write(Text, Small, FVector2D(16 * Scale, Y), FLinearColor(0.75f, 1.0f, 0.75f));
 	};
-	const float Faster = GetWorldSettings()->TimeDilation;
 	if (!Film.bOn)
-		Line(Speed + (bWaits ? TEXT("   VSYNC") : TEXT("")) + (PlayerOwner->IsPaused() ? FString(TEXT("   TIME STANDS STILL")) : Faster > 1 ? FString::Printf(TEXT("   TIME x%.0f"), Faster) : FString()), 14 * Scale);
-	if (!Film.bOn)
+	{
+		DrawBar();
 		Line(Help(), Canvas->ClipY - 32 * Scale);
+	}
 
 	FVector Eye;
 	FRotator Look;
@@ -397,8 +400,141 @@ void AMercatorHUD::DrawFilm()
 	}
 }
 
+AMercatorHUD::FNews AMercatorHUD::News() const
+{
+	return {FString(), FString(), FString(), {{TEXT("V"), TEXT("VSync"), bWaits ? TEXT("on") : TEXT("off"), bWaits}}};
+}
+
+void AMercatorHUD::DrawBar()
+{
+	const double Scale = FMath::Max(0.8, Canvas->ClipY / 1080.0);
+	auto Font = [&](const char* Weight, double Size) { return FCoreStyle::GetDefaultFontStyle(Weight, FMath::RoundToInt(Size * Scale)); };
+	const FSlateFontInfo Tiny = Font("Regular", 9), Small = Font("Regular", 10), Bold = Font("Bold", 10), Large = Font("Bold", 19);
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	auto Wide = [&](const FString& Text, const FSlateFontInfo& F) { return double(Measure->Measure(Text, F).X); };
+	const FLinearColor Back(0.01f, 0.015f, 0.025f, 0.78f), Blue(0.08f, 0.65f, 1.0f), White(0.9f, 0.93f, 0.96f), Dim(0.42f, 0.48f, 0.55f), Key(0.05f, 0.075f, 0.11f, 0.95f);
+	// At is the left end of the text, and the middle of its height
+	auto Write = [&](const FString& Text, const FSlateFontInfo& F, double X, double Y, const FLinearColor& Color)
+	{
+		FCanvasTextItem Item(FVector2D(X, Y - Measure->Measure(Text, F).Y / 2), FText::FromString(Text), Letters, Color);
+		Item.SlateFontInfo = F;
+		Canvas->DrawItem(Item);
+	};
+	const FNews What = News();
+	const FDateTime Date = FGameClock::At(GetWorld()->GetTimeSeconds());
+	const double Pad = 12 * Scale, Button = 24 * Scale, Cell = 120 * Scale;
+	// the widths do not change with every minute
+	const FString Day = FGameClock::Weekday(Date), Month = FGameClock::Month(Date);
+	const double ClockWide = Wide(TEXT("00:00"), Large), DateWide = FMath::Max(Wide(Month, Bold), Wide(TEXT("WED 30"), Bold)), YearWide = Wide(TEXT("0000"), Large);
+	const double TimeWide = FMath::Max(FTimeSpeed::Num * (Button + 3 * Scale), Wide(FTimeSpeed::Name(0), Tiny));
+	const int32 Columns = (What.Switches.Num() + 2) / 2;  // one more for the frames per second
+	const double NameWide = Wide(What.Place, Large), FactsWide = FMath::Max(Wide(What.Facts, Small), Wide(TEXT("MUSIC  ") + What.Music, Small) + 4 * Scale);
+	Bar = FStatusBar::Place(Canvas->ClipX, Scale, ClockWide + DateWide + YearWide + TimeWide + 5 * Pad, What.Place.IsEmpty() ? 0 : NameWide + FactsWide + 3 * Pad, Columns * Cell + Pad);
+	const double Y = Bar.Left.GetCenter().Y, Up = Y - 11 * Scale, Down = Y + 11 * Scale;
+	auto Panel = [&](const FBox2D& B)
+	{
+		DrawRect(Back, B.Min.X, B.Min.Y, B.GetSize().X, B.GetSize().Y);
+		DrawRect(Blue * 0.6f, B.Min.X, B.Max.Y - 2 * Scale, B.GetSize().X, 2 * Scale);
+	};
+	FVector2D Mouse(-1, -1);
+	if (!PlayerOwner->GetMousePosition(Mouse.X, Mouse.Y))
+		Mouse = FVector2D(-1, -1);
+	const bool bClick = PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+
+	// time, date and how fast time runs
+	Panel(Bar.Left);
+	double X = Bar.Left.Min.X + Pad;
+	Write(FGameClock::Time(Date), Large, X, Y, White);
+	X += ClockWide + Pad;
+	Write(Day, Bold, X + DateWide - Wide(Day, Bold), Up, White);
+	Write(Month, Bold, X + DateWide - Wide(Month, Bold), Down, Dim);
+	X += DateWide + Pad;
+	Write(FString::FromInt(Date.GetYear()), Large, X, Y, White);
+	X += YearWide + Pad;
+	const int32 Now = FTimeSpeed::Now(GetWorldSettings()->TimeDilation, PlayerOwner->IsPaused());
+	Write(FTimeSpeed::Name(Now), Tiny, X, Up - 2 * Scale, Now == 1 ? Dim : Blue);
+	for (int32 I = 0; I < FTimeSpeed::Num; ++I)
+	{
+		const FBox2D B(FVector2D(X + I * (Button + 3 * Scale), Down - 9 * Scale), FVector2D(X + I * (Button + 3 * Scale) + Button, Down + 9 * Scale));
+		const bool bOver = B.IsInside(Mouse);
+		DrawRect(I == Now ? Blue : bOver ? Dim : Key, B.Min.X, B.Min.Y, Button, B.GetSize().Y);
+		const FLinearColor Ink = I == Now ? FLinearColor(0.005f, 0.01f, 0.02f) : White;
+		const FVector2D M = B.GetCenter();
+		const double S = 4.5 * Scale;
+		if (I == 0)
+			for (const double Side : {-1.0, 1.0})
+				DrawRect(Ink, M.X + Side * 3 * Scale - 1.25 * Scale, M.Y - S, 2.5 * Scale, 2 * S);
+		for (int32 K = 0; K < I; ++K)
+		{
+			const double At = M.X + (K - I / 2.0) * 6 * Scale;
+			FCanvasTriangleItem Arrow(FVector2D(At, M.Y - S), FVector2D(At + 6 * Scale, M.Y), FVector2D(At, M.Y + S), GWhiteTexture);
+			Arrow.SetColor(Ink);
+			Canvas->DrawItem(Arrow);
+		}
+		if (bOver && bClick)
+		{
+			PlayerOwner->SetPause(I == 0 && Now != 0);
+			if (I > 0)
+				GetWorldSettings()->SetTimeDilation(FTimeSpeed::Of[I]);
+		}
+	}
+
+	// where we are, and the music
+	if (!What.Place.IsEmpty())
+	{
+		Panel(Bar.Middle);
+		X = Bar.Middle.Min.X + Pad;
+		Write(What.Place, Large, X, Y, White);
+		X += NameWide + Pad;
+		// a long title ends before the panel does
+		auto Fit = [&](FString Text, double Room)
+		{
+			if (Wide(Text, Small) <= Room)
+				return Text;
+			while (!Text.IsEmpty() && Wide(Text + TEXT("..."), Small) > Room)
+				Text.LeftChopInline(1);
+			return Text.TrimEnd() + TEXT("...");
+		};
+		const double Room = Bar.Middle.Max.X - Pad / 2 - X, Title = Wide(TEXT("MUSIC  "), Small);
+		Write(Fit(What.Facts, Room), Small, X, Up, White);
+		Write(TEXT("MUSIC"), Small, X, Down, Dim);
+		Write(Fit(What.Music.IsEmpty() ? TEXT("none") : What.Music, Room - Title), Small, X + Title, Down, What.Music.IsEmpty() ? Dim : Blue);
+	}
+
+	// every switch with its key, and the frames per second
+	Panel(Bar.Right);
+	for (int32 I = 0; I <= What.Switches.Num(); ++I)
+	{
+		const FVector2D At(Bar.Right.Min.X + Pad / 2 + I / 2 * Cell, I % 2 ? Down : Up);
+		if (I == What.Switches.Num())
+		{
+			Write(Speed, Bold, At.X + 4 * Scale, At.Y, White);
+			Write(Worst, Tiny, At.X + 8 * Scale + Wide(TEXT("000 FPS"), Bold), At.Y, Dim);
+			break;
+		}
+		const FSwitch& S = What.Switches[I];
+		const FBox2D B(At + FVector2D(0, -10 * Scale), At + FVector2D(Cell - 4 * Scale, 10 * Scale));
+		const bool bOver = B.IsInside(Mouse);
+		if (bOver)
+			DrawRect(Key, B.Min.X, B.Min.Y, B.GetSize().X, B.GetSize().Y);
+		DrawRect(S.bOn ? Blue : Key, At.X + 2 * Scale, At.Y - 8 * Scale, 16 * Scale, 16 * Scale);
+		Write(S.Key, Bold, At.X + 10 * Scale - Wide(S.Key, Bold) / 2, At.Y, S.bOn ? FLinearColor(0.005f, 0.01f, 0.02f) : White);
+		Write(S.Name, Small, At.X + 24 * Scale, At.Y, bOver ? White : Dim);
+		Write(S.State, Small, At.X + 30 * Scale + Wide(S.Name, Small), At.Y, S.bOn ? White : Dim);
+		// a click is the same as the key
+		if (bOver && bClick)
+			if (AMercatorPawn* Pawn = Cast<AMercatorPawn>(GetOwningPawn()))
+			{
+				Pawn->PressKey(S.Key, true);
+				Pawn->PressKey(S.Key, false);
+			}
+	}
+}
+
 AMercatorShip* AMercatorHUD::ShipAt(const FVector2D& Mouse) const
 {
+	if (OnBar(Mouse))
+		return nullptr;
 	for (const FShown& S : Shown)
 		if (S.Text.IsInside(Mouse))
 			return S.Ship.Get();

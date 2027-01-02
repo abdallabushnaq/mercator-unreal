@@ -6,6 +6,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Film.h"
+#include "StatusBar.h"
 #include "StrategyCamera.h"
 #include "MercatorGameMode.generated.h"
 
@@ -70,7 +71,7 @@ public:
 	AMercatorPlayer() { bShouldPerformFullTickWhenPaused = true; }
 };
 
-/** Shows the frames per second, and for every ship its name and what it carries. H hides and shows it, Pause stops time. */
+/** The bar at the top with time, place, music, switches and frames per second, and for every ship its name and what it carries. H hides and shows it, Pause stops time. */
 UCLASS()
 class MERCATORUNREAL_API AMercatorHUD : public AHUD
 {
@@ -93,6 +94,9 @@ public:
 	};
 	FShow Film;
 
+	/** The mouse is on the bar at the top, so a click is not for what lies behind it. */
+	bool OnBar(const FVector2D& Mouse) const { return bShow && !Film.bOn && Bar.Has(Mouse); }
+
 	/** The ship at this place of the picture: the ship itself or its text. */
 	AMercatorShip* ShipAt(const FVector2D& Mouse) const;
 
@@ -101,6 +105,15 @@ protected:
 	void DrawFilm();
 	/** The line at the bottom. */
 	virtual FString Help() const;
+	/** What the bar at the top says: where the camera looks, something about this place, the music, and every switch. A name without text has no panel. */
+	struct FNews
+	{
+		FString Place, Facts, Music;
+		TArray<FSwitch> Switches;
+	};
+	virtual FNews News() const;
+	void DrawBar();
+	FStatusBar Bar;
 
 	struct FShown
 	{
@@ -124,7 +137,7 @@ protected:
 	double Since = 0.0;
 	double Slowest = 0.0;
 	double Last = 0.0;
-	FString Speed;
+	FString Speed, Worst;
 };
 
 /** A picture of the camera of the player. Follow is the name of a ship, or nothing. */

@@ -80,6 +80,8 @@ Looked up in the manual of British aviation (CAP 413) and the Standard Marine Co
 
 **State, 2027-01-02.** 1,359 recordings, every ship can speak in every call. *Heron*, *Albatross* and *Pelican* have all 8 wordings, the other eight ships the first 4 (*Wren* and *Plover* miss one sentence each). The rest takes about 5 hours. "Thrusters off. Thank you! Tern." is hard to understand.
 
+**Limit: every ship has a fixed dock.** Names, dock, mass, load and distance are inside of the recordings; 794 of 1,359 say the number of a dock or lane. When ships get any free dock (#17), the sentences that are missing are only text on the screen. Then either more is recorded, or fewer calls say a number, or sentences are joined from pieces. See #32.
+
 **What was tried, 2027-01-01**
 
 | Model | Licence | The user |

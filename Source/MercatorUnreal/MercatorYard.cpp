@@ -931,6 +931,7 @@ void AMercatorYard::BeginPlay()
 		Stations.Add(Built);
 		Built->Keeper = FStationKeeper::Make(Catalogue, A, Plan.People);
 		Plain.Add(Built->Facts);
+		People.Add(Plan.People);
 
 		Built->Dust = Plan.Dust;
 		Built->Thick = Plan.Thick;
@@ -1129,9 +1130,7 @@ void AMercatorYard::DrawMap()
 	TArray<AMercatorMap::FThing> Things = Rocks;
 	for (int32 I = 0; I < Stations.Num(); ++I)
 	{
-		int32 Docked = 0;
-		for (const FVoyage& V : Traffic.Ships)
-			Docked += V.Port == I && (V.Stage == EStage::Trading || V.Stage == EStage::Waiting);
+		const int32 Docked = DockedAt(I);
 		const AMercatorBlocks* S = Stations[I];
 		Things.Add({S->Assembly.Name, Docked ? FString::Printf(TEXT("%d docked"), Docked) : FString(),
 			S->GetActorTransform().TransformPosition(FVector(S->Bounds.GetCenter().X, 0, 0) * AMercatorBlocks::Unit), 0, false, true, Chosen == S});
@@ -1558,18 +1557,64 @@ void AMercatorYard::DrawTugs()
 	}
 }
 
+int32 AMercatorYard::DockedAt(int32 Port) const
+{
+	int32 N = 0;
+	for (const FVoyage& V : Traffic.Ships)
+		N += V.Port == Port && (V.Stage == EStage::Trading || V.Stage == EStage::Waiting);
+	return N;
+}
+
 FString AMercatorYardHUD::Help() const
 {
 	const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn());
 	if (Seen && Seen->View.Distance > FStrategyCamera::Map)
-		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    P ways of ships    V VSync"), AMercatorMap::Square(Seen->View) / 1000);
-	static const IConsoleVariable* Star = IConsoleManager::Get().FindConsoleVariable(TEXT("mercator.Star"));
+		return FString::Printf(TEXT("Map: one square is %g km    wheel zoom    click a ship to follow it    Pause stops time    T faster time    Home start    H hide"), AMercatorMap::Square(Seen->View) / 1000);
+	return TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster    B breaks a tank    X hits the ship    Home start    H hide");
+}
+
+AMercatorHUD::FNews AMercatorYardHUD::News() const
+{
+	FNews N;
+	auto Value = [](const TCHAR* Name) { const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name); return V ? V->GetFloat() : 0.0f; };
+	const TActorIterator<AMercatorYard> Yard(GetWorld());
 	const TActorIterator<AMercatorEars> Ears(GetWorld());
-	const float Stars = Star ? Star->GetFloat() : 0;
-	static const IConsoleVariable* Room = IConsoleManager::Get().FindConsoleVariable(TEXT("mercator.Room"));
-	const float Hall = Room ? Room->GetFloat() : 0;
-	return FString::Printf(TEXT("W A S D move    wheel zoom    right button turn    middle button drag    click a ship to follow it    Pause stops time    T faster    P ways of ships    L lines    B breaks a tank    X hits the ship    F dust    G stars: %s    M sound: %s    R echo: %s    Home start    V VSync    H hide"),
-		Stars <= 0 ? TEXT("none") : Stars < 0.65f ? TEXT("weak") : TEXT("strong"), Ears && !Ears->bOn ? TEXT("off") : TEXT("on"), Hall <= 0 ? TEXT("none") : Hall < 1.5f ? TEXT("normal") : TEXT("strong"));
+	const TActorIterator<AMercatorDust> Dust(GetWorld());
+	// the place is the station that is nearest to what the camera looks at
+	if (const AMercatorPawn* Seen = Cast<AMercatorPawn>(GetOwningPawn()); Yard && Seen)
+	{
+		int32 Port = INDEX_NONE;
+		double Near = TNumericLimits<double>::Max();
+		for (int32 I = 0; I < Yard->Traffic.Ports.Num(); ++I)
+			if (const double Away = FVector::Dist2D(Yard->Traffic.Ports[I].At, Seen->View.Focus / 100); Away < Near)
+			{
+				Near = Away;
+				Port = I;
+			}
+		if (Port != INDEX_NONE)
+		{
+			const FPort& P = Yard->Traffic.Ports[Port];
+			const int32 Docked = Yard->DockedAt(Port);
+			N.Place = P.Name.ToUpper();
+			N.Facts = FString::Printf(TEXT("%d people    %d docks, %d %s docked"), Yard->PeopleOf(Port), P.Berths.Num(), Docked, Docked == 1 ? TEXT("ship") : TEXT("ships"));
+			if (Near > 1000)
+				N.Facts += FString::Printf(TEXT("    %.1f km away"), Near / 1000);
+		}
+	}
+	if (Ears)
+		N.Music = Ears->Song();
+	const float Stars = Value(TEXT("mercator.Star")), Hall = Value(TEXT("mercator.Room"));
+	const int32 Thick = Dust ? Dust->Thickness() : 0;
+	const bool bSound = Ears && Ears->bOn, bWays = Yard && Yard->Paths > 0;
+	N.Switches = {
+		{TEXT("M"), TEXT("Sound"), bSound ? TEXT("on") : TEXT("off"), bSound},
+		{TEXT("R"), TEXT("Echo"), Hall <= 0 ? TEXT("none") : Hall < 1.5f ? TEXT("normal") : TEXT("strong"), Hall > 0},
+		{TEXT("G"), TEXT("Stars"), Stars <= 0 ? TEXT("none") : Stars < 0.65f ? TEXT("weak") : TEXT("strong"), Stars > 0},
+		{TEXT("F"), TEXT("Dust"), Thick == 0 ? TEXT("normal") : Thick == 1 ? TEXT("thick") : TEXT("none"), Thick < 2},
+		{TEXT("P"), TEXT("Ways"), bWays ? TEXT("on") : TEXT("off"), bWays},
+		{TEXT("L"), TEXT("Lines"), Line == INDEX_NONE ? TEXT("none") : MercatorLines::Names[Line], Line != INDEX_NONE}};
+	N.Switches.Append(Super::News().Switches);
+	return N;
 }
 
 void AMercatorYardHUD::DrawYard()
@@ -1577,10 +1622,7 @@ void AMercatorYardHUD::DrawYard()
 	Super::DrawHUD();
 	const TActorIterator<AMercatorYard> Yard(GetWorld());
 	if (PlayerOwner && PlayerOwner->WasInputKeyJustPressed(EKeys::T))
-	{
-		const float Now = GetWorldSettings()->TimeDilation;
-		GetWorldSettings()->SetTimeDilation(Now < 2 ? 5 : Now < 10 ? 20 : 1);
-	}
+		GetWorldSettings()->SetTimeDilation(FTimeSpeed::Next(GetWorldSettings()->TimeDilation));
 	if (PlayerOwner && Yard && PlayerOwner->WasInputKeyJustPressed(EKeys::P))
 		Yard->Paths = 1 - Yard->Paths;
 	if (Yard)
@@ -1632,7 +1674,7 @@ void AMercatorYardHUD::DrawYard()
 	{
 		// the map has its own names, no labels and no list
 		FVector2D At;
-		if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton) && PlayerOwner->GetMousePosition(At.X, At.Y))
+		if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton) && PlayerOwner->GetMousePosition(At.X, At.Y) && !OnBar(At))
 			if (AMercatorBlocks* Hit = Yard->OnMap(*PlayerOwner, At, 0.02 * Canvas->ClipX))
 			{
 				Selected = Hit;
@@ -1672,7 +1714,7 @@ void AMercatorYardHUD::DrawYard()
 		if (FVector::DotProduct(Top - Eye, Look.Vector()) < 100.0)
 			continue;
 		FVector P = Project(Top, false);
-		if (B->Assembly.bStation && (P.X < 0 || P.Y < 60 * Scale || P.X > Screen.X || P.Y > Screen.Y))
+		if (B->Assembly.bStation && (P.X < 0 || P.Y < 110 * Scale || P.X > Screen.X || P.Y > Screen.Y))
 			P = Project(B->GetActorTransform().TransformPosition(B->Bounds.GetCenter() * AMercatorBlocks::Unit), false);  // the rings are outside of the picture
 		if (P.X < 0 || P.Y < 0 || P.X > Screen.X || P.Y > Screen.Y)
 			continue;
@@ -1686,6 +1728,7 @@ void AMercatorYardHUD::DrawYard()
 	}
 
 	// everything of the selected one: colour, number and name
+	const double Top = (Film.bOn ? 14 : 2 * FStatusBar::Edge + FStatusBar::Height) * Scale;  // below the bar
 	FBox2D Panel(ForceInit);
 	if (Selected && (!Film.bOn || Film.bList))
 	{
@@ -1701,8 +1744,8 @@ void AMercatorYardHUD::DrawYard()
 		for (int32 N : Goods)
 			Rows += N > 0;
 		const int32 Container = Catalogue.Find(TEXT("container"));
-		const double Row = FMath::Min(19.0 * Scale, (Screen.Y - 100 * Scale) / (Rows + 3)), Width = 250 * Scale;
-		Panel = FBox2D(FVector2D(Screen.X - Width - 10 * Scale, 14 * Scale), FVector2D(Screen.X - 10 * Scale, 14 * Scale + Row * (Rows + 2.9)));
+		const double Row = FMath::Min(19.0 * Scale, (Screen.Y - 160 * Scale) / (Rows + 3)), Width = 250 * Scale;
+		Panel = FBox2D(FVector2D(Screen.X - Width - 10 * Scale, Top), FVector2D(Screen.X - 10 * Scale, Top + Row * (Rows + 2.9)));
 		DrawRect(Back, Panel.Min.X, Panel.Min.Y, Panel.GetSize().X, Panel.GetSize().Y);
 		FVector2D At = Panel.Min + Pad;
 		Write(FString::Printf(TEXT("%s: %d blocks"), *Selected->Assembly.Name, Selected->Assembly.Parts.Num()), Name, At, Blue);
@@ -1742,19 +1785,21 @@ void AMercatorYardHUD::DrawYard()
 			Without += (T.Needs | T.Gives) >> Line & ~Selected->Served[I] >> Line & 1;
 		}
 		const FString Text = FString::Printf(TEXT("%s in %s: %d blocks give it, %d use it, %d are not connected"), *FString(MercatorLines::Names[Line]).ToUpper(), *Selected->Assembly.Name, Give, Use, Without);
-		const FVector2D Size = FVector2D(Measure->Measure(Text, Name)) + Pad * 2, At(10 * Scale, 48 * Scale);
+		const FVector2D Size = FVector2D(Measure->Measure(Text, Name)) + Pad * 2, At(10 * Scale, Top);
 		LineBox = FBox2D(At, At + Size);
 		DrawRect(Back, At.X, At.Y, Size.X, Size.Y);
 		DrawRect(Without ? FLinearColor::Red : LineColors[Line], At.X, At.Y, 3 * Scale, Size.Y);
 		Write(Text, Name, At + Pad, FLinearColor::White);
 	}
 
-	FVector2D Mouse;
-	const bool bMouse = Film.bOn ? Film.bPointer : PlayerOwner->GetMousePosition(Mouse.X, Mouse.Y);
+	FVector2D Mouse = FVector2D::ZeroVector;
+	const bool bMouse = Film.bOn ? Film.bPointer : PlayerOwner->GetMousePosition(Mouse.X, Mouse.Y) && !OnBar(Mouse);
 	if (Film.bOn)
 		Mouse = Film.Pointer * Screen;
 	AMercatorBlocks* Under = nullptr;
-	TArray<FBox2D> Keep = {FBox2D(FVector2D::ZeroVector, FVector2D(260, 42) * Scale)};  // the frames per second
+	TArray<FBox2D> Keep = {Bar.Left, Bar.Right};
+	if (Bar.Middle.GetSize().X > 0)
+		Keep.Add(Bar.Middle);
 	if (Selected)
 		Keep.Add(Panel);
 	if (LineBox.bIsValid)

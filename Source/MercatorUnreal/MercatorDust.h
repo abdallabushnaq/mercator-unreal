@@ -22,6 +22,8 @@ public:
 	AMercatorDust();
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void BeginPlay() override;
+	/** Key F: 0 as it is at this station, 1 twice as thick, 2 none. */
+	int32 Thickness() const { return Step; }
 	/** The dust in the light of searchlights: its colour, and how thick it is. Black: none. See FBeam. */
 	static inline FLinearColor InBeams = FLinearColor::Black;
 

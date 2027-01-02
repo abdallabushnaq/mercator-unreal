@@ -367,3 +367,7 @@ Order: **beam, water tank, quarters, radiator, ring connector**, because they di
 | 2027-01-01 | **Voices on the radio have no hall and no echo of the ship** | The user: with the hall it is no radio any more. They speak into close microphones | decided |
 | 2027-01-01 | **The same person says the same sentence in several moods**: calm, loud, tired, cheerful and so on, made by directions to the voice model. Loud voices are welcome | The user: the shouting gives character, and in a loud ship it is normal | on trial |
 | 2027-01-01 | **The music is off while the crew talks on the radio** | One turns the music off to talk | on trial |
+| 2027-01-02 | **A bar at the top of the screen**: time, date and speed of time on the left, the place with its people, docks and the music in the middle, all switches and the frames per second on the right. Dark glass like the texts of the ships, blue is what is on | Ticket #26, after a picture that the user likes. The line at the bottom had become too long | decided |
+| 2027-01-02 | **What is in the bar can be clicked**: the four speeds of time, and every switch, the same as its key | One sees what there is, and does not have to know the keys | decided |
+| 2027-01-02 | **The game begins on Tuesday, 1 January 2357 at 8:00**, in our calendar. The clock follows the speed of time | The year is an axiom, the day is a guess | decided |
+| 2027-01-02 | **The place is the station that is nearest to what the camera looks at**, with the distance when it is more than 1 km | One looks at a place, also without a ship | decided |
