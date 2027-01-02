@@ -106,7 +106,9 @@ int32 FTraffic::AddPort(const FStationPlan& Plan, const FAssembly& Station, cons
 int32 FTraffic::AddShip(const FAssembly& Ship, int32 InPort, int32 InBerth, double Delay)
 {
 	FVoyage& V = Ships.AddDefaulted_GetRef();
-	V.Name = FString::Printf(TEXT("%s %d"), *Ship.Name, 1 + int32(Algo::CountIf(Ships, [&](const FVoyage& O) { return O.Assembly.Name == Ship.Name; })));
+	V.Called = FTalkBook::Get().ShipName(Ships.Num() - 1);
+	V.Name = Ship.Name + TEXT(" ") + V.Called;
+	V.Talk.Chance.Initialize(Ships.Num() * 131 + 7);
 	V.Assembly = Ship;
 	V.Port = InPort;
 	V.Berth = InBerth;
@@ -320,6 +322,21 @@ void FTraffic::Step()
 	{
 		FVoyage& Ship = Ships[I];
 		Ship.Time += Tick;
+		const EStage Before = Ship.Stage;
+		const int32 Number = Ship.Talk.Number;
+		Ship.Talk.Step(Tick);
+		if (Ship.Talk.Number != Number)
+		{
+			Measure(Ship);
+			// Words looks at Talk.Words, so every wording is tried in its turn
+			TArray<bool> Voices;
+			const int32 Chosen = Ship.Talk.Words;
+			for (Ship.Talk.Words = 0; Ship.Talk.Words < FTalkBook::Get().Calls[int32(Ship.Talk.Call)].Says.Num(); ++Ship.Talk.Words)
+				Voices.Add(FTalkBook::Get().Clips.Contains(Speaker(Ship) + TEXT("|") + Words(Ship)));
+			Ship.Talk.Words = Chosen;
+			Ship.Talk.Reword(Voices.Num(), [&Voices](int32 W) { return Voices.IsValidIndex(W) && Voices[W]; });
+			Ship.Talk.Record(FTalkBook::Get().Clips.Find(Speaker(Ship) + TEXT("|") + Words(Ship)));
+		}
 		if (Ship.Stage != EStage::Trading && Ship.Stage != EStage::Waiting && !Ship.IsAway())
 			Ship.Flown += Tick;
 		if (Ship.Stage == EStage::Trading)
@@ -328,6 +345,8 @@ void FTraffic::Step()
 			Trade(I);
 		else
 			Fly(I);
+		if (Ship.Stage != Before)
+			Talk(Ship, Before);
 		if (Ship.Flown == 0)
 			Ship.Trail.Reset();
 		if (Ship.Stage != EStage::Trading && Ship.Stage != EStage::Waiting && !Ship.IsAway() && (Ship.Trail.IsEmpty() || Ship.Trail.Last().Stage != Ship.Stage || Ship.Flown >= Ship.Trail.Last().Time + 1))
@@ -637,7 +656,8 @@ void FTraffic::Fly(int32 Index)
 	{
 	case EStage::Waiting:
 		Ship.bOutside = false;
-		Go(Ship, EStage::Held);
+		if (Ship.Talk.Heard(ECall::ReadyForArm))
+			Go(Ship, EStage::Held);
 		return;
 	case EStage::Held:
 		if (MoveArm(Ship))
@@ -677,7 +697,7 @@ void FTraffic::Fly(int32 Index)
 		F.Step(B, FAutopilot::Keep(B, F, bBend ? OnCourse(Ship, Fast, 0) : Lane, bNose ? Ship.Course : Outwards), Tick);
 		// the reactors start when it is on its way, and are ready where the drive may burn
 		Ship.Reactor = FMath::Min(1.0, Ship.Reactor + Tick / WarmUp);
-		if (F.Position.X < Port.Safe && Ship.Reactor >= 1 && FMath::Abs(FMath::FindDeltaAngleRadians(F.Yaw, Ship.Course)) < 0.02
+		if (F.Position.X < Port.Safe && Ship.Reactor >= 1 && Ship.Talk.Heard(ECall::MayDrive) && FMath::Abs(FMath::FindDeltaAngleRadians(F.Yaw, Ship.Course)) < 0.02
 			&& (F.Velocity - OnCourse(Ship, F.Velocity | Ship.Ahead(), 0)).Size() < 0.2)
 			Go(Ship, EStage::Burning);
 		return;
@@ -751,8 +771,8 @@ void FTraffic::Fly(int32 Index)
 			Inwards = Inside;
 		else
 			Inwards = bBetween ? Towards(Now - Door - 2, FMath::Min(Most.X, Most.Y), OnLane) : FMath::Min3(Inside, (Now - Door) / Until, FMath::Sqrt(2 * 0.85 * (FMath::Abs(Angle) < 0.3 ? Most.X : FMath::Min(Most.X, Most.Y)) * (Now - Door)));  // and it could still stop there
-		// it keeps its height until it is in its own lane, below fly those that go
-		const double Down = Towards(LaneZ + (FMath::Abs(Now - Lane) < 25 ? 0 : Higher) - F.Position.Z, Most.Z, OnLane);
+		// it keeps its height until it is cleared and in its own lane, below fly those that go
+		const double Down = Towards(LaneZ + (FMath::Abs(Now - Lane) < 25 && Ship.Talk.Heard(ECall::ComeIn) ? 0 : Higher) - F.Position.Z, Most.Z, OnLane);
 		// what has to brake comes first: into the lane, or before the door
 		const bool bAside = Ship.Stage == EStage::Arriving || -F.Velocity.Y * Side > Inwards;
 		const FVector Speed(Along, -Side * Inwards, Ship.Stage == EStage::Arriving ? Down : Towards(Docked.Z - F.Position.Z, Most.Z, OnLane));
@@ -788,6 +808,88 @@ void FTraffic::Fly(int32 Index)
 	}
 	default:
 		return;
+	}
+}
+
+void FTraffic::Talk(FVoyage& Ship, EStage Before)
+{
+	FTalk& T = Ship.Talk;
+	switch (Ship.Stage)
+	{
+	case EStage::Waiting:
+		T.NewLeg();
+		T.Say({ECall::AskLeave, ECall::MayLeave, ECall::ReadyForArm});
+		break;
+	case EStage::Backing:
+		T.Say({ECall::Free});
+		break;
+	case EStage::Leaving:  // long before the end of the lane
+		T.Say({ECall::AskDrive, ECall::MayDrive, ECall::Goodbye});
+		break;
+	case EStage::Braking:
+		T.NewLeg();
+		T.Say({ECall::AskDock, ECall::GiveDock, ECall::TakeDock, ECall::CallLane, ECall::LaneAnswers, ECall::LaneBack});
+		break;
+	case EStage::Arriving:
+		T.Say({ECall::DriveOff, ECall::ComeIn, ECall::ComesIn});
+		break;
+	case EStage::Pulling:
+		T.Say({ECall::Got, ECall::ThrustersOff});
+		break;
+	case EStage::Trading:
+		if (Before == EStage::Pulling)
+			T.Say({ECall::Locked, ECall::Docked});
+		break;
+	default:
+		break;
+	}
+}
+
+void FTraffic::Measure(FVoyage& Ship) const
+{
+	FTalk& T = Ship.Talk;
+	T.Away = FMath::RoundToInt(FVector::Dist(Ship.Flight.Position, Ports[Ship.Port].At) / 1000);
+	T.Load = Ship.Containers();
+	// the station repeats the number that it was told, while the ship burns water
+	if (T.Call == ECall::DriveOff || T.Call == ECall::AskLeave)
+		T.Tons = FMath::RoundToInt(Ship.Body.Mass / 10) * 10;
+}
+
+const FTalkBook::FClip* FTraffic::Clip(const FVoyage& Ship) const
+{
+	const TArray<FTalkBook::FClip>* All = Ship.Talk.Take == INDEX_NONE ? nullptr : FTalkBook::Get().Clips.Find(Speaker(Ship) + TEXT("|") + Words(Ship));
+	return All && All->IsValidIndex(Ship.Talk.Take) ? &(*All)[Ship.Talk.Take] : nullptr;
+}
+
+FString FTraffic::Words(const FVoyage& Ship) const
+{
+	FString Text = Marked(Ship).Replace(TEXT("~ "), TEXT("")).Replace(TEXT("^ "), TEXT(""));
+	// a number at the beginning of a sentence
+	for (int32 I = 0; I < Text.Len(); ++I)
+		if (I == 0 || (I > 1 && Text[I - 1] == ' ' && (Text[I - 2] == '.' || Text[I - 2] == '?' || Text[I - 2] == '!') && (I < 4 || Text[I - 3] != '.')))
+			Text[I] = FChar::ToUpper(Text[I]);
+	return Text;
+}
+
+FString FTraffic::Marked(const FVoyage& Ship) const
+{
+	const FTalkBook::FCall& Call = FTalkBook::Get().Calls[int32(Ship.Talk.Call)];
+	if (!Call.Says.IsValidIndex(Ship.Talk.Words))
+		return FString();
+	const int32 Load = Ship.Talk.Load;
+	return Call.Says[Ship.Talk.Words]
+		.Replace(TEXT("{station}"), *Ports[Ship.Port].Name).Replace(TEXT("{type}"), *Ship.Assembly.Name).Replace(TEXT("{ship}"), *Ship.Called)
+		.Replace(TEXT("{dock}"), *FTalkBook::Spell(Ship.Berth + 1)).Replace(TEXT("{load}"), *(FTalkBook::Spell(Load) + (Load == 1 ? TEXT(" container") : TEXT(" containers"))))
+		.Replace(TEXT("{mass}"), *FString::FromInt(Ship.Talk.Tons)).Replace(TEXT("{away}"), *FString::FromInt(Ship.Talk.Away)).Replace(TEXT("{higher}"), *FString::FromInt(FMath::RoundToInt(Higher)));
+}
+
+FString FTraffic::Speaker(const FVoyage& Ship) const
+{
+	switch (FTalkBook::Get().Calls[int32(Ship.Talk.Call)].Who)
+	{
+	case ESpeaker::Ship: return Ship.Name;
+	case ESpeaker::Control: return Ports[Ship.Port].Name + TEXT(" Control");
+	default: return FString::Printf(TEXT("%s, lane %s"), *Ports[Ship.Port].Name, *FTalkBook::Spell(Ship.Berth + 1));
 	}
 }
 

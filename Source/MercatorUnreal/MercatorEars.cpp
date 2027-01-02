@@ -14,6 +14,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogMercatorEars, Log, All);
 static TAutoConsoleVariable<float> CVarVolume(TEXT("mercator.Volume"), 1.0f, TEXT("How loud the sounds in a ship are, 1 is normal"));
 
 static TAutoConsoleVariable<float> CVarMusic(TEXT("mercator.Music"), 1.0f, TEXT("How loud the music in a ship is, 1 is normal, 0 is off"));
+static TAutoConsoleVariable<float> CVarTalk(TEXT("mercator.Talk"), 1.0f, TEXT("How loud the voices on the radio are, 1 is normal, 0 is off"));
 static TAutoConsoleVariable<float> CVarBass(TEXT("mercator.Bass"), 1.5f, TEXT("How much bass the hull adds to its groaning, 0 is none"));
 static TAutoConsoleVariable<float> CVarRoom(TEXT("mercator.Room"), 1.0f, TEXT("How much hall and echo the inside of the ship has: 0 none, 1 as designed"));
 static TAutoConsoleVariable<int32> CVarCreak(TEXT("mercator.Groan"), 1, TEXT("How the hull groans: 0 not at all, 1 mostly half bending and half singing and one of four times only singing, 2 never only singing, 3 always only singing"));
@@ -28,7 +29,8 @@ struct FMoment
 };
 static const FMoment Moments[] = {
 	{TEXT("1-docked"), EStage::Trading, 9, 20}, {TEXT("2-unloading-and-loading"), EStage::Trading, 4, 60}, {TEXT("3-undocking"), EStage::Held, 4, 45},
-	{TEXT("3b-curve-on-the-way-out"), EStage::Leaving, 2, 30}, {TEXT("4-drive-starts"), EStage::Burning, 0, 20}, {TEXT("5-braking"), EStage::Braking, 60, 6}, {TEXT("6-arriving"), EStage::Arriving, 20, 12}, {TEXT("7-docking"), EStage::Grabbing, 0, 45}};
+	{TEXT("3b-curve-on-the-way-out"), EStage::Leaving, 2, 30}, {TEXT("4-drive-starts"), EStage::Burning, 0, 20}, {TEXT("5-braking"), EStage::Braking, 60, 6}, {TEXT("6-arriving"), EStage::Arriving, 20, 12}, {TEXT("7-docking"), EStage::Grabbing, 0, 45},
+	{TEXT("8-radio-arriving"), EStage::Braking, 0, 70}, {TEXT("9-radio-into-the-lane"), EStage::Arriving, 0, 40}, {TEXT("10-radio-leaving"), EStage::Waiting, 0, 45}};
 
 AMercatorEars::AMercatorEars()
 {
@@ -120,10 +122,12 @@ void AMercatorEars::Tick(float DeltaSeconds)
 	{
 		Voice->Play();
 		Tuned = nullptr;
+		Said = INDEX_NONE;
 		Playing = 0;
 	}
 	PlayMusic(Seconds);
 	const FVoyage& V = Yard->Traffic.Ships[Ship];
+	PlayTalk(V);
 	double Near = 1;
 	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController(); Player && Folder.IsEmpty())
 		if (const AMercatorPawn* Pawn = Cast<AMercatorPawn>(Player->GetPawn()))
@@ -140,7 +144,8 @@ void AMercatorEars::Tick(float DeltaSeconds)
 	auto Set = [&](const TCHAR* Name, double Value) { Voice->SetFloatParameter(Name, float(Value)); };
 	Set(TEXT("Volume"), FMath::SmoothStep(0.0, 1.0, Volume) * CVarVolume.GetValueOnGameThread() * Near);
 	Set(TEXT("Bass"), CVarBass.GetValueOnGameThread());
-	Set(TEXT("Music"), CVarMusic.GetValueOnGameThread() * FRadio::Level(V.Stage));
+	Set(TEXT("Music"), CVarMusic.GetValueOnGameThread() * (V.Talk.IsQuiet() ? FRadio::Level(V.Stage) : 0));  // the crew turns it off to talk
+	Set(TEXT("Talk"), CVarTalk.GetValueOnGameThread());
 	Set(TEXT("Room"), CVarRoom.GetValueOnGameThread());
 	Set(TEXT("Reactor"), FMath::Sqrt(Sound.Reactor));  // heard when it idles, and not too loud at full power
 	Set(TEXT("Drive"), Sound.Drive);
@@ -204,6 +209,21 @@ void AMercatorEars::PlayMusic(double Seconds)
 	Voice->SetFloatParameter(TEXT("MusicFrom"), float(Now.From));
 	Voice->SetTriggerParameter(TEXT("Tune"));
 	Tuned = Now.Track;
+}
+
+void AMercatorEars::PlayTalk(const FVoyage& V)
+{
+	if (!V.Talk.bSpeaks || V.Talk.Number == Said || Playing < 0.2)
+		return;
+	Said = V.Talk.Number;
+	const FTalkBook::FClip* Clip = Yard->Traffic.Clip(V);
+	// a sentence is short, so it is unpacked at once
+	const TSharedPtr<const FMusic, ESPMode::ThreadSafe> Words = Clip ? FMusic::Load(Clip->File) : nullptr;
+	UE_CLOG(Clip && !Words, LogMercatorEars, Warning, TEXT("cannot play %s. Has git lfs loaded it?"), *Clip->File);
+	UE_LOG(LogMercatorEars, Display, TEXT("RADIO %s from %.1f s: %s"), Words ? TEXT("spoken") : TEXT("only written"), V.Talk.Gone, *Yard->Traffic.Words(V));
+	FLoudspeaker::Give(Words, 1);
+	Voice->SetFloatParameter(TEXT("TalkFrom"), float(V.Talk.Gone));
+	Voice->SetTriggerParameter(TEXT("Speak"));
 }
 
 void AMercatorEars::Finish()
@@ -315,13 +335,22 @@ void AMercatorEars::Record(double Seconds)
 		return;
 	if (Scene >= 0)
 		UAudioMixerBlueprintLibrary::StopRecordingOutputToAnyPath(this, EAudioRecordingExportType::WavFile, Moments[Scene].Name, Folder);
-	if (++Scene >= UE_ARRAY_COUNT(Moments))
+	// -Moments=8+10 only these
+	FString Only;
+	TArray<FString> Numbers;
+	if (FParse::Value(FCommandLine::Get(), TEXT("Moments="), Only))
+		Only.ParseIntoArray(Numbers, TEXT("+"));
+	auto IsWanted = [&](const FMoment& One) { return Numbers.IsEmpty() || Numbers.ContainsByPredicate([&](const FString& N) { return FString(One.Name).StartsWith(N + TEXT("-")); }); };
+	do
+		++Scene;
+	while (Scene < UE_ARRAY_COUNT(Moments) && !IsWanted(Moments[Scene]));
+	if (Scene >= UE_ARRAY_COUNT(Moments))
 	{
 		Finish();
 		return;
 	}
 	const FMoment& M = Moments[Scene];
-	AMercatorBlocks* Found = Yard->Skip(TEXT("Hauler 1"), M.Stage, M.After);
+	AMercatorBlocks* Found = Yard->Skip(TEXT("Hauler Heron"), M.Stage, M.After);
 	Yard->Chosen = Found;
 	Sound.Forget();  // a jump in time makes no noise
 	if (Ship != INDEX_NONE)

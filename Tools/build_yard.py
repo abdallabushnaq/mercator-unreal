@@ -255,6 +255,7 @@ def block_material():
         EAL.delete_asset(path)
     m = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Block", "/Game/Materials", unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("used_with_nanite", True)
     colour = MEL.create_material_expression(m, unreal.MaterialExpressionPerInstanceCustomData3Vector, -400, 0)
     colour.set_editor_property("const_default_value", unreal.LinearColor(.10, .09, .08))
     shine = MEL.create_material_expression(m, unreal.MaterialExpressionPerInstanceCustomData, -600, 300)
@@ -542,11 +543,24 @@ def path_looks():
     level.finish(m)
 
     letter_picture()
+    painted_look()
     for name, over in (("M_PathText", False), ("M_MapText", True)):  # nothing hides the names on the map
         # The smoothing over several pictures does not know how a text moves and would smear it, so it comes after that; its edges are smooth by themselves.
         # Nothing can hide what is drawn so late, so the texts of the ways stay before it
         late = {"translucency_pass": unreal.MaterialTranslucencyPass.MTP_AFTER_MOTION_BLUR} if over else {}
         text_look(name, disable_depth_test=over, **{**flat, **late})
+
+
+def painted_look():
+    """Letters on a plate: lit like paint, and weakly from inside, with a sharp edge."""
+    m = level.new_material("M_Painted", blend_mode=unreal.BlendMode.BLEND_MASKED)
+    font = level.node(m, "FontSampleParameter", font=existing("/Engine/EngineFonts/RobotoDistanceField"), font_texture_page=0, parameter_name="Font")
+    colour = level.node(m, "VertexColor")
+    level.end(colour, "BASE_COLOR")
+    level.end(level.custom(m, "return C * 0.6;", {"C": (colour, "")}, "FLOAT3"), "EMISSIVE_COLOR")  # a weak lamp inside: readable on the dark side too
+    level.end(level.node(m, "Constant", r=0.55), "ROUGHNESS")
+    level.end(font, "OPACITY_MASK", "A")
+    level.finish(m)
 
 
 def text_look(name, **flat):

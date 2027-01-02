@@ -691,7 +691,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 				P.Type = Catalogue.Find(TEXT("passage"));
 		Put(TEXT("passage"), Ship - 2, Edge, -2, FIntVector(4));
 		Put(TEXT("docking_port"), Ship - 2, Edge + Cell, -2, FIntVector(4, 2, 4));
-		A.Berths.Add({FIntVector(Ship, Side * (Edge + 6), 0), Side});
+		A.Berths.Add({FIntVector(Ship, Side * (Edge + 6), 0), Side, FVector(Pier, Side * (Edge + (PierCells - 0.5) * Cell), 2 + Railed)});
 		// tugs stand on the pier between the crane and the lamps, not too near to each other: four, so that every side of a ship can have one
 		const int32 Lit[] = {2, PierCells / 2 + 1, PierCells - 2};
 		TArray<int32> Possible, Nests;
@@ -727,7 +727,7 @@ FAssembly FFactory::Station(const FStationPlan& Plan) const
 		// lamps along the pier, all of them shine on the ship
 		for (const int32 I : Lit)
 			Put(TEXT("flood_light"), Pier - 1, Edge + I * Cell + 1, 2 + Railed, FIntVector(1, 1, 3)).Aim = FVector(Ship - Pier, 0, -5);
-		Put(TEXT("position_lamp"), Pier - 1, Edge + (PierCells - 1) * Cell, 2 + Railed, FIntVector(1));
+		Put(TEXT("position_lamp"), Pier + 1, Edge + PierCells * Cell - 1, 2 + Railed, FIntVector(1));  // in the corner, beside the number of the dock
 	}
 
 	// the bridge is a control tower: on the first free place above the way to the docks, from there one sees every ship

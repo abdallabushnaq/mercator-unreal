@@ -94,7 +94,7 @@ bool FPushTest::RunTest(const FString&)
 	{
 		// after many pushes the line still begins where the ship began, and has no gap
 		FTraffic Often = Yard;
-		const int32 I = Often.Ships.IndexOfByPredicate([](const FVoyage& V) { return V.Name == TEXT("Courier 1"); });
+		const int32 I = Often.Ships.IndexOfByPredicate([](const FVoyage& V) { return V.Name == TEXT("Courier Swift"); });
 		Often.Skip(I, EStage::Backing, 5);
 		for (int32 K = 0; K < 8; ++K)
 		{
@@ -113,7 +113,7 @@ bool FPushTest::RunTest(const FString&)
 	}
 	struct FMoment { EStage Stage; double After; FString Name, Lost; double Longer = 0; };
 	TArray<FMoment> Moments;
-	for (const TCHAR* Name : {TEXT("Hauler 1"), TEXT("Heavy hauler 1"), TEXT("Courier 1")})
+	for (const TCHAR* Name : {TEXT("Hauler Heron"), TEXT("Heavy hauler Albatross"), TEXT("Courier Swift")})
 		for (const TPair<EStage, double>& M : TArray<TPair<EStage, double>>{{EStage::Backing, 5}, {EStage::Backing, 40}, {EStage::Leaving, 20}, {EStage::Burning, 20}, {EStage::Braking, 60}, {EStage::Arriving, 40}, {EStage::Berthing, 10}, {EStage::Berthing, 70}, {EStage::Pulling, 5}, {EStage::Pushing, 6}, {EStage::Letting, 1}, {EStage::Grabbing, 0}})
 			Moments.Add({M.Key, M.Value, Name});
 	ParallelFor(Moments.Num(), [&](int32 N)

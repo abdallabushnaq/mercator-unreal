@@ -12,7 +12,7 @@ OK = unreal.MetaSoundBuilderResult.SUCCEEDED
 LOW, HIGH, BAND = 0, 1, 2  # of a biquad filter
 PINK, WHITE = 0, 1
 # the mix: how loud every noise is beside the others
-LOUD = {"vents": .5, "reactor": .075, "pumps": .3, "drive": .6, "gas": .36, "valve": .30, "groan": .42, "tug": 2.4, "container recorded": .8, "container": 1.1, "claws": 1.35, "latch": .77, "hit": .55, "music": .155}
+LOUD = {"vents": .5, "reactor": .075, "pumps": .3, "drive": .6, "gas": .36, "valve": .30, "groan": .42, "tug": 2.4, "container recorded": .8, "container": 1.1, "claws": 1.35, "latch": .77, "hit": .55, "music": .155, "talk": .9}
 
 b, on_play, on_finished, speakers, result = SUB.create_source_builder("Ship", unreal.MetaSoundOutputAudioFormat.STEREO, False)
 if result != OK:
@@ -158,7 +158,9 @@ for side in range(2):
 
 # the loudspeaker in the cabin, our own node Source/MercatorUnreal/MusicNode.cpp; the files sound like a small loudspeaker already
 music = times(node(("Mercator", "Music", "Audio"), "Audio", Trigger=moment("Tune"), From=number("MusicFrom", 0.0, 0)), number("Music", 1.0, 2.0))
-steady = mix((hum, LOUD["reactor"]), (pumps, LOUD["pumps"]), (music, LOUD["music"]))
+# the radio, the same node on another channel: it has no slow beginning. Never into the room: everybody has a microphone at the mouth and hears it in a headset
+talk = times(node(("Mercator", "Music", "Audio"), "Audio", Trigger=moment("Speak"), From=number("TalkFrom", 0.0, 0), Channel=1), number("Talk", 1.0))
+steady = mix((talk, LOUD["talk"]), (hum, LOUD["reactor"]), (pumps, LOUD["pumps"]), (music, LOUD["music"]))
 events = mix((valve, LOUD["valve"]), (groan, LOUD["groan"]), (dock, 1.0), (blow, LOUD["hit"]))
 # the room, our own node, Source/MercatorUnreal/ShipRoom.h: what is short gets its whole hall, what goes on for ever only a little, or it would all become mud
 _, air, engine, stream = sides[0]

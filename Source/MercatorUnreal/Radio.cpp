@@ -48,16 +48,16 @@ TSharedPtr<const FMusic, ESPMode::ThreadSafe> FMusic::Load(const FString& File)
 }
 
 static FCriticalSection Door;
-static TSharedPtr<const FMusic, ESPMode::ThreadSafe> Given;
+static TSharedPtr<const FMusic, ESPMode::ThreadSafe> Given[FLoudspeaker::Channels];
 
-void FLoudspeaker::Give(const TSharedPtr<const FMusic, ESPMode::ThreadSafe>& Music)
+void FLoudspeaker::Give(const TSharedPtr<const FMusic, ESPMode::ThreadSafe>& Music, int32 Channel)
 {
 	FScopeLock Lock(&Door);
-	Given = Music;
+	Given[Channel] = Music;
 }
 
-TSharedPtr<const FMusic, ESPMode::ThreadSafe> FLoudspeaker::Take()
+TSharedPtr<const FMusic, ESPMode::ThreadSafe> FLoudspeaker::Take(int32 Channel)
 {
 	FScopeLock Lock(&Door);
-	return Given;
+	return Given[FMath::Clamp(Channel, 0, Channels - 1)];
 }
