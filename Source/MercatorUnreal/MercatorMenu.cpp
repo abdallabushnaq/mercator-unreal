@@ -5,6 +5,7 @@
 #include "Engine/Font.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -32,10 +33,46 @@ static bool IsRecorded()
 
 TArray<FKeyText> AMercatorHUD::Keys() const { return FKeyMap::Common(); }
 
+void AMercatorHUD::UseScreen()
+{
+	UGameUserSettings* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+	FString Size;
+	if (!Settings || GIsEditor || IsRecorded() || FParse::Param(FCommandLine::Get(), TEXT("ForceRes")) || FParse::Param(FCommandLine::Get(), TEXT("Windowed")) || FParse::Value(FCommandLine::Get(), TEXT("ResX="), Size))
+		return;
+	// without a frame and as large as the screen: changing to another program stays quick, and the sharpness does what a smaller resolution would
+	Settings->SetFullscreenMode(Chosen.IsFull() ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+	Settings->SetScreenResolution(Chosen.IsFull() ? Settings->GetDesktopResolution() : Chosen.Window);
+	Settings->ApplyResolutionSettings(false);
+}
+
+FScreenChoice AMercatorHUD::ScreenNow() const
+{
+	const FViewport* V = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+	if (!V || IsRecorded())
+		return Chosen;
+	FScreenChoice Now;
+	if (V->GetWindowMode() == EWindowMode::Windowed)
+		Now.Window = V->GetSizeXY();
+	return Now;
+}
+
+void AMercatorHUD::SaveVideo() const
+{
+	if (!IsRecorded())
+		FFileHelper::SaveStringToFile(Video.Text() + Chosen.Text(), *SettingsFile());
+}
+
 void AMercatorHUD::LoadVideo()
 {
 	Engine = Scalability::GetQualityLevels();
 	FString Text;
+	if (FFileHelper::LoadFileToString(Text, *SettingsFile(), FFileHelper::EHashOptions::None, FILEREAD_Silent))
+		Chosen = FScreenChoice::Read(Text);
+	// -Screen=full or -Screen=1600x900 only for this time
+	if (FParse::Value(FCommandLine::Get(), TEXT("-Screen="), Text))
+		Chosen = FScreenChoice::Read(TEXT("Screen=") + Text);
+	UseScreen();
+	Text.Empty();
 	// -Video=Shadows=0+Light=1 is for measuring: it is not saved
 	if (FParse::Value(FCommandLine::Get(), TEXT("Video="), Text))
 	{
@@ -128,15 +165,20 @@ void AMercatorHUD::PostRender()
 	if (const double Now = FPlatformTime::Seconds(); !IsRecorded() && Now - Told > 5)
 	{
 		if (Told > 0)
-			UE_LOG(LogTemp, Display, TEXT("SPEED %.0f frames per second. Milliseconds: game %.1f, drawing %.1f, graphics card %.1f. Window %.0f x %.0f%s. %s"), PerSecond, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
-				FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), Canvas ? Canvas->SizeX : 0.0, Canvas ? Canvas->SizeY : 0.0, FApp::HasFocus() ? TEXT("") : TEXT(", not in front"), *Video.Text().Replace(TEXT("\n"), TEXT(" ")));
+			UE_LOG(LogTemp, Display, TEXT("SPEED %.0f frames per second. Milliseconds: game %.1f, drawing %.1f, graphics card %.1f. %s %.0f x %.0f%s. %s"), PerSecond, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
+				FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), ScreenNow().IsFull() ? TEXT("Full screen") : TEXT("Window"), Canvas ? Canvas->SizeX : 0.0, Canvas ? Canvas->SizeY : 0.0, FApp::HasFocus() ? TEXT("") : TEXT(", not in front"), *Video.Text().Replace(TEXT("\n"), TEXT(" ")));
 		Told = Now;
 	}
-	// -Then=Shadows=3+Light=3 or -Then=best: changes the settings three seconds after the start, like a player who clicks
+	// -Then=Shadows=3+Light=3 or -Then=best: changes the settings three seconds after the start, like a player who clicks; -Then=exit leaves the game
 	static bool bThen = false;
 	if (FString Text; !bThen && GetWorld()->GetRealTimeSeconds() > 3 && FParse::Value(FCommandLine::Get(), TEXT("Then="), Text))
 	{
 		bThen = true;
+		if (Text == TEXT("exit"))
+		{
+			PlayerOwner->ConsoleCommand(TEXT("quit"));
+			return;
+		}
 		const int32 P = FVideo::PresetNames().IndexOfByPredicate([&](const TCHAR* N) { return Text == N; });
 		Video = FVideo::Read(Text.Replace(TEXT("+"), TEXT("\n")));
 		if (P != INDEX_NONE)
@@ -189,7 +231,7 @@ void AMercatorHUD::DrawMenu()
 	const double Pad = 18 * Scale, Head = 62 * Scale, Unit = 84 * Scale, Row = 54 * Scale;
 	const TArray<FVideo::FItem>& Items = FVideo::All();
 	// the keyboard is in the middle. The settings are at the left edge, so one sees what they change
-	const FVector2D Size = Page == 0 ? FVector2D(FKeyMap::Wide * Unit + 2 * Pad, Head + FKeyMap::High * Unit + 92 * Scale) : FVector2D(690 * Scale, Head + (bAdvanced ? Items.Num() + 1 : 1) * Row + 196 * Scale);
+	const FVector2D Size = Page == 0 ? FVector2D(FKeyMap::Wide * Unit + 2 * Pad, Head + FKeyMap::High * Unit + 92 * Scale) : FVector2D(690 * Scale, Head + ((bAdvanced ? Items.Num() + 1 : 1) + (GIsEditor ? 0 : 1)) * Row + 196 * Scale);
 	const double Top = (2 * FStatusBar::Edge + FStatusBar::Height) * FMath::Max(0.8, Canvas->ClipY / 1080.0);
 	const FVector2D At = Page == 0 ? FVector2D((Canvas->ClipX - Size.X) / 2, FMath::Max(Top, (Canvas->ClipY - Size.Y) / 2)) : FVector2D(FStatusBar::Edge * Scale, Top);
 	MenuBox = FBox2D(At, At + Size);
@@ -215,6 +257,13 @@ void AMercatorHUD::DrawMenu()
 		Open(false);
 		return;
 	}
+	// in the editor its own Stop does that
+	if (const FString Exit = TEXT("Exit the game"); !GIsEditor)
+		if (const double W = Wide(Exit, Small) + 24 * Scale; Button(Box(At.X + Size.X - Pad - CloseWide - 6 * Scale - W, At.Y + 16 * Scale, W, 28 * Scale), Exit, Small, false))
+		{
+			PlayerOwner->ConsoleCommand(TEXT("quit"));
+			return;
+		}
 	const FVector2D From = At + FVector2D(Pad, Head);
 
 	if (Page == 0)
@@ -287,6 +336,25 @@ void AMercatorHUD::DrawMenu()
 	};
 	FVideo Wanted = Video;
 	double Y = From.Y;
+	if (!GIsEditor)
+	{
+		const UGameUserSettings* Settings = GEngine->GetGameUserSettings();
+		TArray<FIntPoint> Sizes = FScreenChoice::Windows(IsRecorded() || !Settings ? FIntPoint(2560, 1440) : Settings->GetDesktopResolution());
+		Sizes.Insert(FIntPoint::ZeroValue, 0);
+		TArray<FString> Names;
+		for (const FIntPoint& S : Sizes)
+			Names.Add(S.X ? FScreenChoice::Name(S) : FString(TEXT("full screen")));
+		TArray<const TCHAR*> Options;
+		for (const FString& N : Names)
+			Options.Add(*N);
+		if (const int32 O = Choose(Y, TEXT("Window"), TEXT("the next start is the same"), Options, Sizes.IndexOfByKey(ScreenNow().Window)); O != INDEX_NONE)
+		{
+			Chosen.Window = Sizes[O];
+			UseScreen();
+			SaveVideo();
+		}
+		Y += Row;
+	}
 	if (const int32 P = Choose(Y, TEXT("All together"), Video.Preset() == INDEX_NONE ? TEXT("your own choice") : TEXT("from fast to best"), FVideo::PresetNames(), Video.Preset()); P != INDEX_NONE)
 		Wanted.Take(P);
 	Y += Row;
@@ -324,7 +392,6 @@ void AMercatorHUD::DrawMenu()
 	{
 		Video = Wanted;
 		UseVideo();
-		if (!IsRecorded())
-			FFileHelper::SaveStringToFile(Video.Text(), *SettingsFile());
+		SaveVideo();
 	}
 }

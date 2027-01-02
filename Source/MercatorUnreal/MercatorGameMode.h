@@ -142,6 +142,12 @@ protected:
 	int32 Page = 0;
 	FBox2D MenuBox = FBox2D(ForceInit);
 	FVideo Video;
+	FScreenChoice Chosen;
+	/** Makes the window as it is chosen. Only without the editor, and not when the command line says how large it is. */
+	void UseScreen();
+	/** What it is now: F11 changes it too. */
+	FScreenChoice ScreenNow() const;
+	void SaveVideo() const;
 	/** The quality that the engine had before ours. */
 	Scalability::FQualityLevels Engine;
 

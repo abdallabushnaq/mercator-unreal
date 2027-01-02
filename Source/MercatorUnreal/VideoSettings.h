@@ -87,3 +87,36 @@ struct FVideo
 		return V;
 	}
 };
+
+/** How the game starts: on the full screen, or in a window of some size. It stays out of the presets, because it is no question of speed. */
+struct FScreenChoice
+{
+	/** Zero is the full screen. */
+	FIntPoint Window = FIntPoint::ZeroValue;
+	bool IsFull() const { return Window.X <= 0; }
+
+	/** The windows that fit on this screen with their frame: the four largest. */
+	static TArray<FIntPoint> Windows(const FIntPoint& Screen)
+	{
+		TArray<FIntPoint> Sizes;
+		for (const FIntPoint& S : {FIntPoint(1280, 720), FIntPoint(1600, 900), FIntPoint(1920, 1080), FIntPoint(2560, 1440), FIntPoint(3200, 1800), FIntPoint(3840, 2160)})
+			if (S.X < Screen.X && S.Y < Screen.Y)
+				Sizes.Add(S);
+		while (Sizes.Num() > 4)
+			Sizes.RemoveAt(0);
+		return Sizes;
+	}
+	static FString Name(const FIntPoint& Size) { return Size.X <= 0 ? FString(TEXT("full")) : FString::Printf(TEXT("%dx%d"), Size.X, Size.Y); }
+	FString Text() const { return TEXT("Screen=") + Name(Window) + TEXT("\n"); }
+	/** A window that is not possible is the full screen. */
+	static FScreenChoice Read(const FString& Text)
+	{
+		FScreenChoice C;
+		TArray<FString> Lines;
+		Text.ParseIntoArrayLines(Lines);
+		for (const FString& L : Lines)
+			if (FString Id, Size, X, Y; L.Split(TEXT("="), &Id, &Size) && Id == TEXT("Screen"))
+				C.Window = Size.Split(TEXT("x"), &X, &Y) && X.IsNumeric() && Y.IsNumeric() && FCString::Atoi(*X) >= 640 && FCString::Atoi(*Y) >= 360 ? FIntPoint(FCString::Atoi(*X), FCString::Atoi(*Y)) : FIntPoint::ZeroValue;
+		return C;
+	}
+};
