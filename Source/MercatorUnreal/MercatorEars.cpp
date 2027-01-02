@@ -92,6 +92,7 @@ void AMercatorEars::Tick(float DeltaSeconds)
 	Clock += Seconds;
 	const int32 Wanted = bOn ? Yard->ShipOf(Yard->Chosen.Get()) : INDEX_NONE;
 	const bool bHeard = Wanted != INDEX_NONE && Wanted == Ship && !Yard->Traffic.Ships[Ship].IsAway() && GetActorTimeDilation() < 1.5;  // in fast time it would only be a mess
+	bHears = bHeard;
 	Volume = FMath::FInterpConstantTo(Volume, bHeard ? 1.0 : 0.0, Seconds, 2.5);
 	if (Ship != Wanted && Volume <= 0)
 	{
@@ -184,6 +185,17 @@ void AMercatorEars::Tick(float DeltaSeconds)
 		Tell(TEXT("bang"), Sound.Bang);
 	}
 	Once(TEXT("Bang"), TEXT("BangForce"), Sound.Bang);
+}
+
+FString AMercatorEars::Song() const
+{
+	if (!bHears || CVarMusic.GetValueOnGameThread() <= 0)
+		return FString();
+	const FRadio::FNow Now = Radio.Now(Ship, Clock);
+	if (!Now.Track || Now.From > Now.Track->Seconds)
+		return FString();
+	const FRadio::FAlbum* Album = Radio.Albums.FindByPredicate([&](const FRadio::FAlbum& A) { return Now.Track >= A.Tracks.GetData() && Now.Track < A.Tracks.GetData() + A.Tracks.Num(); });
+	return FString::Printf(TEXT("%s    %s    %s / %s"), *Now.Track->Title, Album ? *Album->Name : TEXT(""), *FStatusBar::Minutes(Now.From), *FStatusBar::Minutes(Now.Track->Seconds));
 }
 
 void AMercatorEars::PlayMusic(double Seconds)

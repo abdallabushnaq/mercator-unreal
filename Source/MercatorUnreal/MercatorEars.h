@@ -19,6 +19,8 @@ public:
 	/** Something hit this ship. */
 	void Hit(const class AMercatorBlocks* Ship, double Speed);
 	bool bOn = true;
+	/** The title that the crew of the chosen ship hears now, its album and how far it is. Empty when one hears none. */
+	FString Song() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -33,6 +35,7 @@ private:
 	int32 Ship = INDEX_NONE;
 	FVector Crew = FVector::ZeroVector;
 	double Volume = 0;
+	bool bHears = false;
 	/** Half of the length of this ship, and how fast it turned in the last frame. */
 	double HalfShip = 0, Spin = 0;
 

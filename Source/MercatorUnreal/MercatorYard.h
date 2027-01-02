@@ -171,6 +171,9 @@ public:
 	bool IsAway(const AMercatorBlocks* Ship) const { const int32 I = Flying.IndexOfByKey(Ship); return I != INDEX_NONE && Traffic.Ships[I].IsAway(); }
 	/** Its number in the traffic, INDEX_NONE for a station or nothing. */
 	int32 ShipOf(const AMercatorBlocks* Ship) const { return Ship ? Flying.IndexOfByKey(Ship) : INDEX_NONE; }
+	/** Ships that are at the docks of this station now, and the people who live there. */
+	int32 DockedAt(int32 Port) const;
+	int32 PeopleOf(int32 Port) const { return People.IsValidIndex(Port) ? People[Port] : 0; }
 	/** On the map: the ship or station whose sign is near this place of the picture. */
 	AMercatorBlocks* OnMap(const APlayerController& Player, const FVector2D& Mouse, double Near) const;
 	/** Ways and arrows: 1 drawn, 0 not. */
@@ -254,6 +257,7 @@ private:
 	TArray<AMercatorMap::FThing> Rocks;
 	/** The second line of the text of a station while nothing happens. */
 	TArray<FString> Plain;
+	TArray<int32> People;
 	/** Cargo tugs that work, each with its container, its flames and its lamps. */
 	void DrawTugs();
 	UPROPERTY()
@@ -287,6 +291,7 @@ public:
 
 protected:
 	virtual FString Help() const override;
+	virtual FNews News() const override;
 };
 
 UCLASS()
