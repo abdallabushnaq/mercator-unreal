@@ -1,0 +1,67 @@
+# Fuel tank
+
+Deuterium for drive and reactor. A few kilograms are enough for a whole voyage.
+
+No. 13, 6 t. To build it takes 187 MWh and 206 hours of work.
+
+```mermaid
+flowchart LR
+  it{{"Fuel tank"}}
+  p_tank("Tank shell")
+  carbon_fibre["Carbon fibre"]
+  plastics["Plastics"]
+  carbon["Carbon"]
+  dark(["Dark rock"])
+  dark --> carbon
+  carbon --> plastics
+  hydrogen["Hydrogen"]
+  water["Water"]
+  dark --> water
+  water --> hydrogen
+  hydrogen --> plastics
+  plastics --> carbon_fibre
+  carbon_fibre --> p_tank
+  plastics --> p_tank
+  aluminium["Aluminium"]
+  dark --> aluminium
+  aluminium --> p_tank
+  p_tank -- "4,200 kg" --> it
+  p_frame("Frame")
+  magnesium["Magnesium alloy"]
+  dark --> magnesium
+  magnesium --> p_frame
+  steel["Steel"]
+  metal(["Metal rock"])
+  metal --> steel
+  steel --> p_frame
+  p_frame -- "600 kg" --> it
+  p_cooler("Heat exchanger")
+  nickel_alloy["Heat-proof alloy"]
+  metal --> nickel_alloy
+  nickel_alloy --> p_cooler
+  steel --> p_cooler
+  p_cooler -- "480 kg" --> it
+  p_pipe("Pipes and valves")
+  steel --> p_pipe
+  aluminium --> p_pipe
+  plastics --> p_pipe
+  p_pipe -- "420 kg" --> it
+  p_motor("Motors, pumps, turbines")
+  steel --> p_motor
+  aluminium --> p_motor
+  nickel_alloy --> p_motor
+  p_motor -- "180 kg" --> it
+  p_electronics("Electronics and sensors")
+  plastics --> p_electronics
+  aluminium --> p_electronics
+  glass["Glass"]
+  dark --> glass
+  glass --> p_electronics
+  p_electronics -- "120 kg" --> it
+```
+
+Dotted is what it needs to run. Materials that are less than a tenth of a part are left out.
+
+[All components](README.md), [what everything is made of](../resources.md)
+
+Written by `python Tools/resources.py write` from `Data/resources.json`, do not change it by hand.

@@ -3,6 +3,7 @@
 It follows from [AXIOMS.md](AXIOMS.md). **Decided:** one container size; a main drive made of several equal engines, with which the ship turns
 around to brake; fusion heats water for this drive; living parts of a station turn to give weight; ships have everything that a crew needs for weeks.
 Everything else, and every number, is **proposed**.
+What they are made of and what it costs to build them is in [docs/resources.md](docs/resources.md).
 
 ## One grid
 
@@ -13,10 +14,10 @@ dock. Large things consist of several equal components: a bigger ship has more e
 ## How a hauler flies
 
 1. **Leave.** An arm of the station lets the ship go. Only thrusters burn. After 1 km the ship is out of the traffic, after 10 km the drive may start.
-2. **Speed up** with the main drive to 10 km/s, for 15 hours.
-3. **Drift.** The drive is off, everything floats. The reactor splits water into hydrogen and oxygen for the thrusters.
-4. **Turn around** with the thrusters.
-5. **Brake** with the same drive, for 12 hours. The ship is lighter now.
+2. **Speed up** with the main drive. To the next station, 10,000 km away, this takes almost 2 hours and reaches 1.5 km/s.
+3. **Turn around** halfway with the thrusters.
+4. **Brake** with the same drive, for almost 2 hours. The ship is a little lighter now.
+5. **Drift** only on very long journeys: full tanks are enough for 10 km/s, then the drive is off and everything floats.
 6. **Arrive.** The drive stops 10 km before the station, the thrusters do the rest.
 
 **Why not start the drive after 1 km?** The jet of a hauler carries 12 GW. At 1 km it would still hit with about 120 kW/m², 90 times the sunlight at Earth.
@@ -30,9 +31,13 @@ times weaker. The ship also never points the jet at a station, and people go ins
 | Cargo, 50 t in every container | 1000 t | 0 |
 | Water for the drive | 940 t | 450 t |
 | Acceleration | 0.017 to 0.026 g | 0.036 to 0.054 g |
-| 1 million km, a near neighbour | 1.7 days | 1.4 days |
-| 5 million km, half across the group | 6.4 days | 6.1 days |
-| 10 million km, from edge to edge | 12.1 days | 11.8 days |
+| 10,000 km, to the next station | 4 hours | 3 hours |
+| 190,000 km, from edge to edge of the group | 16 hours | 12 hours |
+| 270,000 km, from corner to corner | 20 hours | 15 hours |
+| 1 million km, a journey with full tanks | 1.7 days | 1.5 days |
+
+*Decided 2027-01-02, not built yet:* today the tanks are made for 1 million km. They will be enough for one way from corner to corner of the group, that is six tanks instead of eight. This is done
+together with the places of the stations (ticket 25). To the next station a loaded hauler needs only 124 t, see [docs/resources.md](docs/resources.md).
 
 Assumed: 12 engines with 1 GW each in the jet, exhaust speed 50 km/s, 1 % of the power stays as heat, 0.1 % leaves as hard radiation, radiators at 1500 K.
 

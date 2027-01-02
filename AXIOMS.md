@@ -15,17 +15,26 @@ Models, stations, economy and stories follow from these rules. If something in t
 4. **Openness is an institution.** *Proposed, follows from 3.* Stations let inspectors in and publish their stocks, ships and needs.
    To hide something is the real offence, and trust is worth money: who is open gets better credit and better contracts.
 5. **The stage is the asteroid belt.** *Decided for now.* Each station works on an asteroid, and what it produces depends on that asteroid.
-   *Proposed:* about a million people in about 220 stations, in the inner part of the belt, where the sun has 21 % of its strength at Earth.
+   *Proposed:* about a million people in 400 stations, in the inner part of the belt, where the sun has 21 % of its strength at Earth.
    The kinds of asteroids:
    - dark, rich in carbon: water, carbon, nitrogen compounds, and from them propellant, plastics and fertilizer
    - stony: silicates for glass, ceramics and electronics, some iron and magnesium
    - metallic: iron, nickel, cobalt and precious metals
-6. **People settle close together.** *Decided.* The stations are one neighbourhood, so that help and trade do not take long. Over the generations
-   people will spread through the whole belt, but not with 200 stations. *Proposed:* the group is 10 million km wide, the next neighbour
-   is about 1 million km away.
-7. **The neighbourhood is one broken asteroid.** *Decided 2026-12-31.* Natural asteroids are usually far apart and drift away from each other. These ones are the
-   pieces of a larger one that broke, and still drift close together. People came because they were already there. A piece is about 2 km large and weighs
-   about 8 billion tonnes, so nobody pushes it anywhere.
+6. **People settle close together.** *Decided.* The stations are one neighbourhood, so that help and trade do not take long. *Decided 2027-01-02:* the next
+   neighbour is about 10,000 km away. 20 x 20 stations are then 190,000 km wide, half of the way from Earth to the Moon. A loaded hauler needs about 4 hours to
+   the next station and 20 hours from corner to corner. The pattern is loose, not a strict grid. Over the generations people will spread through the whole belt.
+7. **Big asteroids in the middle, small ones around them.** *Decided 2027-01-02.* Natural asteroids are usually far apart and drift away from each other. Here some really big ones
+   were already close together. People only had to steady their orbits and correct their courses to each other. Then they brought smaller asteroids, and those
+   adapt to the big ones.
+   - *Proposed:* the big ones are pieces of one larger asteroid that broke. There are about ten, up to 10 km large, a trillion tonnes each. Nobody can push such a one far:
+     a change of 1 m/s takes 100 engines 8 years.
+   - *Proposed:* a small one is about 2 km large and weighs about 8 billion tonnes. Holding its place in the group takes a push of at most 8 m/s: 4 years with the 12 engines of a hauler.
+     Bringing it from farther away takes more, so people chose those that came by slowly.
+   - *Proposed:* **the group turns like a wheel.** All asteroids need the same 3.3 years around the sun, so nobody overtakes anybody. Each orbit is a little oval and a little tilted, and
+     so each one circles around the middle of the group once in this time. The distances stay the same. Jupiter disturbs this a little, and people correct it.
+     How much is not calculated yet.
+   - Closer than about 1000 km the weight of small asteroids would disturb the others, near the big ones about 2000 km.
+
    Space between the stations is still empty: from one you see the next only as a point of light.
 
 ## The economy
@@ -34,11 +43,11 @@ Models, stations, economy and stories follow from these rules. If something in t
 9. **No tricks.** *Decided.* Every rule has a counterpart in real life, and the player follows the same rules as everybody.
 10. **Trade lives on differences between places.** *Decided.* Every station is good at something and lacks something else.
 11. **People can starve, but rarely.** *Decided.* A ship can arrive in time to save them. *Proposed:* help from a neighbour needs
-    about two days, from the other edge of the group less than two weeks. Every station keeps food for longer than that.
+    a few hours, from the other end of the group a day. So one failed harvest is no danger. People starve only when many stations fail at once, or when nobody can give or pay.
 12. **Food grows in closed greenhouses.** *Proposed.* A harvest fails because a pump, a lamp or a crop fails. So famine and trade in spare
     parts are the same story.
-13. **News is fast, cargo is slow.** *Decided.* Everybody knows all prices by radio, which needs half a minute
-    across the whole group. Nobody knows what the price will be when the ship arrives. That is the risk a trader is paid for.
+13. **News is fast, cargo is slow.** *Decided.* Everybody knows all prices by radio, which needs one second
+    across the whole group. Cargo needs hours. Nobody knows what the price will be when the ship arrives. That is the risk a trader is paid for.
 
 ## Ships and stations
 
