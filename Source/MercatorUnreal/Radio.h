@@ -95,6 +95,44 @@ struct FMusic
 	}
 };
 
+/** How loud a recording is at every moment, to draw the voice of somebody who talks. */
+struct FWave
+{
+	static constexpr double PerSecond = 25;
+	/** So many bars, the newest sound in the middle: it runs to both sides. */
+	static constexpr int32 Bars = 9;
+	/** Its size on the screen, in points. */
+	static constexpr double Wide = Bars * 4, High = 18;
+	/** From 0 to 1, the loudest moment is 1. */
+	TArray<float> Loud;
+
+	static FWave Of(const FMusic& Music)
+	{
+		FWave W;
+		const int32 Step = FMath::Max(1, FMath::RoundToInt(Music.Rate / PerSecond));
+		float Most = 0;
+		for (int32 From = 0; From < Music.Samples.Num(); From += Step)
+		{
+			const int32 To = FMath::Min(From + Step, Music.Samples.Num());
+			double Sum = 0;
+			for (int32 I = From; I < To; ++I)
+				Sum += FMath::Square(Music.Samples[I] / 32768.0);
+			Most = FMath::Max(Most, W.Loud.Add_GetRef(float(FMath::Sqrt(Sum / (To - From)))));
+		}
+		for (float& L : W.Loud)
+			L = Most > 0 ? L / Most : 0;
+		return W;
+	}
+	/** Nothing before its beginning and after its end. */
+	float At(double Seconds) const
+	{
+		const int32 I = FMath::FloorToInt32(Seconds * PerSecond);
+		return Loud.IsValidIndex(I) ? Loud[I] : 0;
+	}
+	/** This bar, when the recording has been running for so many seconds. */
+	float Bar(int32 I, double Gone) const { return At(Gone - FMath::Abs(I - Bars / 2) / PerSecond); }
+};
+
 /** Gives a track from the game to the sound, which runs at its own time. Channel 0 is the music, 1 is what is said on the radio. */
 struct FLoudspeaker
 {

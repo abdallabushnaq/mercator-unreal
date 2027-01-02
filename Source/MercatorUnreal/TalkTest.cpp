@@ -50,6 +50,7 @@ bool FTalkTest::RunTest(const FString&)
 		Before.Add(Traffic.Ships[I].Stage);
 	}
 	double Height = 0;
+	int32 Asked = 0, Early = 0;
 	int32 Numbered = 0, Silent = 0;
 	TSet<FString> Wanted;
 	int32 Twice = 0, Together = 0, Wrong = 0, Said = 0;
@@ -66,7 +67,7 @@ bool FTalkTest::RunTest(const FString&)
 			if (V.Stage != Before[I])
 			{
 				if (V.Stage == EStage::Held && Before[I] == EStage::Waiting)
-					TestTrue(V.Name + " leaves only with permission", V.Talk.Heard(ECall::MayLeave) && V.Talk.Heard(ECall::ReadyForArm));
+					TestTrue(V.Name + " leaves only with permission, and when all tugs are at home", !Traffic.HasTugs(V) && V.Talk.Heard(ECall::MayLeave) && V.Talk.Heard(ECall::ReadyForArm));
 				if (V.Stage == EStage::Burning)
 					TestTrue(V.Name + " starts its drive only with permission", V.Talk.Heard(ECall::MayDrive));
 				if (V.Stage == EStage::Arriving)
@@ -109,6 +110,11 @@ bool FTalkTest::RunTest(const FString&)
 			if (V.Talk.Call == ECall::AskDock)
 				TestTrue("so far is it: " + Text, FMath::Abs(FVector::Dist(V.Flight.Position, Traffic.Ports[V.Port].At) / 1000 - V.Talk.Away) <= 0.51);
 			TestTrue("its own dock: " + Text, Traffic.Ports[V.Port].Berths.IsValidIndex(V.Berth) && (!Text.Contains(TEXT("dock ")) || Text.Contains(TEXT("dock ") + FTalkBook::Spell(V.Berth + 1)) || Text.Contains(TEXT("a dock"))));
+			if (V.Talk.Call == ECall::AskLeave)
+			{
+				++Asked;
+				Early += Traffic.HasTugs(V);
+			}
 			switch (V.Talk.Call)
 			{
 			case ECall::DriveOff: Wrong += S == EStage::Braking; break;
@@ -124,6 +130,7 @@ bool FTalkTest::RunTest(const FString&)
 	TestTrue(FString::Printf(TEXT("they talk, %d calls in an hour and a half"), Said), Said > 150);
 	TestTrue(FString::Printf(TEXT("it stays so high above the lane as it was told, at most %.1f m off"), Height), Height < 10);
 	TestEqual("every ship and its partners have said everything once", Calls.Num(), Traffic.Ships.Num() * int32(ECall::Num));
+	TestTrue(FString::Printf(TEXT("ships ask to leave while the last tugs fly home, %d of %d"), Early, Asked), Early > Asked / 2);
 	TestTrue("the mass was said", Numbered > 20);
 	TestEqual("nobody says what is not true at this moment", Wrong, 0);
 	TestEqual("nobody repeats the words of last time", Twice, 0);

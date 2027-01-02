@@ -601,6 +601,11 @@ void FTraffic::Direct(FTug& Tug)
 		Send(Tug, Tug.Home, false);
 }
 
+bool FTraffic::HasTugs(const FVoyage& Ship) const
+{
+	return Tugs.ContainsByPredicate([&](const FTug& T) { return T.Port == Ship.Port && T.Berth == Ship.Berth && !T.bHome; });
+}
+
 void FTraffic::Trade(int32 Index)
 {
 	FVoyage& Ship = Ships[Index];
@@ -609,12 +614,9 @@ void FTraffic::Trade(int32 Index)
 	if ((Ship.Next -= Tick) > 0)
 		return;
 	Ship.Flight.Water = FMath::Min(Ship.FullWater, Ship.Flight.Water + Ship.FullWater * Tick / Filling);  // tanks are filled at the same time
-	// it leaves when everything is changed and all tugs are at home
+	// everything is changed: it asks at once, while the last tugs fly home
 	for (int32 Good : Ship.Goods)
 		if (Good == INDEX_NONE || !Port.Makes.Contains(Good))
-			return;
-	for (const FTug& T : Tugs)
-		if (T.Port == Ship.Port && T.Berth == Ship.Berth && !T.bHome)
 			return;
 	if (Ship.Flight.Water < Ship.FullWater)
 		return;
@@ -656,7 +658,7 @@ void FTraffic::Fly(int32 Index)
 	{
 	case EStage::Waiting:
 		Ship.bOutside = false;
-		if (Ship.Talk.Heard(ECall::ReadyForArm))
+		if (Ship.Talk.Heard(ECall::ReadyForArm) && !HasTugs(Ship))
 			Go(Ship, EStage::Held);
 		return;
 	case EStage::Held:
